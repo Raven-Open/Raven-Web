@@ -1,0 +1,137 @@
+import { apiRequest } from './client';
+
+/** `GET /api/v1/districts` and the `districts` of the signup challenge. */
+export interface District {
+	id: string;
+	name: string;
+	/** Portal host, e.g. `ca-pleas-psv.edupoint.com`. */
+	host: string;
+	/** Students log in with their email (required for signup in v1). */
+	uses_email_login: boolean;
+}
+
+/** The `user` object of the signup and login responses. */
+export interface UserSummary {
+	id: string;
+	email: string;
+	/** `studentvue` or `email`; null if the account was never verified. */
+	verified_via: string | null;
+	privacy_mode: string;
+}
+
+/** `GET /api/v1/auth/me` (a flat object, not wrapped in `user`). */
+export interface UserProfile extends UserSummary {
+	created_at: string;
+	last_login_at: string | null;
+	remaining_backup_codes: number;
+}
+
+/** What the auth store keeps: a profile, or a summary plus the backup-code count. */
+export type AuthUser = UserSummary & { remaining_backup_codes: number };
+
+export interface SignupChallengeResponse {
+	nonce: string;
+	recaptcha_site_key: string | null;
+	districts: District[];
+}
+
+export interface SignupRequest {
+	email: string;
+	password: string;
+	district_id: string;
+	nonce: string;
+	recaptcha_token: string;
+	try_same_for_studentvue: boolean;
+	studentvue_username?: string;
+	studentvue_password?: string;
+	try_same_for_minga?: boolean;
+	keep_logged_in?: boolean;
+	device_label?: string;
+}
+
+export interface SignupResponse {
+	user: UserSummary;
+	backup_codes: string[];
+	studentvue_connected: boolean;
+	minga_connected: boolean;
+}
+
+export interface LoginRequest {
+	email: string;
+	password?: string;
+	backup_code?: string;
+	keep_logged_in?: boolean;
+	device_label?: string;
+}
+
+export interface LoginResponse {
+	user: UserSummary;
+	backup_code_used: boolean;
+	remaining_backup_codes: number;
+}
+
+export interface SessionInfo {
+	id: string;
+	device_label: string | null;
+	persistent: boolean;
+	created_at: string;
+	last_seen_at: string;
+	expires_at: string;
+	is_current: boolean;
+}
+
+export function getDistricts(signal?: AbortSignal): Promise<{ districts: District[] }> {
+	return apiRequest<{ districts: District[] }>('/api/v1/districts', { signal });
+}
+
+export function getSignupChallenge(signal?: AbortSignal): Promise<SignupChallengeResponse> {
+	return apiRequest<SignupChallengeResponse>('/api/v1/auth/signup-challenge', { signal });
+}
+
+export function signup(payload: SignupRequest): Promise<SignupResponse> {
+	return apiRequest<SignupResponse>('/api/v1/auth/signup', {
+		method: 'POST',
+		body: payload
+	});
+}
+
+export function login(payload: LoginRequest): Promise<LoginResponse> {
+	return apiRequest<LoginResponse>('/api/v1/auth/login', {
+		method: 'POST',
+		body: payload
+	});
+}
+
+export function logout(): Promise<void> {
+	return apiRequest<void>('/api/v1/auth/logout', { method: 'POST' });
+}
+
+export function logoutAll(): Promise<void> {
+	return apiRequest<void>('/api/v1/auth/logout-all', { method: 'POST' });
+}
+
+export function getSessions(signal?: AbortSignal): Promise<{ sessions: SessionInfo[] }> {
+	return apiRequest<{ sessions: SessionInfo[] }>('/api/v1/auth/sessions', { signal });
+}
+
+export function revokeSession(id: string): Promise<void> {
+	return apiRequest<void>(`/api/v1/auth/sessions/${encodeURIComponent(id)}`, {
+		method: 'DELETE'
+	});
+}
+
+export function getMe(signal?: AbortSignal): Promise<UserProfile> {
+	return apiRequest<UserProfile>('/api/v1/auth/me', { signal });
+}
+
+export function detectDeviceLabel(): string {
+	if (typeof navigator === 'undefined') return 'Web browser';
+	const ua = navigator.userAgent;
+	if (/iPhone/i.test(ua)) return 'iPhone';
+	if (/iPad/i.test(ua)) return 'iPad';
+	if (/Android/i.test(ua)) return 'Android device';
+	if (/Mac/i.test(ua)) return 'Mac browser';
+	if (/Windows/i.test(ua)) return 'Windows browser';
+	if (/Linux/i.test(ua)) return 'Linux browser';
+	return 'Web browser';
+}

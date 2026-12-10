@@ -1,0 +1,116 @@
+/* Shared utilities for the authenticated app (badges, page headers, segmented controls, tabs). */
+
+.page-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--space-md);
+	margin-bottom: var(--space-lg);
+}
+
+.page-header h1 {
+	margin: 0;
+}
+
+.page-sub {
+	margin: 4px 0 0;
+	color: var(--color-on-surface-variant);
+}
+
+.stack {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-md);
+}
+
+.muted {
+	color: var(--color-on-surface-variant);
+}
+
+.badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 8px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--color-outline-variant);
+	background-color: var(--color-surface-container);
+	color: var(--color-on-surface);
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 16px;
+	letter-spacing: 0.1px;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+.badge-error {
+	background-color: var(--color-error-container);
+	border-color: var(--color-error);
+	color: var(--color-on-error-container);
+}
+
+.badge-primary {
+	background-color: transparent;
+	border-color: var(--color-primary);
+	color: var(--color-primary);
+}
+
+/* Segmented filter (buttons with aria-pressed) */
+.segmented {
+	display: inline-flex;
+	padding: 3px;
+	gap: 2px;
+	border-radius: var(--radius-md);
+	border: 1px solid var(--color-outline-variant);
+	background-color: var(--color-surface-container-low);
+}
+
+.segmented button {
+	min-height: 44px;
+	padding: 6px 14px;
+	border: none;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-on-surface-variant);
+	font-family: var(--font-sans);
+	font-size: 13px;
+	font-weight: 500;
+	cursor: pointer;
+	transition:
+		background-color var(--duration-state) var(--ease-state),
+		color var(--duration-state) var(--ease-state);
+}
+
+.segmented button:hover:not([aria-pressed='true']) {
+	background-color: var(--color-surface-container);
+	color: var(--color-on-surface);
+}
+
+.segmented button[aria-pressed='true'] {
+	background-color: var(--color-primary);
+	color: var(--color-on-primary);
+}
+
+@media (min-width: 768px) {
+	.segmented button {
+		min-height: 36px;
+	}
+}
+
+.visually-link {
+	color: inherit;
+	text-decoration: none;
+}
+
+.empty {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-sm);
+}
+
+.empty p {
+	margin: 0;
+}

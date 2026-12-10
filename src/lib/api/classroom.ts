@@ -1,0 +1,198 @@
+import { apiRequest } from './client';
+
+/** `GET /api/v1/classroom/status`. */
+export interface ClassroomStatus {
+	connected: boolean;
+	service_account_email: string | null;
+	script_id_hint: string | null;
+}
+
+export interface ClassroomInspectResponse {
+	script_id: string;
+	name: string;
+	owner_name: string | null;
+	owner_email: string | null;
+	can_edit: boolean;
+}
+
+export interface ClassroomFillResponse {
+	script_id: string;
+	filled: boolean;
+}
+
+export interface ClassroomConnectResponse {
+	connected: boolean;
+	/** `null` when Raven connected but couldn't list the classes yet: use "Refresh classes". */
+	courses_count: number | null;
+}
+
+export interface ClassroomRefreshResponse {
+	courses_count: number;
+}
+
+export interface PartialLink {
+	title: string;
+	url: string;
+}
+
+/**
+ * The student's own edit of one Classroom assignment (one per student per assignment).
+ * The server does not echo the course or coursework id: the request path already names them.
+ */
+export interface PartialDto {
+	description: string | null;
+	description_diff_stale?: boolean;
+	added_links: PartialLink[];
+	due_at_override: string | null;
+	shared: boolean;
+	updated_at: string;
+}
+
+export interface GcTopic {
+	topic_id: string;
+	name: string;
+}
+
+export interface GcClassworkItemWithPartial {
+	id: string;
+	title: string;
+	item_type: string;
+	topic_id: string | null;
+	due_at: string | null;
+	max_points: number | null;
+	submission_state: string | null;
+	alternate_link: string | null;
+	has_partial: boolean;
+	partial: PartialDto | null;
+}
+
+export interface ClassworkResponse {
+	course_id: string;
+	topics: GcTopic[];
+	items: GcClassworkItemWithPartial[];
+}
+
+export interface GcMaterial {
+	title: string;
+	url: string | null;
+	material_type: string;
+}
+
+export interface GcAnnouncement {
+	id: string;
+	text: string;
+	created_at: string | null;
+	updated_at: string | null;
+	alternate_link: string | null;
+	materials: GcMaterial[];
+}
+
+export interface AnnouncementsResponse {
+	course_id: string;
+	announcements: GcAnnouncement[];
+}
+
+export interface GcAssignmentDetail {
+	id: string;
+	title: string;
+	description: string | null;
+	item_type: string;
+	topic_id: string | null;
+	due_at: string | null;
+	max_points: number | null;
+	submission_state: string | null;
+	alternate_link: string | null;
+	materials: GcMaterial[];
+}
+
+export interface AssignmentResponse {
+	course_id: string;
+	assignment: GcAssignmentDetail;
+	partial: PartialDto | null;
+}
+
+/**
+ * Body of `PUT /api/v1/partials/{course}/{work}`. `PUT` replaces the stored `description`,
+ * `added_links` and `due_at_override` wholesale, so an omitted field is cleared. Only
+ * `shared` keeps the stored flag when omitted.
+ */
+export interface PartialInput {
+	description?: string | null;
+	added_links?: PartialLink[];
+	due_at_override?: string | null;
+	shared?: boolean;
+}
+
+export interface PartialResponse {
+	partial: PartialDto;
+}
+
+const enc = encodeURIComponent;
+
+export function getClassroomStatus(): Promise<ClassroomStatus> {
+	return apiRequest<ClassroomStatus>('/api/v1/classroom/status');
+}
+
+export function inspectClassroomScript(scriptUrlOrId: string): Promise<ClassroomInspectResponse> {
+	return apiRequest<ClassroomInspectResponse>('/api/v1/classroom/inspect', {
+		method: 'POST',
+		body: { script_url_or_id: scriptUrlOrId }
+	});
+}
+
+export function fillClassroomScript(scriptUrlOrId: string): Promise<ClassroomFillResponse> {
+	return apiRequest<ClassroomFillResponse>('/api/v1/classroom/fill', {
+		method: 'POST',
+		body: { script_url_or_id: scriptUrlOrId }
+	});
+}
+
+export function connectClassroom(scriptId: string): Promise<ClassroomConnectResponse> {
+	return apiRequest<ClassroomConnectResponse>('/api/v1/classroom/connect', {
+		method: 'POST',
+		body: { script_id: scriptId }
+	});
+}
+
+export function refreshClassroomCourses(): Promise<ClassroomRefreshResponse> {
+	return apiRequest<ClassroomRefreshResponse>('/api/v1/classroom/refresh', { method: 'POST' });
+}
+
+export function disconnectClassroom(): Promise<void> {
+	return apiRequest<void>('/api/v1/classroom/connection', { method: 'DELETE' });
+}
+
+export function getClasswork(courseId: string, signal?: AbortSignal): Promise<ClassworkResponse> {
+	return apiRequest<ClassworkResponse>(`/api/v1/classroom/courses/${enc(courseId)}/classwork`, { signal });
+}
+
+export function getAnnouncements(courseId: string, signal?: AbortSignal): Promise<AnnouncementsResponse> {
+	return apiRequest<AnnouncementsResponse>(`/api/v1/classroom/courses/${enc(courseId)}/announcements`, {
+		signal
+	});
+}
+
+export function getAssignment(courseId: string, workId: string, signal?: AbortSignal): Promise<AssignmentResponse> {
+	return apiRequest<AssignmentResponse>(
+		`/api/v1/classroom/courses/${enc(courseId)}/assignments/${enc(workId)}`,
+		{ signal }
+	);
+}
+
+export function savePartial(courseId: string, workId: string, input: PartialInput): Promise<PartialResponse> {
+	return apiRequest<PartialResponse>(`/api/v1/partials/${enc(courseId)}/${enc(workId)}`, {
+		method: 'PUT',
+		body: input
+	});
+}
+
+export function setPartialShared(courseId: string, workId: string, shared: boolean): Promise<PartialResponse> {
+	return apiRequest<PartialResponse>(`/api/v1/partials/${enc(courseId)}/${enc(workId)}/share`, {
+		method: 'PATCH',
+		body: { shared }
+	});
+}
+
+export function deletePartial(courseId: string, workId: string): Promise<void> {
+	return apiRequest<void>(`/api/v1/partials/${enc(courseId)}/${enc(workId)}`, { method: 'DELETE' });
+}

@@ -1,0 +1,200 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+	checkLinks,
+	isClassroomCourse,
+	filterItems,
+	groupByTopic,
+	isSafeHttpUrl,
+	isoToLocalInput,
+	itemKind,
+	itemTypeLabel,
+	localInputToIso,
+	safeHttpUrl
+} from './helpers.ts';
+
+test('isSafeHttpUrl allows http and https only', () => {
+	assert.equal(isSafeHttpUrl('https://classroom.google.com/c/abc'), true);
+	assert.equal(isSafeHttpUrl('http://example.com/a?b=1'), true);
+	assert.equal(isSafeHttpUrl('  https://example.com  '), true);
+});
+
+test('isSafeHttpUrl rejects dangerous and malformed values', () => {
+	for (const bad of [
+		'javascript:alert(1)',
+		'JaVaScRiPt:alert(1)',
+		' javascript:alert(1)',
+		'java\nscript:alert(1)',
+		'data:text/html,<script>alert(1)</script>',
+		'vbscript:msgbox(1)',
+		'file:///etc/passwd',
+		'ftp://example.com',
+		'//example.com',
+		'/relative/path',
+		'example.com',
+		'https://',
+		'https://exa mple.com',
+		'',
+		'   '
+	]) {
+		assert.equal(isSafeHttpUrl(bad), false, `should reject ${JSON.stringify(bad)}`);
+	}
+	assert.equal(isSafeHttpUrl(null), false);
+	assert.equal(isSafeHttpUrl(undefined), false);
+});
+
+test('safeHttpUrl returns the normalised href', () => {
+	assert.equal(safeHttpUrl('https://Example.com'), 'https://example.com/');
+	assert.equal(safeHttpUrl('javascript:alert(1)'), null);
+});
+
+const topics = [
+	{ topic_id: 't1', name: 'Unit 1' },
+	{ topic_id: 't2', name: 'Unit 2' },
+	{ topic_id: 't3', name: 'Empty unit' }
+];
+
+function item(title: string, topic_id: string | null, item_type = 'ASSIGNMENT') {
+	return { title, topic_id, item_type, due_at: null };
+}
+
+test('groupByTopic keeps topic order, drops empty topics and puts the rest under "No topic"', () => {
+	const groups = groupByTopic(topics, [
+		item('c', 't2'),
+		item('a', 't1'),
+		item('loose', null),
+		item('b', 't1'),
+		item('stale', 'deleted-topic')
+	]);
+	assert.deepEqual(
+		groups.map((g) => [g.topicId, g.name, g.items.map((i) => i.title)]),
+		[
+			['t1', 'Unit 1', ['a', 'b']],
+			['t2', 'Unit 2', ['c']],
+			[null, 'No topic', ['loose', 'stale']]
+		]
+	);
+});
+
+test('groupByTopic with no items returns no groups', () => {
+	assert.deepEqual(groupByTopic(topics, []), []);
+});
+
+test('filterItems matches type and title search', () => {
+	const items = [
+		item('Essay draft', 't1', 'ASSIGNMENT'),
+		item('Reading notes', 't1', 'COURSE_WORK_MATERIAL'),
+		item('Quick check', 't2', 'MULTIPLE_CHOICE_QUESTION'),
+		item('Poll', 't2', 'SHORT_ANSWER_QUESTION')
+	];
+	assert.equal(filterItems(items, 'all', '').length, 4);
+	assert.deepEqual(
+		filterItems(items, 'question', '').map((i) => i.title),
+		['Quick check', 'Poll']
+	);
+	assert.deepEqual(
+		filterItems(items, 'material', '').map((i) => i.title),
+		['Reading notes']
+	);
+	assert.deepEqual(
+		filterItems(items, 'all', '  ESSAY ').map((i) => i.title),
+		['Essay draft']
+	);
+	assert.deepEqual(filterItems(items, 'assignment', 'notes'), []);
+});
+
+test('itemKind maps Classroom work types', () => {
+	assert.equal(itemKind('ASSIGNMENT'), 'assignment');
+	assert.equal(itemKind('assignment'), 'assignment');
+	assert.equal(itemKind('COURSE_WORK_MATERIAL'), 'material');
+	assert.equal(itemKind('SHORT_ANSWER_QUESTION'), 'question');
+	assert.equal(itemKind('SOMETHING_NEW'), 'other');
+});
+
+test('itemKind and itemTypeLabel understand the exact slugs the server sends', () => {
+	assert.equal(itemKind('assignment'), 'assignment');
+	assert.equal(itemKind('short_answer'), 'question');
+	assert.equal(itemKind('multiple_choice'), 'question');
+	assert.equal(itemKind('material'), 'material');
+	assert.equal(itemKind('SHORT_ANSWER_QUESTION'), 'question');
+	assert.equal(itemKind('MULTIPLE_CHOICE_QUESTION'), 'question');
+	assert.equal(itemKind('QUESTION'), 'question');
+	assert.equal(itemTypeLabel('short_answer'), 'Question');
+	assert.equal(itemTypeLabel('multiple_choice'), 'Question');
+	assert.equal(itemTypeLabel('material'), 'Material');
+	assert.equal(itemTypeLabel('assignment'), 'Assignment');
+	assert.equal(itemTypeLabel('mystery'), 'Classwork');
+});
+
+test('the Question filter matches the server slugs', () => {
+	const row = (item_type: string, title: string) => ({ item_type, title, topic_id: null, due_at: null });
+	const items = [
+		row('assignment', 'Lab'),
+		row('short_answer', 'Why?'),
+		row('multiple_choice', 'Pick one'),
+		row('material', 'Slides')
+	];
+	assert.deepEqual(
+		filterItems(items, 'question', '').map((i) => i.title),
+		['Why?', 'Pick one']
+	);
+	assert.deepEqual(
+		filterItems(items, 'material', '').map((i) => i.title),
+		['Slides']
+	);
+});
+
+test('isClassroomCourse is true only for Classroom rows', () => {
+	assert.equal(isClassroomCourse({ source: 'gc' }), true);
+	assert.equal(isClassroomCourse({ source: 'sv' }), false);
+	assert.equal(isClassroomCourse(null), false);
+});
+
+test('checkLinks validates every row and fills in a title', () => {
+	const ok = checkLinks([
+		{ title: ' Khan Academy ', url: 'https://khanacademy.org/x' },
+		{ title: '', url: 'http://example.com/page' }
+	]);
+	assert.equal(ok.ok, true);
+	assert.deepEqual(ok.links, [
+		{ title: 'Khan Academy', url: 'https://khanacademy.org/x' },
+		{ title: 'example.com', url: 'http://example.com/page' }
+	]);
+
+	const bad = checkLinks([
+		{ title: 'fine', url: 'https://example.com' },
+		{ title: 'evil', url: 'javascript:alert(1)' }
+	]);
+	assert.equal(bad.ok, false);
+	assert.equal(bad.errors[0], null);
+	assert.match(bad.errors[1] ?? '', /http/);
+});
+
+test('datetime-local conversion round-trips and handles empties', () => {
+	const iso = '2026-12-09T15:30:00.000Z';
+	assert.equal(localInputToIso(isoToLocalInput(iso)), iso);
+	assert.equal(isoToLocalInput(null), '');
+	assert.equal(isoToLocalInput('nonsense'), '');
+	assert.equal(localInputToIso(''), null);
+});
+
+test('submissionInfo and isOverdue', async () => {
+	const { submissionInfo, isOverdue } = await import('./helpers.ts');
+	assert.deepEqual(submissionInfo('TURNED_IN'), { label: 'Turned in', tone: 'done' });
+	assert.deepEqual(submissionInfo('CREATED'), { label: 'Not turned in', tone: 'open' });
+	assert.equal(submissionInfo(null), null);
+	assert.equal(submissionInfo('SOMETHING_NEW')?.label, 'Something new');
+	const now = Date.parse('2026-12-09T12:00:00Z');
+	assert.equal(isOverdue('2026-12-08T12:00:00Z', 'CREATED', now), true);
+	assert.equal(isOverdue('2026-12-08T12:00:00Z', 'TURNED_IN', now), false);
+	assert.equal(isOverdue('2026-12-10T12:00:00Z', 'CREATED', now), false);
+	assert.equal(isOverdue(null, 'CREATED', now), false);
+});
+
+test('normalizeDescription ignores empty and unchanged text', async () => {
+	const { normalizeDescription } = await import('./helpers.ts');
+	assert.equal(normalizeDescription('  ', 'Read chapter 4'), null);
+	assert.equal(normalizeDescription('Read chapter 4\r\n', 'Read chapter 4'), null);
+	assert.equal(normalizeDescription('Read chapter 4 and 5', 'Read chapter 4'), 'Read chapter 4 and 5');
+	assert.equal(normalizeDescription('Mine', null), 'Mine');
+});

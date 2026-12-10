@@ -1,0 +1,201 @@
+/* Raven Accented Design System Tokens
+ * Source: work/stitch/DESIGN-accented.md
+ * 1px hairline borders, zero drop shadows, high-contrast paper & charcoal surfaces.
+ */
+
+:root {
+	color-scheme: light dark;
+
+	/* Typography */
+	--font-display: 'Red Hat Display', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+	--font-sans: 'Commissioner', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+	--font-mono: 'Spline Sans Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+	/* Spacing */
+	--space-xs: 4px;
+	--space-sm: 8px;
+	--space-md: 16px;
+	--space-lg: 24px;
+	--space-xl: 32px;
+	--space-section: 48px;
+	--page-margin: 16px;
+
+	/* Shapes */
+	--radius-sm: 6px;
+	--radius-md: 8px;
+	--radius-lg: 12px;
+	--radius-xl: 16px;
+	--radius-full: 9999px;
+
+	/* Motion */
+	--duration-state: 120ms;
+	--ease-state: ease-out;
+	--duration-enter: 200ms;
+	--ease-enter: cubic-bezier(0.2, 0, 0, 1);
+
+	/* Light palette (default) */
+	--color-primary: #252B40;
+	--color-on-primary: #FFFFFF;
+	--color-primary-container: #363E59;
+	--color-on-primary-container: #FFFFFF;
+
+	--color-secondary: #333747;
+	--color-on-secondary: #FFFFFF;
+	--color-secondary-container: #D8DDF0;
+	--color-on-secondary-container: #1C202E;
+
+	--color-tertiary: #573E28;
+	--color-on-tertiary: #FFFFFF;
+	--color-tertiary-container: #705238;
+	--color-on-tertiary-container: #FFFFFF;
+
+	--color-error: #7D2C2C;
+	--color-on-error: #FFFFFF;
+	--color-error-container: #F5DCDC;
+	--color-on-error-container: #521717;
+
+	--color-background: #FDF8F8;
+	--color-on-background: #0D0D0F;
+	--color-surface: #FDF8F8;
+	--color-surface-dim: #DDD9D8;
+	--color-surface-bright: #FDF8F8;
+	--color-surface-container-lowest: #FFFFFF;
+	--color-surface-container-low: #F7F2F2;
+	--color-surface-container: #F2EDEC;
+	--color-surface-container-high: #ECE7E6;
+	--color-surface-container-highest: #E6E1E1;
+	--color-on-surface: #0D0D0F;
+
+	--color-surface-variant: #E1E1F3;
+	--color-on-surface-variant: #2C2E36;
+	--color-outline: #4D4F5E;
+	--color-outline-variant: #B4B5C4;
+
+	--color-inverse-surface: #191A1D;
+	--color-inverse-on-surface: #F4F0EF;
+	--color-inverse-primary: #B8C0DC;
+
+	/* Per-class markers */
+	--color-class-bio: #2A4A3C;
+	--color-class-history: #573E28;
+	--color-class-math: #2D3F5B;
+	--color-class-art: #5C3142;
+	--color-class-english: #403354;
+}
+
+@media (min-width: 640px) {
+	:root {
+		--page-margin: 24px;
+	}
+}
+
+/* Dark palette via system preference when not overridden */
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) {
+		color-scheme: dark;
+
+		--color-primary: #B8C0DC;
+		--color-on-primary: #222840;
+		--color-primary-container: #5B6B9E;
+		--color-on-primary-container: #FFFFFF;
+
+		--color-secondary: #B4BBD4;
+		--color-on-secondary: #262C42;
+		--color-secondary-container: #353C57;
+		--color-on-secondary-container: #CBD1E8;
+
+		--color-tertiary: #DEC4A2;
+		--color-on-tertiary: #3D2D1B;
+		--color-tertiary-container: #8F6A4A;
+		--color-on-tertiary-container: #FFFFFF;
+
+		--color-error: #E0AAAA;
+		--color-on-error: #4D1C1C;
+		--color-error-container: #6E2525;
+		--color-on-error-container: #F5DCDC;
+
+		--color-background: #141313;
+		--color-on-background: #E6E1E1;
+		--color-surface: #141313;
+		--color-surface-dim: #141313;
+		--color-surface-bright: #3A3939;
+		--color-surface-container-lowest: #0F0E0E;
+		--color-surface-container-low: #1C1B1B;
+		--color-surface-container: #201F1F;
+		--color-surface-container-high: #2B2A2A;
+		--color-surface-container-highest: #363434;
+		--color-on-surface: #E6E1E1;
+
+		--color-surface-variant: #444654;
+		--color-on-surface-variant: #C5C5D7;
+		--color-outline: #8E90A0;
+		--color-outline-variant: #444654;
+
+		--color-inverse-surface: #E6E1E1;
+		--color-inverse-on-surface: #323030;
+		--color-inverse-primary: #5B6B9E;
+
+		--color-class-bio: #A8CBB9;
+		--color-class-history: #DEC4A2;
+		--color-class-math: #ACC1DE;
+		--color-class-art: #DEB4C4;
+		--color-class-english: #C7BBE0;
+	}
+}
+
+/* Explicit dark override */
+:root[data-theme='dark'] {
+	color-scheme: dark;
+
+	--color-primary: #B8C0DC;
+	--color-on-primary: #222840;
+	--color-primary-container: #5B6B9E;
+	--color-on-primary-container: #FFFFFF;
+
+	--color-secondary: #B4BBD4;
+	--color-on-secondary: #262C42;
+	--color-secondary-container: #353C57;
+	--color-on-secondary-container: #CBD1E8;
+
+	--color-tertiary: #DEC4A2;
+	--color-on-tertiary: #3D2D1B;
+	--color-tertiary-container: #8F6A4A;
+	--color-on-tertiary-container: #FFFFFF;
+
+	--color-error: #E0AAAA;
+	--color-on-error: #4D1C1C;
+	--color-error-container: #6E2525;
+	--color-on-error-container: #F5DCDC;
+
+	--color-background: #141313;
+	--color-on-background: #E6E1E1;
+	--color-surface: #141313;
+	--color-surface-dim: #141313;
+	--color-surface-bright: #3A3939;
+	--color-surface-container-lowest: #0F0E0E;
+	--color-surface-container-low: #1C1B1B;
+	--color-surface-container: #201F1F;
+	--color-surface-container-high: #2B2A2A;
+	--color-surface-container-highest: #363434;
+	--color-on-surface: #E6E1E1;
+
+	--color-surface-variant: #444654;
+	--color-on-surface-variant: #C5C5D7;
+	--color-outline: #8E90A0;
+	--color-outline-variant: #444654;
+
+	--color-inverse-surface: #E6E1E1;
+	--color-inverse-on-surface: #323030;
+	--color-inverse-primary: #5B6B9E;
+
+	--color-class-bio: #A8CBB9;
+	--color-class-history: #DEC4A2;
+	--color-class-math: #ACC1DE;
+	--color-class-art: #DEB4C4;
+	--color-class-english: #C7BBE0;
+}
+
+/* Explicit light override */
+:root[data-theme='light'] {
+	color-scheme: light;
+}

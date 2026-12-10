@@ -1,0 +1,160 @@
+import { apiRequest } from './client';
+
+/** One row of `GET /api/v1/courses` (StudentVUE `sv` or Google Classroom `gc`). */
+export interface CourseListItem {
+	id: string;
+	source: 'sv' | 'gc';
+	external_id: string;
+	name: string;
+	period: string | null;
+	teacher: string | null;
+	room: string | null;
+	mark: string | null;
+	percent: number | null;
+	missing_count: number;
+	upcoming_count: number;
+	google_classroom_url: string | null;
+}
+
+export interface CoursesResponse {
+	courses: CourseListItem[];
+	last_synced_at: string | null;
+	worker_needs_relogin: boolean;
+}
+
+export interface GradingPeriodSummary {
+	period_gu: string;
+	name: string;
+	group_name: string;
+	is_default: boolean;
+}
+
+export interface GradeCategory {
+	id: string;
+	name: string;
+	/** Category weight as a percentage (e.g. 40 for 40%). */
+	weight: number;
+	points_earned: number | null;
+	points_possible: number | null;
+	percent: number | null;
+	drop_scores: number;
+	assignment_count: number;
+	mark: string | null;
+}
+
+export interface SvAssignment {
+	gradebook_id: string;
+	name: string;
+	category: string | null;
+	category_id: string | null;
+	due_date: string | null;
+	assigned_date: string | null;
+	score: string | null;
+	points_earned: number | null;
+	points_possible: number | null;
+	max_score: number | null;
+	percent: number | null;
+	is_missing: boolean;
+	is_late: boolean;
+	is_excused: boolean;
+	is_dropped: boolean;
+	is_for_grading: boolean;
+	is_extra_credit: boolean;
+	score_type: string | null;
+	weight: number | null;
+	penalty_pct: number | null;
+	notes: string | null;
+	google_assignment_url: string | null;
+}
+
+export interface CourseGradesResponse {
+	course_id: string;
+	class_name: string;
+	teacher: string | null;
+	room: string | null;
+	periods: GradingPeriodSummary[];
+	active_period_gu: string;
+	mark: string | null;
+	percent: number | null;
+	is_weighting_on: boolean;
+	percentage_rounding_on: boolean;
+	percentage_rounding_places: number;
+	missing_count: number;
+	upcoming_count: number;
+	categories: GradeCategory[];
+	assignments: SvAssignment[];
+}
+
+export interface AttendanceSummary {
+	absences: number;
+	excused_absences: number;
+	unexcused_absences: number;
+	tardies: number;
+	/** `null` when the portal calendar isn't summarized for this view. */
+	days_present: number | null;
+	attendance_rate: number | null;
+}
+
+export interface AttendanceClassRow {
+	course_name: string;
+	period: string | null;
+	absences: number;
+	excused: number;
+	unexcused: number;
+	tardies: number;
+}
+
+export interface AttendanceRecord {
+	id: string;
+	date: string;
+	period: string | null;
+	course_name: string | null;
+	code: string;
+	reason: string | null;
+}
+
+export interface AttendanceResponse {
+	terms: string[];
+	active_term: string | null;
+	summary: AttendanceSummary;
+	by_class: AttendanceClassRow[];
+	records: AttendanceRecord[];
+}
+
+export interface SyncResponse {
+	synced_at: string;
+	courses_count: number;
+}
+
+export function getCourses(signal?: AbortSignal): Promise<CoursesResponse> {
+	return apiRequest<CoursesResponse>('/api/v1/courses', { signal });
+}
+
+export function getCourseGrades(
+	courseId: string,
+	period?: string | null,
+	signal?: AbortSignal
+): Promise<CourseGradesResponse> {
+	const query = period ? '?period=' + encodeURIComponent(period) : '';
+	return apiRequest<CourseGradesResponse>(
+		`/api/v1/courses/${encodeURIComponent(courseId)}/grades${query}`,
+		{ signal }
+	);
+}
+
+export function getAttendance(term?: string | null, signal?: AbortSignal): Promise<AttendanceResponse> {
+	const query = term ? '?term=' + encodeURIComponent(term) : '';
+	return apiRequest<AttendanceResponse>(`/api/v1/attendance${query}`, { signal });
+}
+
+export function syncStudentVue(): Promise<SyncResponse> {
+	return apiRequest<SyncResponse>('/api/v1/sync/studentvue', { method: 'POST' });
+}
+
+/** `PUT /api/v1/studentvue/credentials`: replaces the saved StudentVUE password after verifying it. */
+export function updateStudentVuePassword(password: string): Promise<{ studentvue_connected: boolean }> {
+	return apiRequest<{ studentvue_connected: boolean }>('/api/v1/studentvue/credentials', {
+		method: 'PUT',
+		body: { password }
+	});
+}

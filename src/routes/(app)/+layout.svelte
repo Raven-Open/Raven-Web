@@ -1,0 +1,100 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import type { Snippet } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { authStore } from '$lib/stores/auth.svelte';
+	import { studentVueStore } from '$lib/stores/studentvue.svelte';
+	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
+	import AppShell from '$lib/components/AppShell.svelte';
+	import '$lib/styles/app.css';
+
+	let { children }: { children: Snippet } = $props();
+
+	let ready = $state(false);
+	let loadError = $state<string | null>(null);
+	let relogging = $state(false);
+
+	async function boot() {
+		loadError = null;
+		try {
+			const user = authStore.user ?? (await authStore.refreshMe());
+			if (!user) {
+				await goto('/login', { replaceState: true });
+				return;
+			}
+			ready = true;
+		} catch (err) {
+			loadError = errorMessage(err, 'Unable to reach the Raven server.');
+			return;
+		}
+		// The course list also tells us whether background sync needs a fresh login.
+		try {
+			await studentVueStore.refresh();
+		} catch (err) {
+			// Pages show their own error with a retry; only a lost session matters here.
+			await redirectIfUnauthorized(err);
+		}
+	}
+
+	onMount(boot);
+
+	async function reloginNow() {
+		relogging = true;
+		try {
+			await authStore.logout();
+			await goto('/login', { replaceState: true });
+		} catch (err) {
+			relogging = false;
+			loadError = errorMessage(err, 'Could not log out. Try again.');
+		}
+	}
+</script>
+
+{#if ready && authStore.user}
+	<AppShell
+		userEmail={authStore.user.email}
+		lastSyncedAt={studentVueStore.lastSyncedAt}
+		needsRelogin={studentVueStore.workerNeedsRelogin}
+		{relogging}
+		onRelogin={reloginNow}
+	>
+		{@render children()}
+	</AppShell>
+{:else}
+	<main id="main-content" class="boot" tabindex="-1">
+		{#if loadError}
+			<div class="card stack boot-card">
+				<div class="alert-error" role="alert">{loadError}</div>
+				<div class="boot-actions">
+					<button type="button" class="btn btn-primary" onclick={boot}>Try again</button>
+					<a href="/welcome" class="btn btn-secondary">Back to welcome</a>
+				</div>
+			</div>
+		{:else}
+			<p class="type-body muted" role="status">Loading your account…</p>
+		{/if}
+	</main>
+{/if}
+
+<style>
+	.boot {
+		min-height: 100dvh;
+		display: grid;
+		place-items: center;
+		padding: var(--page-margin);
+	}
+
+	.boot-card {
+		max-width: 420px;
+	}
+
+	.boot-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-sm);
+	}
+
+	.boot:focus {
+		outline: none;
+	}
+</style>

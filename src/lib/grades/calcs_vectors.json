@@ -1,0 +1,883 @@
+{
+  "_comment": "Shared test vectors for Synergy gb-calcs. Rust: crates/raven-studentvue/tests/calcs_vectors.rs. Field names match raven_studentvue::calcs (snake_case). Only the keys present in `expected` are checked; numbers compare within 1e-9.",
+  "vectors": [
+    {
+      "name": "unweighted_total_points",
+      "note": "Unweighted: sum(points)/sum(possible); ungraded work is ignored.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 101,
+            "category_id": 1,
+            "score": "8",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 102,
+            "category_id": 1,
+            "score": "45",
+            "max_value": 50,
+            "points_possible": 50
+          },
+          {
+            "id": 103,
+            "category_id": 1,
+            "score": null,
+            "max_value": 20,
+            "points_possible": 20
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 88.33,
+        "points_earned": 53,
+        "points_possible": 60,
+        "categories": {
+          "1": 88.33
+        },
+        "statuses": {
+          "101": "counted",
+          "102": "counted",
+          "103": "ungraded"
+        }
+      }
+    },
+    {
+      "name": "weighted_categories",
+      "note": "Weighted: sum(pct*weight)/sum(weights). HW 80% x40 + Test 90% x60 = 86.",
+      "input": {
+        "is_weighting_on": true,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 40,
+            "drop_scores": 0
+          },
+          {
+            "id": 2,
+            "name": "Tests",
+            "weight": 60,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 201,
+            "category_id": 1,
+            "score": "9",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 202,
+            "category_id": 1,
+            "score": "7",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 203,
+            "category_id": 2,
+            "score": "45",
+            "max_value": 50,
+            "points_possible": 50
+          }
+        ],
+        "mark_scale": {
+          "id": 1,
+          "name": "Letter",
+          "max": 100,
+          "ranges": [
+            {
+              "score": "A",
+              "low_score": 90,
+              "high_score": 100
+            },
+            {
+              "score": "B",
+              "low_score": 80,
+              "high_score": 89.99
+            },
+            {
+              "score": "C",
+              "low_score": 70,
+              "high_score": 79.99
+            },
+            {
+              "score": "D",
+              "low_score": 60,
+              "high_score": 69.99
+            },
+            {
+              "score": "F",
+              "low_score": 0,
+              "high_score": 59.99
+            }
+          ]
+        }
+      },
+      "expected": {
+        "percentage": 86.0,
+        "mark": "B",
+        "total_weight": 100,
+        "categories": {
+          "1": 80.0,
+          "2": 90.0
+        },
+        "normalized_weights": {
+          "1": 40.0,
+          "2": 60.0
+        }
+      }
+    },
+    {
+      "name": "weighted_empty_category_normalized",
+      "note": "A category with nothing graded is skipped and the remaining weights are renormalized: (90x20 + 80x30)/50.",
+      "input": {
+        "is_weighting_on": true,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 20,
+            "drop_scores": 0
+          },
+          {
+            "id": 2,
+            "name": "Quizzes",
+            "weight": 30,
+            "drop_scores": 0
+          },
+          {
+            "id": 3,
+            "name": "Tests",
+            "weight": 50,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 301,
+            "category_id": 1,
+            "score": "18",
+            "max_value": 20,
+            "points_possible": 20
+          },
+          {
+            "id": 302,
+            "category_id": 2,
+            "score": "24",
+            "max_value": 30,
+            "points_possible": 30
+          },
+          {
+            "id": 303,
+            "category_id": 3,
+            "score": null,
+            "max_value": 100,
+            "points_possible": 100
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 84.0,
+        "total_weight": 50,
+        "categories": {
+          "1": 90.0,
+          "2": 80.0,
+          "3": null
+        },
+        "normalized_weights": {
+          "1": 40.0,
+          "2": 60.0,
+          "3": null
+        }
+      }
+    },
+    {
+      "name": "drop_lowest_skips_excused_extra_credit_and_not_for_grading",
+      "note": "Drop 1: the 5/10 drops (it ties the extra credit at 50% but has more points possible). Excused and not-for-grading never drop or count.",
+      "input": {
+        "is_weighting_on": true,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 100,
+            "drop_scores": 1
+          }
+        ],
+        "assignments": [
+          {
+            "id": 401,
+            "category_id": 1,
+            "score": "10",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 402,
+            "category_id": 1,
+            "score": "5",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 403,
+            "category_id": 1,
+            "score": "8",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 404,
+            "category_id": 1,
+            "score": "1",
+            "max_value": 2,
+            "points_possible": 0,
+            "weight": 2,
+            "is_extra_credit": true
+          },
+          {
+            "id": 405,
+            "category_id": 1,
+            "score": "0",
+            "max_value": 10,
+            "points_possible": 10,
+            "is_excused": true
+          },
+          {
+            "id": 406,
+            "category_id": 1,
+            "score": "1",
+            "max_value": 10,
+            "points_possible": 10,
+            "is_for_grading": false
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 95.0,
+        "points_earned": 19,
+        "points_possible": 20,
+        "categories": {
+          "1": 95.0
+        },
+        "statuses": {
+          "401": "counted",
+          "402": "dropped",
+          "403": "counted",
+          "404": "counted",
+          "405": "excused",
+          "406": "not_for_grading"
+        }
+      }
+    },
+    {
+      "name": "extra_credit_adds_points_only",
+      "note": "Extra credit earns weight x calcValue and adds nothing to the denominator: (40 + 5)/50.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Work",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 501,
+            "category_id": 1,
+            "score": "40",
+            "max_value": 50,
+            "points_possible": 50
+          },
+          {
+            "id": 502,
+            "category_id": 1,
+            "score": "5",
+            "max_value": 5,
+            "points_possible": 0,
+            "weight": 5,
+            "is_extra_credit": true
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 90.0,
+        "points_earned": 45,
+        "points_possible": 50
+      }
+    },
+    {
+      "name": "missing_counts_as_zero",
+      "note": "A missing, unscored assignment counts as 0; a plain unscored one is ignored.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Work",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 601,
+            "category_id": 1,
+            "score": "10",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 602,
+            "category_id": 1,
+            "score": null,
+            "max_value": 10,
+            "points_possible": 10,
+            "is_missing": true
+          },
+          {
+            "id": 603,
+            "category_id": 1,
+            "score": null,
+            "max_value": 10,
+            "points_possible": 10
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 50.0,
+        "missing_counts": {
+          "1": 1
+        },
+        "statuses": {
+          "601": "counted",
+          "602": "counted",
+          "603": "ungraded"
+        }
+      }
+    },
+    {
+      "name": "rounding_on",
+      "note": "2/3 rounds to 66.67 with rounding on.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Work",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 701,
+            "category_id": 1,
+            "score": "2",
+            "max_value": 3,
+            "points_possible": 3
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 66.67
+      }
+    },
+    {
+      "name": "rounding_off_truncates",
+      "note": "2/3 truncates to 66.66 with rounding off.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": false,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Work",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 801,
+            "category_id": 1,
+            "score": "2",
+            "max_value": 3,
+            "points_possible": 3
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 66.66
+      }
+    },
+    {
+      "name": "rounding_zero_places_exact_tie",
+      "note": "12.5 is an exact binary tie; JS toFixed(0) rounds it up to 13.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 0,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Work",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 901,
+            "category_id": 1,
+            "score": "1",
+            "max_value": 8,
+            "points_possible": 8
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 13.0
+      }
+    },
+    {
+      "name": "late_penalty",
+      "note": "A 20% penalty turns 10/10 into 8/10.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Work",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 1001,
+            "category_id": 1,
+            "score": "10",
+            "max_value": 10,
+            "points_possible": 10,
+            "penalty_pct": 20
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 80.0
+      }
+    },
+    {
+      "name": "percentage_and_rubric_scores",
+      "note": "Percentage score 85 of 50 points = 42.5; rubric 3 of max 4 on 4 points = 3; (42.5 + 3)/54.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Work",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 1101,
+            "category_id": 1,
+            "score": "85",
+            "max_value": 100,
+            "points_possible": 50,
+            "score_type_id": 1
+          },
+          {
+            "id": 1102,
+            "category_id": 1,
+            "score": "3",
+            "max_value": 4,
+            "points_possible": 4,
+            "score_type_id": 5
+          }
+        ],
+        "score_types": [
+          {
+            "id": 5,
+            "name": "Rubric",
+            "max": 4,
+            "details": [
+              {
+                "score": "4",
+                "value": 4
+              },
+              {
+                "score": "3",
+                "value": 3
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 84.26
+      }
+    },
+    {
+      "name": "synergy_quirk_extra_credit_only_category",
+      "note": "Synergy quirk: a category with only extra credit (points but no points possible) contributes a flat 100, not 100 x weight. (40 + 100)/100.",
+      "input": {
+        "is_weighting_on": true,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Work",
+            "weight": 50,
+            "drop_scores": 0
+          },
+          {
+            "id": 2,
+            "name": "Bonus",
+            "weight": 50,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 1201,
+            "category_id": 1,
+            "score": "8",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 1202,
+            "category_id": 2,
+            "score": "2",
+            "max_value": 2,
+            "points_possible": 0,
+            "weight": 2,
+            "is_extra_credit": true
+          }
+        ],
+        "mark_scale": {
+          "id": 1,
+          "name": "Letter",
+          "max": 100,
+          "ranges": [
+            {
+              "score": "A",
+              "low_score": 90,
+              "high_score": 100
+            },
+            {
+              "score": "B",
+              "low_score": 80,
+              "high_score": 89.99
+            },
+            {
+              "score": "C",
+              "low_score": 70,
+              "high_score": 79.99
+            },
+            {
+              "score": "D",
+              "low_score": 60,
+              "high_score": 69.99
+            },
+            {
+              "score": "F",
+              "low_score": 0,
+              "high_score": 59.99
+            }
+          ]
+        }
+      },
+      "expected": {
+        "percentage": 140.0,
+        "mark": "A",
+        "categories": {
+          "1": 80.0,
+          "2": null
+        }
+      }
+    },
+    {
+      "name": "nothing_graded",
+      "note": "No graded work means N/A (no percentage, no mark).",
+      "input": {
+        "is_weighting_on": true,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Work",
+            "weight": 100,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 1301,
+            "category_id": 1,
+            "score": null,
+            "max_value": 10,
+            "points_possible": 10
+          }
+        ],
+        "mark_scale": {
+          "id": 1,
+          "name": "Letter",
+          "max": 100,
+          "ranges": [
+            {
+              "score": "A",
+              "low_score": 90,
+              "high_score": 100
+            },
+            {
+              "score": "B",
+              "low_score": 80,
+              "high_score": 89.99
+            },
+            {
+              "score": "C",
+              "low_score": 70,
+              "high_score": 79.99
+            },
+            {
+              "score": "D",
+              "low_score": 60,
+              "high_score": 69.99
+            },
+            {
+              "score": "F",
+              "low_score": 0,
+              "high_score": 59.99
+            }
+          ]
+        }
+      },
+      "expected": {
+        "percentage": null,
+        "mark": null
+      }
+    },
+    {
+      "name": "drop_tie_break_earlier_due_date",
+      "note": "Two equal lowest scores: the one due earlier drops.",
+      "input": {
+        "is_weighting_on": true,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Work",
+            "weight": 100,
+            "drop_scores": 1
+          }
+        ],
+        "assignments": [
+          {
+            "id": 1403,
+            "category_id": 1,
+            "score": "5",
+            "max_value": 10,
+            "points_possible": 10,
+            "due_date": "2026-09-02"
+          },
+          {
+            "id": 1402,
+            "category_id": 1,
+            "score": "5",
+            "max_value": 10,
+            "points_possible": 10,
+            "due_date": "2026-09-01"
+          },
+          {
+            "id": 1401,
+            "category_id": 1,
+            "score": "10",
+            "max_value": 10,
+            "points_possible": 10,
+            "due_date": "2026-09-03"
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 75.0,
+        "statuses": {
+          "1401": "counted",
+          "1402": "dropped",
+          "1403": "counted"
+        }
+      }
+    },
+    {
+      "name": "missing_can_be_dropped",
+      "note": "A missing zero is the lowest score, so it is the one dropped.",
+      "input": {
+        "is_weighting_on": true,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Work",
+            "weight": 100,
+            "drop_scores": 1
+          }
+        ],
+        "assignments": [
+          {
+            "id": 1501,
+            "category_id": 1,
+            "score": "10",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 1502,
+            "category_id": 1,
+            "score": null,
+            "max_value": 10,
+            "points_possible": 10,
+            "is_missing": true
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 100.0,
+        "statuses": {
+          "1501": "counted",
+          "1502": "dropped"
+        }
+      }
+    },
+    {
+      "name": "weighted_zero_weight_category_ignored",
+      "note": "In weighted mode a 0-weight category changes nothing (unweighted it would give 50%).",
+      "input": {
+        "is_weighting_on": true,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Work",
+            "weight": 100,
+            "drop_scores": 0
+          },
+          {
+            "id": 2,
+            "name": "Practice",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 1601,
+            "category_id": 1,
+            "score": "9",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 1602,
+            "category_id": 2,
+            "score": "1",
+            "max_value": 10,
+            "points_possible": 10
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 90.0,
+        "normalized_weights": {
+          "1": 100.0,
+          "2": 0.0
+        }
+      }
+    },
+    {
+      "name": "unweighted_same_data",
+      "note": "The same data unweighted: (9 + 1)/20.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Work",
+            "weight": 100,
+            "drop_scores": 0
+          },
+          {
+            "id": 2,
+            "name": "Practice",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 1701,
+            "category_id": 1,
+            "score": "9",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 1702,
+            "category_id": 2,
+            "score": "1",
+            "max_value": 10,
+            "points_possible": 10
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 50.0
+      }
+    }
+  ]
+}
