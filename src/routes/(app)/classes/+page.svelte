@@ -2,7 +2,7 @@
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { studentVueStore as store } from '$lib/stores/studentvue.svelte';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
-	import { accentVar, classAccent, type ClassAccent } from '$lib/classes/accent';
+	import { accentVar, classIcon, type ClassIcon } from '$lib/classes/accent';
 	import { formatPercent } from '$lib/format';
 	import type { CourseListItem } from '$lib/api/studentvue';
 	import { refreshClassroomCourses } from '$lib/api/classroom';
@@ -124,7 +124,7 @@
 	}
 </script>
 
-{#snippet subjectIcon(kind: ClassAccent)}
+{#snippet subjectIcon(kind: ClassIcon)}
 	<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 		{#if kind === 'bio'}
 			<path d="M9 3h6M10 3v6.5L5.5 18A2 2 0 0 0 7.2 21h9.6a2 2 0 0 0 1.7-3L14 9.5V3M8.5 14h7" />
@@ -137,8 +137,11 @@
 			<circle cx="8" cy="10" r="1" fill="currentColor" stroke="none" />
 			<circle cx="11.5" cy="7.5" r="1" fill="currentColor" stroke="none" />
 			<circle cx="15.5" cy="9" r="1" fill="currentColor" stroke="none" />
-		{:else}
+		{:else if kind === 'english'}
 			<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v17H6.5A2.5 2.5 0 0 0 4 22zM20 5.5A2.5 2.5 0 0 0 17.5 3H12v17h5.5a2.5 2.5 0 0 1 2.5 2z" />
+		{:else}
+			<path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+			<path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5" />
 		{/if}
 	</svg>
 {/snippet}
@@ -246,7 +249,7 @@
 						style:--accent={accentVar(course.name)}
 					>
 						<span class="subj-icon">
-							{@render subjectIcon(classAccent(course.name))}
+							{@render subjectIcon(classIcon(course.name))}
 						</span>
 						<div class="card-text">
 							<h2 class="type-subtitle course-name">{course.name}</h2>
