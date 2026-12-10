@@ -1,139 +1,165 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import RavenMark from './RavenMark.svelte';
 	import ThemeSwitcher from './ThemeSwitcher.svelte';
 
 	interface Props {
-		title: string;
-		subtitle?: string;
-		maxWidth?: 'narrow' | 'wide';
-		showThemeSwitcher?: boolean;
+		footerLabel: string;
+		footerRight?: string;
+		maxWidth?: 'narrow' | 'medium' | 'wide';
+		headerRight?: Snippet;
 		children: Snippet;
 	}
 
 	let {
-		title,
-		subtitle,
+		footerLabel,
+		footerRight,
 		maxWidth = 'narrow',
-		showThemeSwitcher = false,
+		headerRight,
 		children
 	}: Props = $props();
 </script>
 
-<div class="auth-page">
+<div class="auth-shell">
 	<header class="auth-header">
 		<a href="/welcome" class="brand" aria-label="Raven home">
-			<span class="brand-mark" aria-hidden="true">R</span>
+			<RavenMark size={32} />
 			<span class="brand-name">Raven</span>
 		</a>
 		<div class="header-right">
-			<div class="class-dots" aria-hidden="true">
-				<span class="class-dot" style="background-color: var(--color-class-bio)"></span>
-				<span class="class-dot" style="background-color: var(--color-class-history)"></span>
-				<span class="class-dot" style="background-color: var(--color-class-math)"></span>
-				<span class="class-dot" style="background-color: var(--color-class-art)"></span>
-				<span class="class-dot" style="background-color: var(--color-class-english)"></span>
-			</div>
-			{#if showThemeSwitcher}
-				<ThemeSwitcher />
+			{#if headerRight}
+				{@render headerRight()}
 			{/if}
+			<ThemeSwitcher />
 		</div>
 	</header>
 
-	<main id="main-content" class="auth-main" class:wide={maxWidth === 'wide'}>
-		<div class="page-intro">
-			<h1 class="type-headline">{title}</h1>
-			{#if subtitle}
-				<p class="type-body subtitle">{subtitle}</p>
-			{/if}
-		</div>
-
+	<main id="main-content" class={['auth-main', `w-${maxWidth}`]} tabindex="-1">
 		{@render children()}
 	</main>
+
+	<footer class="auth-footer">
+		<span>Raven · {footerLabel}</span>
+		{#if footerRight}
+			<span class="tabular-nums">{footerRight}</span>
+		{/if}
+	</footer>
 </div>
 
 <style>
-	.auth-page {
+	.auth-shell {
 		min-height: 100dvh;
 		display: flex;
 		flex-direction: column;
-		padding: var(--page-margin);
+		justify-content: space-between;
+		background-color: var(--color-background);
 	}
 
 	.auth-header {
 		width: 100%;
-		max-width: 960px;
-		margin: 0 auto var(--space-lg);
+		height: 56px;
+		padding: 0 var(--space-md);
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-md);
-		min-height: 44px;
+		gap: var(--space-sm);
+		background-color: var(--color-surface-container-lowest);
+		border-bottom: 1px solid var(--color-outline-variant);
+	}
+
+	:global(:root[data-theme='dark']) .auth-header,
+	:global(:root[data-theme='dark']) .auth-footer {
+		background-color: var(--color-surface-container-low);
+	}
+
+	@media (prefers-color-scheme: dark) {
+		:global(:root:not([data-theme='light'])) .auth-header,
+		:global(:root:not([data-theme='light'])) .auth-footer {
+			background-color: var(--color-surface-container-low);
+		}
 	}
 
 	.brand {
 		display: inline-flex;
 		align-items: center;
-		gap: 10px;
+		gap: var(--space-sm);
 		text-decoration: none;
-		color: var(--color-on-background);
-		min-height: 44px;
-	}
-
-	.brand-mark {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 30px;
-		height: 30px;
-		border-radius: var(--radius-sm);
-		background-color: var(--color-primary);
-		color: var(--color-on-primary);
-		font-family: var(--font-display);
-		font-weight: 700;
-		font-size: 16px;
+		color: var(--color-on-surface);
 	}
 
 	.brand-name {
 		font-family: var(--font-display);
-		font-weight: 700;
-		font-size: 18px;
-		letter-spacing: -0.2px;
+		font-weight: 600;
+		font-size: 16px;
+		line-height: 24px;
 	}
 
 	.header-right {
 		display: flex;
 		align-items: center;
-		gap: var(--space-md);
-	}
-
-	.class-dots {
-		display: flex;
-		align-items: center;
-		gap: 6px;
+		gap: var(--space-sm);
 	}
 
 	.auth-main {
+		flex: 1;
 		width: 100%;
-		max-width: 460px;
-		margin: auto;
-		padding-bottom: var(--space-xl);
+		margin: 0 auto;
+		padding: var(--space-lg) var(--space-md);
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		align-items: center;
+		gap: var(--space-md);
 	}
 
-	.auth-main.wide {
-		max-width: 720px;
+	.auth-main:focus {
+		outline: none;
 	}
 
-	.page-intro {
-		margin-bottom: var(--space-lg);
+	.w-narrow {
+		max-width: 472px;
 	}
 
-	.subtitle {
-		margin: 6px 0 0 0;
+	.w-medium {
+		max-width: 592px;
+	}
+
+	.w-wide {
+		max-width: 820px;
+	}
+
+	.auth-footer {
+		width: 100%;
+		padding: 12px var(--space-md);
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-sm);
+		background-color: var(--color-surface-container-lowest);
+		border-top: 1px solid var(--color-outline-variant);
+		font-size: 12px;
+		font-weight: 500;
 		color: var(--color-on-surface-variant);
 	}
 
-	@media print {
+	@media (min-width: 640px) {
 		.auth-header {
+			height: 64px;
+			padding: 0 var(--space-lg);
+		}
+
+		.auth-main {
+			padding: var(--space-xl) var(--space-lg);
+		}
+
+		.auth-footer {
+			padding: 14px var(--space-lg);
+		}
+	}
+
+	@media print {
+		.auth-header,
+		.auth-footer {
 			display: none;
 		}
 	}

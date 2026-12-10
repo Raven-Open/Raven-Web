@@ -26,8 +26,7 @@
 	<h2 class="type-title">Classroom isn't linked to this class yet</h2>
 	{#if connected === true}
 		<p class="type-body muted">
-			<span class="v1-tag">v1</span> Google Classroom is connected, but automatic course matching
-			isn’t added yet. {section} will appear here once course linking is available.
+			Google Classroom is connected — automatic course matching coming soon.
 		</p>
 	{:else}
 		<p class="type-body muted">

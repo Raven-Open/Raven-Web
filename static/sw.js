@@ -31,6 +31,17 @@ self.addEventListener('activate', (event) => {
 	);
 });
 
+self.addEventListener('message', (event) => {
+	if (!event.data || typeof event.data !== 'object') return;
+	if (event.data.type === 'SKIP_WAITING') {
+		self.skipWaiting();
+	} else if (event.data.type === 'CLEAR_SHELL_CACHE') {
+		event.waitUntil(
+			caches.open(SHELL_CACHE).then((cache) => cache.delete('/').catch(() => {}))
+		);
+	}
+});
+
 self.addEventListener('fetch', (event) => {
 	if (event.request.method !== 'GET') {
 		return;

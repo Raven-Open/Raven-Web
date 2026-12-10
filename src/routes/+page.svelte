@@ -33,10 +33,10 @@
 	<title>Raven</title>
 </svelte:head>
 
-<AuthShell title="Raven" subtitle="Checking your session...">
+<AuthShell footerLabel="Loading">
 	<div class="card status-card">
 		{#if checking}
-			<p class="type-body" role="status" aria-live="polite">Loading your account...</p>
+			<p class="type-body" role="status" aria-live="polite">Loading your account…</p>
 		{:else if errorMessage}
 			<div class="alert-error" role="alert">{errorMessage}</div>
 			<div class="actions">

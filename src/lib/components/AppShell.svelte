@@ -2,10 +2,13 @@
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { formatDateTime } from '$lib/format';
+	import RavenMark from './RavenMark.svelte';
+	import ThemeSwitcher from './ThemeSwitcher.svelte';
 
 	interface Props {
 		userEmail: string;
 		lastSyncedAt?: string | null;
+		syncing?: boolean;
 		needsRelogin?: boolean;
 		relogging?: boolean;
 		onRelogin?: () => void;
@@ -15,6 +18,7 @@
 	let {
 		userEmail,
 		lastSyncedAt = null,
+		syncing = false,
 		needsRelogin = false,
 		relogging = false,
 		onRelogin,
@@ -23,25 +27,48 @@
 
 	type IconName = 'classes' | 'attendance' | 'settings';
 
-	const items: { href: string; label: string; icon: IconName }[] = [
+	const primaryNav: { href: string; label: string; icon: IconName }[] = [
+		{ href: '/classes', label: 'Classes', icon: 'classes' },
+		{ href: '/attendance', label: 'Attendance', icon: 'attendance' }
+	];
+
+	const mobileNav: { href: string; label: string; icon: IconName }[] = [
 		{ href: '/classes', label: 'Classes', icon: 'classes' },
 		{ href: '/attendance', label: 'Attendance', icon: 'attendance' },
 		{ href: '/settings', label: 'Settings', icon: 'settings' }
 	];
 
 	const path = $derived(page.url.pathname);
-	const classroomActive = $derived(path === '/settings/classroom' || path.startsWith('/settings/classroom/'));
 
 	function isActive(href: string): boolean {
 		return path === href || path.startsWith(href + '/');
 	}
+
+	const pageSection = $derived.by(() => {
+		if (path.startsWith('/classes/')) return 'Class';
+		if (path.startsWith('/classes')) return 'Classes';
+		if (path.startsWith('/attendance')) return 'Attendance';
+		if (path.startsWith('/settings/classroom')) return 'Google Classroom';
+		if (path.startsWith('/settings')) return 'Settings';
+		return 'Raven';
+	});
+
+	const backHref = $derived.by(() => {
+		if (path.includes('/assignments/')) {
+			const id = page.params.id;
+			return id ? `/classes/${encodeURIComponent(id)}` : '/classes';
+		}
+		if (path.startsWith('/classes/')) return '/classes';
+		if (path.startsWith('/settings/classroom')) return '/settings';
+		return null;
+	});
 
 	const initial = $derived(userEmail.trim().charAt(0).toUpperCase() || 'R');
 	const synced = $derived(formatDateTime(lastSyncedAt));
 </script>
 
 {#snippet icon(name: IconName)}
-	<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+	<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
 		{#if name === 'classes'}
 			<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H19v15H5.5A1.5 1.5 0 0 0 4 20.5z" />
 			<path d="M4 20.5V5.5M8 8h7M8 11.5h5" />
@@ -57,54 +84,79 @@
 
 <div class="shell">
 	<aside class="sidebar" aria-label="Sidebar">
-		<a href="/classes" class="brand" aria-label="Raven, go to classes">
-			<span class="brand-mark" aria-hidden="true">R</span>
-			<span class="brand-name">Raven</span>
-		</a>
-		<nav aria-label="Primary">
-			<ul class="nav-list">
-				{#each items as item (item.href)}
-					<li>
-						<a
-							href={item.href}
-							class="nav-link"
-							class:active={isActive(item.href) && !(item.href === '/settings' && classroomActive)}
-							aria-current={isActive(item.href) && !(item.href === '/settings' && classroomActive)
-								? 'page'
-								: undefined}
-						>
-							{@render icon(item.icon)}
-							<span>{item.label}</span>
-						</a>
-						{#if item.href === '/settings'}
+		<div class="sidebar-top">
+			<a href="/classes" class="brand" aria-label="Raven, go to classes">
+				<RavenMark size={32} />
+				<span class="brand-name">Raven</span>
+			</a>
+
+			<nav aria-label="Primary">
+				<ul class="nav-list">
+					{#each primaryNav as item (item.href)}
+						{@const active = isActive(item.href)}
+						<li>
 							<a
-								href="/settings/classroom"
-								class="nav-sub"
-								class:active={classroomActive}
-								aria-current={classroomActive ? 'page' : undefined}
+								href={item.href}
+								class="nav-link"
+								class:active
+								aria-current={active ? 'page' : undefined}
 							>
-								Classroom setup
+								<span class="nav-icon">{@render icon(item.icon)}</span>
+								<span>{item.label}</span>
 							</a>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		</nav>
+						</li>
+					{/each}
+				</ul>
+			</nav>
+		</div>
+
+		<div class="sidebar-bottom">
+			<a
+				href="/settings"
+				class="nav-link"
+				class:active={isActive('/settings')}
+				aria-current={isActive('/settings') ? 'page' : undefined}
+			>
+				<span class="nav-icon">{@render icon('settings')}</span>
+				<span>Settings</span>
+			</a>
+
+			<a href="/settings" class="profile-card" aria-label={`Account settings for ${userEmail}`}>
+				<span class="profile-avatar" aria-hidden="true">{initial}</span>
+				<span class="profile-meta">
+					<span class="profile-email">{userEmail}</span>
+					<span class="profile-sub">Account</span>
+				</span>
+			</a>
+		</div>
 	</aside>
 
 	<div class="column">
 		<header class="topbar">
-			<a href="/classes" class="brand brand-compact" aria-label="Raven, go to classes">
-				<span class="brand-mark" aria-hidden="true">R</span>
-				<span class="brand-name">Raven</span>
-			</a>
-			<div class="topbar-right">
-				{#if synced}
-					<p class="synced tabular-nums">Last synced {synced}</p>
+			<div class="topbar-left">
+				{#if backHref}
+					<a href={backHref} class="back-btn mobile-only" aria-label="Go back">
+						<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M19 12H5m6-6-6 6 6 6" />
+						</svg>
+					</a>
+				{:else}
+					<a href="/classes" class="mobile-brand mobile-only" aria-label="Raven">
+						<RavenMark size={30} />
+					</a>
 				{/if}
-				<a href="/settings" class="avatar" aria-label={`Account settings for ${userEmail}`}>
-					<span aria-hidden="true">{initial}</span>
-				</a>
+				<span class="topbar-title">{pageSection}</span>
+			</div>
+
+			<div class="topbar-right">
+				<span class="sync-pill tabular-nums" role="status">
+					{#if syncing}
+						Syncing…
+					{:else if synced}
+						Synced {synced}
+					{/if}
+				</span>
+				<ThemeSwitcher />
 			</div>
 		</header>
 
@@ -112,8 +164,8 @@
 			<div class="banner alert-info">
 				<p>
 					<strong>Background syncing is paused.</strong>
-					If your StudentVUE password changed, <a href="/settings#studentvue">update it in Settings</a>.
-					Otherwise log in to Raven again to resume. Your saved grades are still here.
+					If your StudentVUE password changed, <a href="/settings#studentvue" class="link">update it in Settings</a>.
+					Otherwise log in again to resume.
 				</p>
 				<button type="button" class="btn btn-secondary btn-sm" disabled={relogging} onclick={() => onRelogin?.()}>
 					{relogging ? 'Logging out…' : 'Log in again'}
@@ -124,16 +176,30 @@
 		<main id="main-content" class="content" tabindex="-1">
 			{@render children()}
 		</main>
+
+		<footer class="app-footer">
+			<span>Raven · {pageSection}</span>
+			<span class="type-mono tabular-nums">
+				{#if syncing}
+					Syncing…
+				{:else if synced}
+					Synced {synced}
+				{:else}
+					Automatic sync on
+				{/if}
+			</span>
+		</footer>
 	</div>
 
 	<nav class="bottom-nav" aria-label="Primary mobile">
 		<ul>
-			{#each items as item (item.href)}
+			{#each mobileNav as item (item.href)}
+				{@const active = isActive(item.href)}
 				<li>
 					<a
 						href={item.href}
-						class:active={isActive(item.href)}
-						aria-current={isActive(item.href) ? 'page' : undefined}
+						class:active
+						aria-current={active ? 'page' : undefined}
 					>
 						{@render icon(item.icon)}
 						<span>{item.label}</span>
@@ -150,47 +216,16 @@
 		background-color: var(--color-background);
 	}
 
+	.sidebar {
+		display: none;
+	}
+
 	.column {
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		min-height: 100dvh;
-		/* room for the bottom navigation on small screens */
 		padding-bottom: calc(64px + env(safe-area-inset-bottom));
-	}
-
-	.sidebar {
-		display: none;
-	}
-
-	.brand {
-		display: inline-flex;
-		align-items: center;
-		gap: 10px;
-		min-height: 44px;
-		color: var(--color-on-background);
-		text-decoration: none;
-	}
-
-	.brand-mark {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 30px;
-		height: 30px;
-		border-radius: var(--radius-sm);
-		background-color: var(--color-primary);
-		color: var(--color-on-primary);
-		font-family: var(--font-display);
-		font-weight: 700;
-		font-size: 16px;
-	}
-
-	.brand-name {
-		font-family: var(--font-display);
-		font-weight: 700;
-		font-size: 18px;
-		letter-spacing: -0.2px;
 	}
 
 	.topbar {
@@ -200,47 +235,86 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-md);
-		height: 64px;
-		padding: 0 var(--page-margin);
-		background-color: var(--color-background);
+		gap: var(--space-sm);
+		height: 56px;
+		padding: 0 var(--space-md);
+		background-color: var(--color-surface-container-lowest);
 		border-bottom: 1px solid var(--color-outline-variant);
 	}
 
-	.topbar-right {
+	:global(:root[data-theme='dark']) .topbar,
+	:global(:root[data-theme='dark']) .bottom-nav,
+	:global(:root[data-theme='dark']) .app-footer {
+		background-color: var(--color-surface-container-low);
+	}
+
+	@media (prefers-color-scheme: dark) {
+		:global(:root:not([data-theme='light'])) .topbar,
+		:global(:root:not([data-theme='light'])) .bottom-nav,
+		:global(:root:not([data-theme='light'])) .app-footer {
+			background-color: var(--color-surface-container-low);
+		}
+	}
+
+	.topbar-left {
 		display: flex;
 		align-items: center;
-		gap: var(--space-md);
-		margin-left: auto;
+		gap: var(--space-sm);
 		min-width: 0;
 	}
 
-	.synced {
-		margin: 0;
-		font-size: 12px;
-		color: var(--color-on-surface-variant);
+	.mobile-brand {
+		display: inline-flex;
+		text-decoration: none;
+	}
+
+	.back-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 32px;
+		height: 32px;
+		border-radius: var(--radius-md);
+		border: 1px solid var(--color-outline-variant);
+		background-color: var(--color-surface-container-lowest);
+		color: var(--color-on-surface);
+		text-decoration: none;
+		flex-shrink: 0;
+	}
+
+	:global(:root[data-theme='dark']) .back-btn {
+		background-color: var(--color-surface-container);
+	}
+
+	@media (prefers-color-scheme: dark) {
+		:global(:root:not([data-theme='light'])) .back-btn {
+			background-color: var(--color-surface-container);
+		}
+	}
+
+	.topbar-title {
+		font-family: var(--font-display);
+		font-size: 16px;
+		font-weight: 600;
+		line-height: 24px;
+		color: var(--color-on-surface);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 
-	.avatar {
-		display: inline-flex;
+	.topbar-right {
+		display: flex;
 		align-items: center;
-		justify-content: center;
-		width: 44px;
-		height: 44px;
-		border-radius: var(--radius-full);
-		border: 1px solid var(--color-outline-variant);
-		background-color: var(--color-surface-container-low);
-		color: var(--color-on-surface);
-		font-family: var(--font-display);
-		font-weight: 600;
-		text-decoration: none;
+		gap: var(--space-sm);
+		flex-shrink: 0;
 	}
 
-	.avatar:hover {
-		border-color: var(--color-outline);
+	.sync-pill {
+		font-family: var(--font-mono);
+		font-size: 12px;
+		color: var(--color-on-surface-variant);
+		white-space: nowrap;
 	}
 
 	.banner {
@@ -248,34 +322,37 @@
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-md);
-		margin: var(--space-md) var(--page-margin) 0;
+		gap: var(--space-sm);
+		margin: var(--space-md) var(--space-md) 0;
 	}
 
 	.banner p {
 		margin: 0;
-		flex: 1 1 240px;
+		flex: 1 1 220px;
 	}
 
 	.content {
 		flex: 1;
 		width: 100%;
 		max-width: 1200px;
-		margin: 0 auto;
-		padding: var(--space-lg) var(--page-margin) var(--space-xl);
+		padding: var(--space-md);
 	}
 
 	.content:focus {
 		outline: none;
 	}
 
-	/* Bottom navigation (below 1024px) */
+	.app-footer {
+		display: none;
+	}
+
+	/* Mobile bottom navigation (Stitch exact 64px hairline bar) */
 	.bottom-nav {
 		position: fixed;
 		inset: auto 0 0 0;
 		z-index: 30;
 		padding-bottom: env(safe-area-inset-bottom);
-		background-color: var(--color-background);
+		background-color: var(--color-surface-container-lowest);
 		border-top: 1px solid var(--color-outline-variant);
 	}
 
@@ -293,11 +370,12 @@
 		align-items: center;
 		justify-content: center;
 		gap: 2px;
-		min-height: 64px;
+		height: 64px;
 		color: var(--color-on-surface-variant);
-		font-size: 12px;
+		font-size: 11px;
 		font-weight: 500;
 		text-decoration: none;
+		transition: color var(--duration-state) var(--ease-state);
 	}
 
 	.bottom-nav a.active {
@@ -305,42 +383,165 @@
 		font-weight: 600;
 	}
 
-	.bottom-nav a.active::before {
-		content: '';
-		position: absolute;
-		top: 0;
-		width: 32px;
-		height: 2px;
-		background-color: var(--color-primary);
-	}
-
-	.bottom-nav li {
-		position: relative;
-		display: flex;
-		justify-content: center;
-	}
-
-	.bottom-nav li a {
-		width: 100%;
-	}
-
-	/* Desktop: persistent 240px sidebar */
+	/* Desktop: persistent 240px left sidebar + 64px top bar + status footer */
 	@media (min-width: 1024px) {
+		.mobile-only,
+		.bottom-nav {
+			display: none;
+		}
+
 		.sidebar {
 			position: fixed;
 			inset: 0 auto 0 0;
 			width: 240px;
 			display: flex;
 			flex-direction: column;
-			gap: var(--space-lg);
-			padding: 0 var(--space-md) var(--space-md);
-			background-color: var(--color-surface-container-low);
+			justify-content: space-between;
+			padding: var(--space-md);
+			background-color: var(--color-surface-container-lowest);
 			border-right: 1px solid var(--color-outline-variant);
 		}
 
-		.sidebar .brand {
-			height: 64px;
-			padding: 0 var(--space-sm);
+		:global(:root[data-theme='dark']) .sidebar {
+			background-color: var(--color-surface-container-low);
+		}
+
+		@media (prefers-color-scheme: dark) {
+			:global(:root:not([data-theme='light'])) .sidebar {
+				background-color: var(--color-surface-container-low);
+			}
+		}
+
+		.sidebar-top {
+			display: flex;
+			flex-direction: column;
+			gap: var(--space-lg);
+		}
+
+		.brand {
+			display: inline-flex;
+			align-items: center;
+			gap: var(--space-sm);
+			padding: 4px 8px;
+			text-decoration: none;
+			color: var(--color-on-surface);
+		}
+
+		.brand-name {
+			font-family: var(--font-display);
+			font-size: 16px;
+			font-weight: 600;
+			line-height: 24px;
+		}
+
+		.nav-list {
+			list-style: none;
+			margin: 0;
+			padding: 0;
+			display: flex;
+			flex-direction: column;
+			gap: 4px;
+		}
+
+		.nav-link {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			padding: 8px 10px;
+			border-radius: var(--radius-md);
+			color: var(--color-on-surface-variant);
+			font-size: 14px;
+			font-weight: 600;
+			text-decoration: none;
+			transition:
+				background-color var(--duration-state) var(--ease-state),
+				color var(--duration-state) var(--ease-state);
+		}
+
+		.nav-icon {
+			display: inline-flex;
+			flex-shrink: 0;
+		}
+
+		.nav-link:hover {
+			background-color: var(--color-surface-container-high);
+			color: var(--color-on-surface);
+		}
+
+		.nav-link.active {
+			background-color: color-mix(in srgb, var(--color-primary) 13%, transparent);
+			color: var(--color-on-surface);
+		}
+
+		.nav-link.active .nav-icon {
+			color: var(--color-primary);
+		}
+
+		.sidebar-bottom {
+			display: flex;
+			flex-direction: column;
+			gap: var(--space-sm);
+		}
+
+		.profile-card {
+			display: flex;
+			align-items: center;
+			gap: var(--space-sm);
+			padding: var(--space-sm);
+			border-radius: var(--radius-md);
+			border: 1px solid var(--color-outline-variant);
+			background-color: var(--color-surface-container-lowest);
+			text-decoration: none;
+			color: var(--color-on-surface);
+			transition: border-color var(--duration-state) var(--ease-state);
+		}
+
+		:global(:root[data-theme='dark']) .profile-card {
+			background-color: var(--color-surface-container);
+		}
+
+		@media (prefers-color-scheme: dark) {
+			:global(:root:not([data-theme='light'])) .profile-card {
+				background-color: var(--color-surface-container);
+			}
+		}
+
+		.profile-card:hover {
+			border-color: var(--color-outline);
+		}
+
+		.profile-avatar {
+			width: 32px;
+			height: 32px;
+			border-radius: var(--radius-full);
+			background-color: color-mix(in srgb, var(--color-primary) 15%, transparent);
+			color: var(--color-primary);
+			font-family: var(--font-display);
+			font-weight: 700;
+			font-size: 14px;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			flex-shrink: 0;
+		}
+
+		.profile-meta {
+			display: flex;
+			flex-direction: column;
+			min-width: 0;
+		}
+
+		.profile-email {
+			font-size: 13px;
+			font-weight: 600;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.profile-sub {
+			font-size: 12px;
+			color: var(--color-on-surface-variant);
 		}
 
 		.column {
@@ -348,79 +549,43 @@
 			padding-bottom: 0;
 		}
 
-		.brand-compact,
-		.bottom-nav {
+		.topbar {
+			height: 64px;
+			padding: 0 var(--space-lg);
+		}
+
+		.topbar-title {
+			font-size: 20px;
+			font-weight: 700;
+		}
+
+		.sync-pill {
 			display: none;
 		}
 
-		.topbar {
-			padding: 0 var(--page-margin);
+		.banner {
+			margin: var(--space-lg) var(--space-lg) 0;
 		}
 
 		.content {
-			padding-top: var(--space-xl);
+			padding: var(--space-lg);
+		}
+
+		.app-footer {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			padding: 12px var(--space-lg);
+			background-color: var(--color-surface-container-lowest);
+			border-top: 1px solid var(--color-outline-variant);
+			font-size: 12px;
+			font-weight: 500;
+			color: var(--color-on-surface-variant);
 		}
 	}
 
-	.nav-list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-
-	.nav-link {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		min-height: 44px;
-		padding: 0 12px;
-		border-radius: var(--radius-md);
-		border: 1px solid transparent;
-		color: var(--color-on-surface-variant);
-		font-size: 14px;
-		font-weight: 500;
-		text-decoration: none;
-		transition:
-			background-color var(--duration-state) var(--ease-state),
-			color var(--duration-state) var(--ease-state);
-	}
-
-	.nav-link:hover {
-		background-color: var(--color-surface-container);
-		color: var(--color-on-surface);
-	}
-
-	.nav-link.active {
-		background-color: var(--color-surface-container-lowest);
-		border-color: var(--color-outline-variant);
-		color: var(--color-primary);
-		font-weight: 600;
-	}
-
-	.nav-sub {
-		display: flex;
-		align-items: center;
-		min-height: 36px;
-		margin-left: 44px;
-		padding: 0 8px;
-		border-radius: var(--radius-sm);
-		color: var(--color-on-surface-variant);
-		font-size: 13px;
-		text-decoration: none;
-	}
-
-	.nav-sub:hover,
-	.nav-sub.active {
-		color: var(--color-primary);
-		text-decoration: underline;
-		text-underline-offset: 3px;
-	}
-
-	@media (max-width: 480px) {
-		.synced {
+	@media (max-width: 440px) {
+		.sync-pill {
 			display: none;
 		}
 	}

@@ -27,6 +27,7 @@
 	} from '$lib/components/classroom/helpers';
 	import { formatDateTime, formatPoints } from '$lib/format';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
+	import InfoTip from '$lib/components/InfoTip.svelte';
 
 	interface LinkRow {
 		key: number;
@@ -529,22 +530,22 @@
 					</div>
 
 					<div class="field">
-						<label class="check-row" for="edit-share">
-							<input
-								id="edit-share"
-								type="checkbox"
-								checked={shared}
-								onchange={onShareChange}
-								disabled={busy}
-								aria-describedby="edit-share-hint"
+						<div class="share-row">
+							<label class="check-row share-check" for="edit-share">
+								<input
+									id="edit-share"
+									type="checkbox"
+									checked={shared}
+									onchange={onShareChange}
+									disabled={busy}
+								/>
+								<span class="field-label">Share this edit</span>
+							</label>
+							<InfoTip
+								label="About sharing edits"
+								text="Saves your preference for classmate suggestions, coming soon. You can toggle this on or off anytime."
 							/>
-							<span class="field-label">Share this edit</span>
-						</label>
-						<p class="field-hint" id="edit-share-hint">
-							<span class="v1-tag">v1</span> Saves your sharing preference for classmate suggestions when
-							they roll out. You can switch this on or off at any time,
-							{partial ? 'and it takes effect right away.' : 'even after you save.'}
-						</p>
+						</div>
 					</div>
 
 					{#if formError}
@@ -602,6 +603,16 @@
 {/if}
 
 <style>
+	.crumbs {
+		display: none;
+	}
+
+	@media (min-width: 768px) {
+		.crumbs {
+			display: block;
+		}
+	}
+
 	.crumbs ol {
 		list-style: none;
 		margin: 0 0 var(--space-md);
@@ -804,6 +815,22 @@
 		min-width: 220px;
 		flex: 0 1 260px;
 		font-variant-numeric: tabular-nums;
+	}
+
+	.share-row {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.share-check {
+		min-height: 36px;
+		padding: 4px 0;
+		align-items: center;
+	}
+
+	.share-check input[type='checkbox'] {
+		margin: 0;
 	}
 
 	.status {

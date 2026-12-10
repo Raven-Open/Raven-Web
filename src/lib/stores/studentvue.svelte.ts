@@ -8,8 +8,10 @@ import {
 
 /** The server allows one on-demand sync a minute per student. */
 const SYNC_COOLDOWN_MS = 60_000;
+/** Re-sync automatically when cached data is older than 5 minutes. */
+const AUTO_SYNC_STALE_MS = 5 * 60_000;
 
-/** Course list and sync state shared by the shell (relogin banner) and the classes page. */
+/** Course list and sync state shared by the shell, classes, and attendance pages. */
 class StudentVueStore {
 	courses = $state<CourseListItem[]>([]);
 	lastSyncedAt = $state<string | null>(null);
@@ -17,9 +19,9 @@ class StudentVueStore {
 	loaded = $state(false);
 	loading = $state(false);
 	syncing = $state(false);
-	/** True for a minute after a sync (or a 429), so "Sync now" isn't offered in vain. */
 	cooling = $state(false);
 	private coolTimer: ReturnType<typeof setTimeout> | null = null;
+	private inflightSync: Promise<number> | null = null;
 
 	private startCooldown(): void {
 		this.cooling = true;
@@ -48,17 +50,35 @@ class StudentVueStore {
 
 	/** Pulls fresh data from StudentVUE, then reloads the course list. */
 	async sync(): Promise<number> {
+		if (this.inflightSync) return this.inflightSync;
 		this.syncing = true;
+		this.inflightSync = (async () => {
+			try {
+				const res = await syncStudentVue();
+				this.startCooldown();
+				await this.refresh();
+				return res.courses_count;
+			} catch (err) {
+				if (err instanceof ApiError && err.status === 429) this.startCooldown();
+				throw err;
+			} finally {
+				this.syncing = false;
+				this.inflightSync = null;
+			}
+		})();
+		return this.inflightSync;
+	}
+
+	/** Automatically triggers a background sync if never synced or stale (> 5 min). */
+	async autoSyncIfStale(): Promise<void> {
+		if (this.syncing || this.cooling || this.workerNeedsRelogin) return;
+		const parsed = this.lastSyncedAt ? Date.parse(this.lastSyncedAt) : Number.NaN;
+		const isStale = !this.lastSyncedAt || Number.isNaN(parsed) || Date.now() - parsed >= AUTO_SYNC_STALE_MS;
+		if (!isStale) return;
 		try {
-			const res = await syncStudentVue();
-			this.startCooldown();
-			await this.refresh();
-			return res.courses_count;
-		} catch (err) {
-			if (err instanceof ApiError && err.status === 429) this.startCooldown();
-			throw err;
-		} finally {
-			this.syncing = false;
+			await this.sync();
+		} catch {
+			// Auto-sync stays quiet on transient failures or 429; cached data stays visible.
 		}
 	}
 
@@ -68,6 +88,7 @@ class StudentVueStore {
 		this.workerNeedsRelogin = false;
 		this.loaded = false;
 		this.cooling = false;
+		this.inflightSync = null;
 		if (this.coolTimer !== null) clearTimeout(this.coolTimer);
 		this.coolTimer = null;
 	}

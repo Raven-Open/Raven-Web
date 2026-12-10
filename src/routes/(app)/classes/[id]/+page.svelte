@@ -452,8 +452,8 @@
 
 <p class="sr-only" role="status">{announcement}</p>
 
-{#snippet tabList()}
-	<div class="tablist" role="tablist" aria-label="Class sections">
+{#snippet tabList(accent: string)}
+	<div class="tablist" role="tablist" aria-label="Class sections" style:--accent={accent}>
 		{#each tabs as t, i (t.id)}
 			<button
 				type="button"
@@ -522,151 +522,148 @@
 {:else if gcCourse}
 	<nav aria-label="Breadcrumb" class="crumbs">
 		<ol>
-			<li><a href="/classes" class="link">Classes</a></li>
-			<li aria-current="page">{gcCourse.name}</li>
+			<li><a href="/classes" class="crumb-link">Classes</a></li>
+			<li aria-current="page">
+				<span class="class-dot" style:background-color={accentVar(gcCourse.name)} aria-hidden="true"></span>
+				{gcCourse.name}
+			</li>
 		</ol>
 	</nav>
 
-	<div class="page-header" style:--accent={accentVar(gcCourse.name)}>
+	<div class="class-head" style:--accent={accentVar(gcCourse.name)}>
 		<div class="title-block">
-			<span class="accent-bar" aria-hidden="true"></span>
-			<div>
+			<div class="title-line">
+				<span class="title-dot" aria-hidden="true"></span>
 				<h1 class="type-headline">{gcCourse.name}</h1>
-				<p class="type-body page-sub">
-					{[gcCourse.teacher, gcCourse.room ? `Room ${gcCourse.room}` : null].filter(Boolean).join(' · ') ||
-						'Google Classroom'}
-				</p>
 			</div>
+			<p class="type-body-sm muted meta-line">
+				{[gcCourse.teacher, gcCourse.room ? `Room ${gcCourse.room}` : null].filter(Boolean).join(' · ') ||
+					'Google Classroom'}
+			</p>
 		</div>
 	</div>
 
-	{@render tabList()}
+	{@render tabList(accentVar(gcCourse.name))}
 	{@render classroomPanels()}
 {:else if data}
 	<nav aria-label="Breadcrumb" class="crumbs">
 		<ol>
-			<li><a href="/classes" class="link">Classes</a></li>
-			<li aria-current="page">{data.class_name}</li>
+			<li><a href="/classes" class="crumb-link">Classes</a></li>
+			<li aria-current="page">
+				<span class="class-dot" style:background-color={accentVar(data.class_name)} aria-hidden="true"></span>
+				{data.class_name}
+			</li>
 		</ol>
 	</nav>
 
-	<div class="page-header" style:--accent={accentVar(data.class_name)}>
+	<div class="class-head" style:--accent={accentVar(data.class_name)}>
 		<div class="title-block">
-			<span class="accent-bar" aria-hidden="true"></span>
-			<div>
+			<div class="title-line">
+				<span class="title-dot" aria-hidden="true"></span>
 				<h1 class="type-headline">{data.class_name}</h1>
-				<p class="type-body page-sub">
-					{[data.teacher, data.room ? `Room ${data.room}` : null].filter(Boolean).join(' · ') ||
-						'No teacher listed'}
-				</p>
 			</div>
+			<p class="type-body-sm muted meta-line">
+				{[data.teacher, data.room ? `Room ${data.room}` : null].filter(Boolean).join(' · ') ||
+					'No teacher listed'}
+			</p>
 		</div>
-		{#if data.periods.length > 1}
-			<div class="field period">
-				<label class="field-label" for="period">Grading period</label>
-				<select
-					id="period"
-					class="select"
-					value={periodChoice ?? data.active_period_gu}
-					disabled={loading}
-					onchange={(e) => changePeriod(e.currentTarget.value)}
-				>
-					{#each periodGroups as [group, periods] (group)}
-						{#if group && periodGroups.length > 1}
-							<optgroup label={group}>
-								{#each periods as p (p.period_gu)}
-									<option value={p.period_gu}>{p.name}</option>
-								{/each}
-							</optgroup>
-						{:else}
-							{#each periods as p (p.period_gu)}
-								<option value={p.period_gu}>{p.name}</option>
-							{/each}
-						{/if}
-					{/each}
-				</select>
-			</div>
-		{/if}
+
+		<div class="overall-inline">
+			{#if showHypo && hypo}
+				<span class="overall-label">Hypothetical</span>
+				<span class="overall-val tabular-nums">
+					{formatPercent(hypo.percent, 1)}{hypo.letter ? ` · ${hypo.letter}` : ''}
+				</span>
+				{#if delta !== null}
+					<span class={['delta-pill tabular-nums', delta < 0 ? 'delta-neg' : 'delta-pos']}>
+						{formatDelta(delta)}
+					</span>
+				{/if}
+			{:else}
+				<span class="overall-label">Overall</span>
+				<span class="overall-val tabular-nums">
+					{#if data.percent !== null}
+						{formatPercent(data.percent, 1)}{data.mark ? ` · ${data.mark}` : ''}
+					{:else if data.mark}
+						{data.mark}
+					{:else}
+						—
+					{/if}
+				</span>
+			{/if}
+		</div>
 	</div>
 
-	{@render tabList()}
+	{@render tabList(accentVar(data.class_name))}
 
 	{@render classroomPanels()}
 
 	<div role="tabpanel" id="panel-grades" aria-labelledby="tab-grades" hidden={tab !== 'grades'} class="panel stack">
-		<!-- Overall readout -->
-		<section class="card overall" aria-labelledby="overall-h">
-			<div class="overall-main">
-				<h2 id="overall-h" class="type-label muted">Current grade</h2>
-				<div class="readout">
-					{#if data.percent !== null || data.mark}
-						<span class="grade tabular-nums">{formatPercent(data.percent)}</span>
-						{#if data.mark}<span class="mark">{data.mark}</span>{/if}
-					{:else}
-						<span class="grade none">—</span>
-						<span class="muted type-body-sm">No grade yet</span>
-					{/if}
-				</div>
-				<div class="badges">
-					{#if data.missing_count > 0}
-						<span class="badge badge-error">{data.missing_count} missing</span>
-					{/if}
-					{#if data.upcoming_count > 0}
-						<span class="badge">{data.upcoming_count} upcoming</span>
-					{/if}
-					<span class="badge">{data.is_weighting_on ? 'Weighted categories' : 'Total points'}</span>
+		<!-- Compact Stitch toolbar: term, filter, and Hypothetical switch -->
+		<div class="grades-toolbar">
+			<div class="toolbar-left">
+				{#if data.periods.length > 1}
+					<select
+						id="period"
+						aria-label="Grading period"
+						class="select period-select"
+						value={periodChoice ?? data.active_period_gu}
+						disabled={loading}
+						onchange={(e) => changePeriod(e.currentTarget.value)}
+					>
+						{#each periodGroups as [group, periods] (group)}
+							{#if group && periodGroups.length > 1}
+								<optgroup label={group}>
+									{#each periods as p (p.period_gu)}
+										<option value={p.period_gu}>{p.name}</option>
+									{/each}
+								</optgroup>
+							{:else}
+								{#each periods as p (p.period_gu)}
+									<option value={p.period_gu}>{p.name}</option>
+								{/each}
+							{/if}
+						{/each}
+					</select>
+				{/if}
+
+				<div class="segmented" role="group" aria-label="Filter assignments">
+					{#each filters as f (f.value)}
+						<button type="button" aria-pressed={filter === f.value} onclick={() => (filter = f.value)}>
+							{f.label}
+						</button>
+					{/each}
 				</div>
 			</div>
 
-			{#if hypoOn}
-				<div class="overall-hypo" class:active={showHypo}>
-					<h3 class="type-label muted">Hypothetical grade</h3>
-					{#if showHypo && hypo}
-						<div class="readout">
-							<span class="grade tabular-nums">{formatPercent(hypo.percent)}</span>
-							{#if hypo.letter}
-								<span class="mark">{hypo.letter}</span>
-							{/if}
-							{#if delta !== null}
-								<span class={['badge', delta < 0 ? 'badge-error' : 'badge-primary']}>
-									{formatDelta(delta)} pts
-								</span>
-							{/if}
-						</div>
-						<p class="type-body-sm muted">
-							Hypothetical estimate on the standard letter scale. Your real grade is
-							{formatPercent(data.percent)}.
-						</p>
-					{:else}
-						<p class="type-body muted">Change a score or add an assignment to see a what-if grade.</p>
+			{#if canHypo}
+				<div class="hypo-switch-wrap">
+					{#if hypoOn && changed}
+						<button type="button" class="btn btn-secondary btn-sm reset-btn" onclick={() => resetHypothetical()}>
+							Reset
+						</button>
 					{/if}
+					<button
+						id="hypothetical-toggle"
+						type="button"
+						role="switch"
+						aria-checked={hypoOn}
+						aria-label="Hypothetical mode"
+						class="switch"
+						class:on={hypoOn}
+						onclick={toggleHypo}
+					>
+						<span class="switch-knob" aria-hidden="true"></span>
+					</button>
+					<label for="hypothetical-toggle" class="switch-label">Hypothetical</label>
 				</div>
 			{/if}
-		</section>
+		</div>
 
-		{#if canHypo}
-			<div class="hypo-bar">
-				<button
-					type="button"
-					class={['btn', hypoOn ? 'btn-primary' : 'btn-secondary']}
-					aria-pressed={hypoOn}
-					onclick={toggleHypo}
-				>
-					Hypothetical mode
-				</button>
-				{#if hypoOn}
-					<button type="button" class="btn btn-ghost" disabled={!changed} onclick={() => resetHypothetical()}>
-						Reset hypothetical
-					</button>
-				{/if}
-				<p class="type-body-sm muted hypo-note">
-					{#if hypoOn}
-						Edits stay on this page and never change your real grades.
-					{:else}
-						Try out scores to see how they would change this grade.
-					{/if}
-				</p>
-			</div>
+		{#if hypoOn}
+			<p class="type-body-sm muted hypo-hint">
+				What-if edits stay on this page and never change your real StudentVUE grade ({formatPercent(data.percent, 1)}).
+			</p>
 		{/if}
 
 		<!-- Categories -->
@@ -781,17 +778,13 @@
 		{/if}
 
 		<!-- Assignments -->
-		<section class="card" aria-labelledby="asg-h">
-			<div class="asg-head">
-				<h2 id="asg-h" class="type-title">Assignments</h2>
-				<div class="segmented" role="group" aria-label="Filter assignments">
-					{#each filters as f (f.value)}
-						<button type="button" aria-pressed={filter === f.value} onclick={() => (filter = f.value)}>
-							{f.label}
-						</button>
-					{/each}
-				</div>
-			</div>
+		<section class="card list-section" aria-labelledby="asg-h">
+			<header class="list-section-head">
+				<h2 id="asg-h" class="type-subtitle">Assignments</h2>
+				<span class="type-label-md muted tabular-nums">
+					{visibleRows.length} {visibleRows.length === 1 ? 'item' : 'items'}
+				</span>
+			</header>
 
 			{#if rows.length === 0}
 				<div class="empty">
@@ -899,43 +892,129 @@
 {/if}
 
 <style>
+	.crumbs {
+		display: none;
+	}
+
+	@media (min-width: 768px) {
+		.crumbs {
+			display: block;
+		}
+	}
+
 	.crumbs ol {
 		list-style: none;
-		margin: 0 0 var(--space-md);
+		margin: 0 0 var(--space-sm);
 		padding: 0;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-sm);
+		gap: 6px;
 		font-size: 13px;
+	}
+
+	.crumb-link {
+		color: var(--color-on-surface-variant);
+		text-decoration: none;
+	}
+
+	.crumb-link:hover {
+		color: var(--color-on-surface);
+	}
+
+	.crumbs li {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 	}
 
 	.crumbs li + li::before {
 		content: '›';
-		margin-right: var(--space-sm);
 		color: var(--color-on-surface-variant);
 	}
 
 	.crumbs li[aria-current='page'] {
-		color: var(--color-on-surface-variant);
+		color: var(--color-on-surface);
+		font-weight: 600;
+	}
+
+	.class-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--space-sm) var(--space-md);
+		margin-bottom: var(--space-md);
 	}
 
 	.title-block {
 		display: flex;
-		gap: var(--space-md);
+		flex-direction: column;
+		gap: 2px;
 		min-width: 0;
 	}
 
-	.accent-bar {
-		width: 4px;
+	.title-line {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.title-dot {
+		width: 10px;
+		height: 10px;
 		border-radius: var(--radius-full);
 		background-color: var(--accent);
 		flex-shrink: 0;
 	}
 
-	.period {
-		min-width: 200px;
-		max-width: 100%;
+	.meta-line {
+		margin: 0;
+	}
+
+	.overall-inline {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		flex-shrink: 0;
+	}
+
+	.overall-label {
+		font-size: 12px;
+		font-weight: 500;
+		color: var(--color-on-surface-variant);
+	}
+
+	.overall-val {
+		font-family: var(--font-display);
+		font-size: 20px;
+		font-weight: 700;
+		line-height: 26px;
+		letter-spacing: -0.2px;
+	}
+
+	@media (min-width: 768px) {
+		.overall-val {
+			font-size: 24px;
+			line-height: 32px;
+		}
+	}
+
+	.delta-pill {
+		padding: 1px 7px;
+		border-radius: var(--radius-full);
+		font-size: 12px;
+		font-weight: 600;
+	}
+
+	.delta-pos {
+		background-color: color-mix(in srgb, var(--color-primary) 15%, transparent);
+		color: var(--color-primary);
+	}
+
+	.delta-neg {
+		background-color: var(--color-error-container);
+		color: var(--color-on-error-container);
 	}
 
 	.actions {
@@ -945,16 +1024,23 @@
 	}
 
 	.tablist {
-		display: flex;
-		gap: var(--space-xs);
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
 		border-bottom: 1px solid var(--color-outline-variant);
-		margin-bottom: var(--space-lg);
-		overflow-x: auto;
+		margin-bottom: var(--space-md);
+	}
+
+	@media (min-width: 640px) {
+		.tablist {
+			display: flex;
+			gap: var(--space-lg);
+			margin-bottom: var(--space-lg);
+		}
 	}
 
 	.tab {
-		min-height: 44px;
-		padding: 0 var(--space-md);
+		min-height: 40px;
+		padding: 0 4px 8px;
 		border: none;
 		border-bottom: 2px solid transparent;
 		margin-bottom: -1px;
@@ -962,9 +1048,10 @@
 		color: var(--color-on-surface-variant);
 		font-family: var(--font-sans);
 		font-size: 14px;
-		font-weight: 500;
+		font-weight: 600;
 		cursor: pointer;
 		white-space: nowrap;
+		text-align: center;
 	}
 
 	.tab:hover {
@@ -972,90 +1059,146 @@
 	}
 
 	.tab[aria-selected='true'] {
-		color: var(--color-primary);
-		border-bottom-color: var(--color-primary);
-		font-weight: 600;
+		color: var(--color-on-surface);
+		border-bottom-color: var(--accent, var(--color-primary));
 	}
 
 	.panel[hidden] {
 		display: none;
 	}
 
-	.overall {
-		display: grid;
-		gap: var(--space-lg);
-	}
-
-	.overall-hypo {
-		padding-top: var(--space-md);
-		border-top: 1px solid var(--color-outline-variant);
-	}
-
-	.overall-hypo h3,
-	.overall-main h2 {
-		margin: 0 0 var(--space-xs);
-	}
-
-	.overall-hypo p {
-		margin: var(--space-xs) 0 0;
-	}
-
-	@media (min-width: 768px) {
-		.overall {
-			grid-template-columns: 1fr 1fr;
-		}
-
-		.overall-hypo {
-			padding-top: 0;
-			border-top: none;
-			padding-left: var(--space-lg);
-			border-left: 1px solid var(--color-outline-variant);
-		}
-	}
-
-	.readout {
+	.grades-toolbar {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-sm) var(--space-md);
+	}
+
+	.toolbar-left {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
 		gap: var(--space-sm);
 	}
 
-	.grade {
-		font-family: var(--font-display);
-		font-size: 44px;
-		font-weight: 700;
-		line-height: 52px;
-		letter-spacing: -0.5px;
+	.period-select {
+		width: auto;
+		min-height: 36px;
+		padding: 4px 28px 4px 10px;
+		font-size: 13px;
 	}
 
-	.grade.none {
-		color: var(--color-on-surface-variant);
+	.hypo-switch-wrap {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
 	}
 
-	.mark {
-		font-family: var(--font-display);
-		font-size: 22px;
+	.reset-btn {
+		min-height: 30px;
+		padding: 4px 10px;
+		font-size: 12px;
+	}
+
+	.switch {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		width: 36px;
+		height: 20px;
+		padding: 2px;
+		border-radius: var(--radius-full);
+		border: 1px solid var(--color-outline-variant);
+		background-color: var(--color-surface-container-high);
+		cursor: pointer;
+		transition:
+			background-color var(--duration-state) var(--ease-state),
+			border-color var(--duration-state) var(--ease-state);
+	}
+
+	.switch.on {
+		background-color: var(--color-primary);
+		border-color: var(--color-primary);
+	}
+
+	.switch-knob {
+		width: 14px;
+		height: 14px;
+		border-radius: var(--radius-full);
+		background-color: var(--color-on-surface-variant);
+		transform: translateX(0);
+		transition:
+			transform var(--duration-state) var(--ease-state),
+			background-color var(--duration-state) var(--ease-state);
+	}
+
+	.switch.on .switch-knob {
+		transform: translateX(16px);
+		background-color: var(--color-on-primary);
+	}
+
+	.switch-label {
+		font-size: 14px;
 		font-weight: 600;
-		color: var(--color-on-surface-variant);
+		color: var(--color-on-surface);
+		cursor: pointer;
+	}
+
+	.hypo-hint {
+		margin: -8px 0 0;
+	}
+
+	.list-section {
+		padding: 0;
+		overflow: hidden;
+	}
+
+	.list-section-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 12px 16px;
+		border-bottom: 1px solid var(--color-outline-variant);
+	}
+
+	@media (min-width: 768px) {
+		.list-section-head {
+			padding: 14px 20px;
+		}
+	}
+
+	.list-section .empty,
+	.list-section > p {
+		padding: 16px 20px;
+		margin: 0;
+	}
+
+	.list-section .asg {
+		padding: 12px 16px;
+	}
+
+	@media (min-width: 768px) {
+		.list-section .asg {
+			padding: 14px 20px;
+		}
+	}
+
+	.list-section .asg:first-child {
+		border-top: none;
+	}
+
+	.list-section .asg.is-added,
+	.list-section .asg.is-edited {
+		margin-inline: 0;
+		padding-inline: 16px;
 	}
 
 	.badges {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-sm);
-		margin-top: var(--space-sm);
-	}
-
-	.hypo-bar {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-sm) var(--space-md);
-	}
-
-	.hypo-note {
-		margin: 0;
-		flex: 1 1 220px;
+		gap: 6px;
+		margin-top: 6px;
 	}
 
 	.section-title {
@@ -1142,15 +1285,6 @@
 		display: grid;
 		gap: var(--space-md);
 		grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-	}
-
-	.asg-head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-md);
-		margin-bottom: var(--space-md);
 	}
 
 	.asg-list {

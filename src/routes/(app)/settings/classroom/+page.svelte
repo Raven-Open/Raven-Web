@@ -548,6 +548,16 @@
 		font-size: 13px;
 	}
 
+	.crumbs {
+		display: none;
+	}
+
+	@media (min-width: 768px) {
+		.crumbs {
+			display: block;
+		}
+	}
+
 	.crumbs li + li::before {
 		content: '›';
 		margin-right: var(--space-sm);

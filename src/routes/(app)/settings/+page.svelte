@@ -7,6 +7,8 @@
 	import { getClassroomStatus, type ClassroomStatus } from '$lib/api/classroom';
 	import { updateStudentVuePassword } from '$lib/api/studentvue';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
+	import { themeStore } from '$lib/stores/theme.svelte';
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	import ThemeSwitcher from '$lib/components/ThemeSwitcher.svelte';
 
 	let sessions = $state<SessionInfo[]>([]);
@@ -142,10 +144,6 @@
 	<title>Settings — Raven</title>
 </svelte:head>
 
-<div class="page-header">
-	<h1 class="type-headline">Settings</h1>
-</div>
-
 <div class="settings">
 	<div class="stack">
 		{#if error}
@@ -157,7 +155,7 @@
 
 		{#if loading}
 			<div class="card">
-				<p class="type-body" role="status">Loading...</p>
+				<p class="type-body" role="status">Loading…</p>
 			</div>
 		{:else if authStore.user}
 			<section class="card stack" aria-labelledby="account-h">
@@ -177,21 +175,36 @@
 					</div>
 					<div>
 						<dt>Privacy mode</dt>
-						<dd>Standard</dd>
+						<dd class="inline-val">
+							<span>Standard</span>
+							<InfoTip
+								label="About Standard privacy mode"
+								text="Grades, attendance, and school credentials are encrypted at rest. Strict mode coming soon."
+							/>
+						</dd>
 					</div>
 				</dl>
-				<p class="v1-note">
-					<span class="v1-tag">v1 only</span>
-					<span>
-						Standard mode is the only privacy tier right now (your grades, attendance, and school
-						credentials are encrypted at rest). Strict mode is planned later.
-					</span>
-				</p>
 			</section>
 
-			<section class="card stack" aria-labelledby="appearance-h">
-				<h2 id="appearance-h" class="type-title">Appearance</h2>
-				<ThemeSwitcher />
+			<section class="card appearance-card" aria-labelledby="appearance-h">
+				<div>
+					<h2 id="appearance-h" class="type-title">Appearance</h2>
+					<p class="field-hint">
+						{themeStore.preference === 'system'
+							? `Following system (${themeStore.resolved})`
+							: themeStore.resolved === 'dark'
+								? 'Dark mode'
+								: 'Light mode'}
+					</p>
+				</div>
+				<div class="appearance-actions">
+					{#if themeStore.preference !== 'system'}
+						<button type="button" class="btn btn-ghost btn-sm" onclick={() => themeStore.setTheme('system')}>
+							Use system
+						</button>
+					{/if}
+					<ThemeSwitcher />
+				</div>
 			</section>
 
 			<section id="studentvue" class="card stack" aria-labelledby="studentvue-h">
@@ -358,6 +371,26 @@
 		margin: 0;
 		font-size: 14px;
 		overflow-wrap: anywhere;
+	}
+
+	.inline-val {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+
+	.appearance-card {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-md);
+	}
+
+	.appearance-actions {
+		display: flex;
+		align-items: center;
+		gap: var(--space-xs);
+		flex-shrink: 0;
 	}
 
 	.sessions {

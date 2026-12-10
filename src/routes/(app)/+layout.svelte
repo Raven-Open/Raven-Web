@@ -27,16 +27,25 @@
 			loadError = errorMessage(err, 'Unable to reach the Raven server.');
 			return;
 		}
-		// The course list also tells us whether background sync needs a fresh login.
 		try {
 			await studentVueStore.refresh();
+			// Automatically pull fresh StudentVUE data when never synced or stale.
+			void studentVueStore.autoSyncIfStale();
 		} catch (err) {
-			// Pages show their own error with a retry; only a lost session matters here.
 			await redirectIfUnauthorized(err);
 		}
 	}
 
-	onMount(boot);
+	onMount(() => {
+		void boot();
+		const onVisible = () => {
+			if (document.visibilityState === 'visible' && ready) {
+				void studentVueStore.autoSyncIfStale();
+			}
+		};
+		document.addEventListener('visibilitychange', onVisible);
+		return () => document.removeEventListener('visibilitychange', onVisible);
+	});
 
 	async function reloginNow() {
 		relogging = true;
@@ -54,6 +63,7 @@
 	<AppShell
 		userEmail={authStore.user.email}
 		lastSyncedAt={studentVueStore.lastSyncedAt}
+		syncing={studentVueStore.syncing}
 		needsRelogin={studentVueStore.workerNeedsRelogin}
 		{relogging}
 		onRelogin={reloginNow}
