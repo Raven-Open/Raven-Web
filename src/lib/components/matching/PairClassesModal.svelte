@@ -290,7 +290,7 @@
 									</ul>
 								{/if}
 
-								{#if available.length > 0}
+								{#if linked.length === 0 && available.length > 0}
 									<form class="picker" onsubmit={(e) => linkPicked(e, course, available)}>
 										<label class="sr-only" for={`pick-${course.id}`}>
 											Classroom class for {course.name}
@@ -301,9 +301,7 @@
 											disabled={busy !== null}
 											bind:value={() => picks[course.id] ?? '', (v) => (picks[course.id] = v)}
 										>
-											<option value="">
-												{linked.length > 0 ? 'Add Classroom class…' : 'No Classroom class'}
-											</option>
+											<option value="">No Classroom class</option>
 											{#each available as gc (gc.id)}
 												<option value={gc.id}>{gc.name}{gc.room ? ` · Room ${gc.room}` : ''}</option>
 											{/each}

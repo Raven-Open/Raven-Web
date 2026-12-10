@@ -70,7 +70,11 @@
 		void load();
 	});
 
-	const filtered = $derived(data ? filterItems(data.items, type, query) : []);
+	/** Titles the student changed replace Classroom's, in the list and in search. */
+	const items = $derived(
+		(data?.items ?? []).map((i) => ({ ...i, title: i.partial?.title_override || i.title }))
+	);
+	const filtered = $derived(filterItems(items, type, query));
 	const groups = $derived(data ? groupByTopic(data.topics, filtered) : []);
 	const filtering = $derived(type !== 'all' || query.trim().length > 0);
 	const resultText = $derived(
@@ -84,9 +88,7 @@
 		<span class="item-meta tabular-nums">
 			<span>{itemTypeLabel(item.item_type)}</span>
 			{#if due}
-				<span class:overdue>
-					Due {formatDateTime(due)}{item.partial?.due_at_override ? ' (your date)' : ''}
-				</span>
+				<span class:overdue>Due {formatDateTime(due)}</span>
 			{/if}
 			{#if item.max_points !== null}
 				<span>{formatPoints(item.max_points)} points</span>
@@ -99,9 +101,6 @@
 	<span class="item-badges">
 		{#if linkedScores[item.id]}
 			<LinkedScoreBadge summary={linkedScores[item.id]} compact />
-		{/if}
-		{#if item.has_partial}
-			<span class="badge badge-primary">Edited</span>
 		{/if}
 		{#if sub}
 			<span class="badge" class:badge-error={overdue}>{overdue ? 'Overdue' : sub.label}</span>

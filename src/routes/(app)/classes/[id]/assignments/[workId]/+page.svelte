@@ -12,15 +12,14 @@
 		type AssignmentMatchingResponse,
 		type AssignmentSuggestionDto
 	} from '$lib/api/matching';
-	import AssignmentSuggestionsBar from '$lib/components/matching/AssignmentSuggestionsBar.svelte';
 	import LinkedScoreBadge from '$lib/components/matching/LinkedScoreBadge.svelte';
 	import ManualAssignmentLink from '$lib/components/matching/ManualAssignmentLink.svelte';
+	import SuggestionsButton from '$lib/components/matching/SuggestionsButton.svelte';
 	import { assignmentPairKey, pointsLabel } from '$lib/components/matching/helpers';
 	import {
 		deletePartial,
 		getAssignment,
 		savePartial,
-		setPartialShared,
 		type AssignmentResponse,
 		type PartialDto
 	} from '$lib/api/classroom';
@@ -32,7 +31,6 @@
 		isClassroomCourse,
 		isOverdue,
 		isoToLocalInput,
-		itemTypeLabel,
 		localInputToIso,
 		MAX_LINKS,
 		normalizeDescription,
@@ -59,68 +57,59 @@
 	let notLinked = $state(false);
 	let data = $state<AssignmentResponse | null>(null);
 	let partial = $state<PartialDto | null>(null);
-	let courseName = $state('Class');
 	/** StudentVUE matching; `null` (not paired, or it failed) just hides that part of the page. */
 	let matching = $state<AssignmentMatchingResponse | null>(null);
 	let unlinkingKey = $state<string | null>(null);
 	let unlinkError = $state<string | null>(null);
 	let matchStatus = $state('');
 
-	// Edit form
+	// Edit mode, opened by the pencil.
+	let editing = $state(false);
+	let titleDraft = $state('');
 	let descDraft = $state('');
 	let rows = $state<LinkRow[]>([]);
 	let dueDraft = $state('');
 	let shared = $state(true);
-	let baseline = $state('');
 	let nextKey = 1;
-
-	let showOriginal = $state(false);
 	let saving = $state(false);
-	let sharing = $state(false);
-	let removing = $state(false);
-	let confirmingRemove = $state(false);
 	let formError = $state<string | null>(null);
 	let linkErrors = $state<(string | null)[]>([]);
 	let status = $state('');
 
 	const assignment = $derived(data?.assignment ?? null);
 	const originalDescription = $derived(assignment?.description ?? null);
+	// What the page shows is Classroom's assignment with the student's changes laid over it.
+	const title = $derived(partial?.title_override || assignment?.title || '');
+	const description = $derived(partial?.description || originalDescription || '');
 	const effectiveDue = $derived(partial?.due_at_override ?? assignment?.due_at ?? null);
 	const sub = $derived(submissionInfo(assignment?.submission_state));
 	const overdue = $derived(isOverdue(effectiveDue, assignment?.submission_state));
 	const classroomLink = $derived(safeHttpUrl(assignment?.alternate_link));
-	const hasEditedDescription = $derived(partial?.description != null && partial.description !== '');
-	const shownDescription = $derived(
-		hasEditedDescription && !showOriginal ? (partial?.description ?? '') : (originalDescription ?? '')
+	const materials = $derived([
+		...(assignment?.materials ?? []),
+		...(partial?.added_links ?? []).map((l) => ({ title: l.title, url: l.url, material_type: 'link' }))
+	]);
+
+	/** The class this sits under: a paired Classroom class lives on its StudentVUE class's page. */
+	const home = $derived.by(() => {
+		const courses = studentVueStore.courses;
+		const row = courses.find((c) => c.id === courseId);
+		const paired =
+			row?.source === 'gc'
+				? courses.find((c) => c.source === 'sv' && row.linked_course_ids?.includes(c.id))
+				: undefined;
+		return paired ?? row ?? null;
+	});
+	const meta = $derived(
+		[
+			home?.name,
+			home?.teacher,
+			effectiveDue ? `Due ${formatDateTime(effectiveDue)}` : 'No due date',
+			assignment && assignment.max_points !== null ? `${formatPoints(assignment.max_points)} pts` : ''
+		]
+			.filter(Boolean)
+			.join(' · ')
 	);
-	const savedLinks = $derived(
-		(partial?.added_links ?? []).flatMap((l) => {
-			const href = safeHttpUrl(l.url);
-			return href ? [{ title: l.title || href, href }] : [];
-		})
-	);
-
-	function snapshot(desc: string, list: LinkRow[], due: string): string {
-		return JSON.stringify({
-			d: desc.replace(/\r\n/g, '\n').trim(),
-			l: list.map((r) => [r.title.trim(), r.url.trim()]),
-			t: due
-		});
-	}
-
-	const dirty = $derived(snapshot(descDraft, rows, dueDraft) !== baseline);
-
-	/** Fills the form from what is stored (or from Classroom's own text when there is no edit yet). */
-	function resetForm(from: PartialDto | null, original: string | null) {
-		descDraft = from?.description ?? original ?? '';
-		rows = (from?.added_links ?? []).map((l) => ({ key: nextKey++, title: l.title, url: l.url }));
-		dueDraft = isoToLocalInput(from?.due_at_override ?? null);
-		shared = from ? from.shared : true;
-		baseline = snapshot(descDraft, rows, dueDraft);
-		linkErrors = [];
-		formError = null;
-		confirmingRemove = false;
-	}
 
 	let token = 0;
 
@@ -132,8 +121,8 @@
 		notLinked = false;
 		data = null;
 		partial = null;
+		editing = false;
 		status = '';
-		showOriginal = false;
 		++matchToken;
 		matching = null;
 		unlinkingKey = null;
@@ -149,7 +138,6 @@
 				if (mine !== token) return;
 			}
 			const row = studentVueStore.courses.find((c) => c.id === course) ?? null;
-			if (row) courseName = row.name;
 			if (!row || !isClassroomCourse(row)) {
 				if (row) notLinked = true;
 				else notFound = true;
@@ -161,7 +149,6 @@
 			if (mine !== token) return;
 			data = res;
 			partial = res.partial;
-			resetForm(res.partial, res.assignment.description);
 		} catch (err) {
 			if (mine !== token) return;
 			if (await redirectIfUnauthorized(err)) return;
@@ -204,19 +191,20 @@
 		return (matching.sv_candidates ?? []).flatMap((c) => {
 			const id = JSON.stringify([c.sv_course_id, c.sv_assignment_id]);
 			if (taken.has(id)) return [];
-			const meta = [pointsLabel(c.points_possible), c.due_date ? `Due ${formatDate(c.due_date)}` : '']
+			const details = [pointsLabel(c.points_possible), c.due_date ? `Due ${formatDate(c.due_date)}` : '']
 				.filter(Boolean)
 				.join(' · ');
-			return [{ id, label: c.name, meta }];
+			return [{ id, label: c.name, meta: details }];
 		});
 	});
+	const hasGradeCard = $derived(workLinks.length > 0 || workSuggestions.length > 0 || candidates.length > 0);
 
 	async function focusMatch() {
 		await tick();
-		(document.getElementById('sv-grade-h') ?? document.querySelector<HTMLElement>('.manual-link select'))?.focus();
+		(document.getElementById('sv-grade-h') ?? document.getElementById('work-h'))?.focus();
 	}
 
-	/** Throws on failure so the suggestions bar can show the error next to the pair. */
+	/** Throws on failure so the suggestions list can show the error next to the pair. */
 	async function resolveSuggestion(s: AssignmentSuggestionDto, action: 'confirm' | 'reject') {
 		const course = courseId;
 		try {
@@ -230,7 +218,6 @@
 			action === 'confirm' ? withAssignmentLinked(matching, s, null) : withoutAssignmentPair(matching, s);
 		// Fetches the new link's score, or the candidates left after a rejection.
 		await loadMatching(course);
-		if (workSuggestions.length === 0) await focusMatch();
 	}
 
 	async function linkManually(candidateId: string) {
@@ -272,45 +259,57 @@
 		}
 	}
 
-	// ---- Links ----
+	// ---- Editing ----
 
-	function addRow() {
-		if (rows.length >= MAX_LINKS) return;
-		rows = [...rows, { key: nextKey++, title: '', url: '' }];
+	function fillForm(from: PartialDto | null) {
+		if (!assignment) return;
+		titleDraft = from?.title_override || assignment.title;
+		descDraft = from?.description || originalDescription || '';
+		rows = (from?.added_links ?? []).map((l) => ({ key: nextKey++, title: l.title, url: l.url }));
+		dueDraft = isoToLocalInput(from?.due_at_override ?? assignment.due_at);
 		linkErrors = [];
+		formError = null;
+	}
+
+	async function startEdit() {
+		fillForm(partial);
+		shared = partial?.shared ?? true;
 		status = '';
+		editing = true;
+		await tick();
+		document.getElementById('edit-title')?.focus();
+	}
+
+	async function stopEdit() {
+		editing = false;
+		await tick();
+		document.getElementById('edit-open')?.focus();
+	}
+
+	function onKeydown(event: KeyboardEvent) {
+		if (editing && !saving && event.key === 'Escape' && !event.defaultPrevented) void stopEdit();
+	}
+
+	async function addRow() {
+		if (rows.length >= MAX_LINKS) return;
+		const key = nextKey++;
+		rows = [...rows, { key, title: '', url: '' }];
+		linkErrors = [];
+		await tick();
+		document.getElementById(`link-title-${key}`)?.focus();
 	}
 
 	async function removeRow(key: number) {
-		const i = rows.findIndex((r) => r.key === key);
 		rows = rows.filter((r) => r.key !== key);
 		linkErrors = [];
-		status = `Link ${i + 1} removed.`;
-		// The button that was clicked is gone: move on to the next row, or "Add a link".
 		await tick();
-		const next = rows[i];
-		(next ? document.getElementById(`link-title-${next.key}`) : document.getElementById('add-link'))?.focus();
+		document.getElementById('add-link')?.focus();
 	}
-
-	async function askRemove() {
-		confirmingRemove = true;
-		await tick();
-		document.getElementById('remove-h')?.focus();
-	}
-
-	async function cancelRemove() {
-		confirmingRemove = false;
-		await tick();
-		document.getElementById('remove-open')?.focus();
-	}
-
-	// ---- Save / share / remove ----
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
-		if (saving) return;
+		if (saving || !assignment) return;
 		formError = null;
-		status = '';
 		const check = checkLinks(rows);
 		linkErrors = check.errors;
 		if (!check.ok) {
@@ -320,95 +319,59 @@
 					: 'Fix the links marked below, then save again.';
 			return;
 		}
-		const description = normalizeDescription(descDraft, originalDescription);
-		const due = localInputToIso(dueDraft);
-		if (dueDraft && due === null) {
-			formError = 'That date and time isn’t valid.';
-			return;
+		const newTitle = titleDraft.trim();
+		const titleOverride = newTitle && newTitle !== assignment.title ? newTitle : null;
+		const newDescription = normalizeDescription(descDraft, originalDescription);
+		let due: string | null = null;
+		if (partial?.due_at_override && dueDraft === isoToLocalInput(partial.due_at_override)) {
+			// Untouched: keep it exactly as stored (it may be a date with no time).
+			due = partial.due_at_override;
+		} else if (dueDraft && dueDraft !== isoToLocalInput(assignment.due_at)) {
+			due = localInputToIso(dueDraft);
+			if (due === null) {
+				formError = 'That date and time isn’t valid.';
+				return;
+			}
 		}
-		if (description === null && check.links.length === 0 && due === null) {
-			formError = partial
-				? 'There’s nothing left to save. Use “Remove my edit” to go back to the Classroom version.'
-				: 'Change the description, add a link or set your own due date first.';
-			return;
-		}
+		const unchanged = titleOverride === null && newDescription === null && due === null && check.links.length === 0;
 		saving = true;
 		try {
-			const res = await savePartial(courseId, workId, {
-				description,
-				added_links: check.links,
-				due_at_override: due,
-				shared
-			});
-			partial = res.partial;
-			resetForm(res.partial, originalDescription);
-			status = 'Saved your edit.';
+			if (!unchanged) {
+				const res = await savePartial(courseId, workId, {
+					title_override: titleOverride,
+					description: newDescription,
+					added_links: check.links,
+					due_at_override: due,
+					shared
+				});
+				partial = res.partial;
+			} else if (partial) {
+				// Everything is back to Classroom's version, so there's nothing to keep.
+				await deletePartial(courseId, workId);
+				partial = null;
+			}
+			status = 'Saved.';
+			await stopEdit();
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
-			formError = errorMessage(err, 'Could not save your edit.');
+			formError = errorMessage(err, 'Could not save your changes.');
 		} finally {
 			saving = false;
 		}
 	}
 
-	async function onShareChange(event: Event & { currentTarget: HTMLInputElement }) {
-		const next = event.currentTarget.checked;
-		if (!partial) {
-			shared = next;
-			return;
-		}
-		// An existing edit: sharing is a quick toggle that doesn't touch the other fields.
-		shared = next;
-		sharing = true;
-		formError = null;
-		status = '';
-		try {
-			const res = await setPartialShared(courseId, workId, next);
-			partial = res.partial;
-			shared = res.partial.shared;
-			status = next ? 'Your edit is shared.' : 'Your edit is private again.';
-		} catch (err) {
-			shared = !next;
-			if (await redirectIfUnauthorized(err)) return;
-			formError = errorMessage(err, 'Could not change sharing.');
-		} finally {
-			sharing = false;
-		}
-	}
-
-	async function removeEdit() {
-		removing = true;
-		formError = null;
-		status = '';
-		try {
-			await deletePartial(courseId, workId);
-			partial = null;
-			showOriginal = false;
-			resetForm(null, originalDescription);
-			status = 'Removed your edit. You’re seeing the Classroom version.';
-			// The confirm panel and the Remove button are both gone: land on the edit section.
-			await tick();
-			document.getElementById('edit-h')?.focus();
-		} catch (err) {
-			if (await redirectIfUnauthorized(err)) return;
-			formError = errorMessage(err, 'Could not remove your edit.');
-		} finally {
-			removing = false;
-		}
-	}
-
-	const busy = $derived(saving || sharing || removing);
-
 	// The top bar's last breadcrumb.
 	$effect(() => {
-		uiStore.crumbLeaf = assignment?.title ?? null;
+		uiStore.crumbLeaf = title || null;
 		return () => (uiStore.crumbLeaf = null);
 	});
 </script>
 
 <svelte:head>
-	<title>{assignment ? `${assignment.title} — Raven` : 'Assignment — Raven'}</title>
+	<title>{title ? `${title} — Raven` : 'Assignment — Raven'}</title>
 </svelte:head>
+
+<svelte:window onkeydown={onKeydown} />
 
 {#if loading}
 	<p class="type-body muted" role="status">Loading assignment…</p>
@@ -437,364 +400,330 @@
 		</div>
 	</section>
 {:else if assignment}
-	<div class="page-header" style:--accent={accentVar(courseName)}>
-		<div class="title-block">
-			<span class="accent-bar" aria-hidden="true"></span>
-			<div class="head-main">
-				<h1 class="type-headline">{assignment.title}</h1>
-				<dl class="facts tabular-nums">
-					<div>
-						<dt>Due</dt>
-						<dd class:overdue>
-							{#if effectiveDue}
-								{formatDateTime(effectiveDue)}
-								{#if partial?.due_at_override}
-									<span class="subtle">(your date)</span>
-								{/if}
-							{:else}
-								No due date
-							{/if}
-						</dd>
-					</div>
-					<div>
-						<dt>Points</dt>
-						<dd>{assignment.max_points !== null ? formatPoints(assignment.max_points) : '—'}</dd>
-					</div>
-					{#if sub}
-						<div>
-							<dt>Status</dt>
-							<dd><span class="badge" class:badge-error={overdue}>{overdue ? 'Overdue' : sub.label}</span></dd>
-						</div>
-					{/if}
-				</dl>
-			</div>
-		</div>
-	</div>
+	<!-- Fields point at this with `form=`, so it doesn't have to wrap the other column's forms. -->
+	<form id="edit-form" onsubmit={save} novalidate></form>
+	<p class="sr-only" role="status">{status}</p>
+	<p class="sr-only" role="status">{matchStatus}</p>
 
-	<div class="layout">
-		<div class="stack main-col">
-			<p class="sr-only" role="status">{matchStatus}</p>
-			{#if matching}
-				{#if workLinks.length > 0}
-					<section class="sv-grade" aria-labelledby="sv-grade-h">
-						<h2 id="sv-grade-h" class="type-subtitle" tabindex="-1">StudentVUE grade</h2>
-						{#each workLinks as link (assignmentPairKey(link))}
-							{@const unlinking = unlinkingKey === assignmentPairKey(link)}
-							{#if link.sv_summary}
-								<LinkedScoreBadge summary={link.sv_summary} {unlinking} onUnlink={() => unlink(link)} />
-							{:else}
-								<div class="bare-link">
-									<p class="type-body-sm muted">Linked to StudentVUE</p>
-									<button
-										type="button"
-										class="btn btn-ghost btn-sm"
-										disabled={unlinkingKey !== null}
-										onclick={() => unlink(link)}
-									>
-										{unlinking ? 'Unlinking…' : 'Unlink'}
-									</button>
-								</div>
-							{/if}
-						{/each}
-						{#if unlinkError}
-							<div class="alert-error" role="alert">{unlinkError}</div>
-						{/if}
-					</section>
-				{/if}
-				<div class="bar-slot">
-					<AssignmentSuggestionsBar
-						context="gc"
-						suggestions={workSuggestions}
-						onConfirm={(s) => resolveSuggestion(s, 'confirm')}
-						onReject={(s) => resolveSuggestion(s, 'reject')}
+	<header class="head">
+		{#if editing}
+			<div class="head-main fields">
+				<h1 class="sr-only">Editing {title}</h1>
+				<label class="sr-only" for="edit-title">Title</label>
+				<input
+					id="edit-title"
+					class="input title-input"
+					type="text"
+					maxlength="300"
+					autocomplete="off"
+					form="edit-form"
+					bind:value={titleDraft}
+					disabled={saving}
+				/>
+				<div class="due-row">
+					<label class="type-body-sm muted" for="edit-due">Due</label>
+					<input
+						id="edit-due"
+						class="input due-input"
+						type="datetime-local"
+						form="edit-form"
+						bind:value={dueDraft}
+						disabled={saving}
 					/>
 				</div>
-				{#if workLinks.length === 0 && workSuggestions.length === 0 && candidates.length > 0}
-					<div class="manual-link">
-						<ManualAssignmentLink {candidates} placeholder="Link a StudentVUE assignment…" onLink={linkManually} />
-					</div>
-				{/if}
-			{/if}
+			</div>
+			<div class="head-actions">
+				<button type="button" class="btn btn-secondary" onclick={stopEdit} disabled={saving}>Cancel</button>
+				<button type="submit" class="btn btn-primary" form="edit-form" disabled={saving}>
+					{saving ? 'Saving…' : 'Save'}
+				</button>
+			</div>
+		{:else}
+			<div class="head-main">
+				<h1 class="type-headline">{title}</h1>
+				<p class="meta tabular-nums">
+					<span class="dot" style:background-color={accentVar(home?.name ?? '')} aria-hidden="true"></span>
+					<span>{meta}</span>
+				</p>
+			</div>
+			<button type="button" id="edit-open" class="pencil" aria-label="Edit assignment info" title="Edit assignment info" onclick={startEdit}>
+				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.500l4 4" />
+				</svg>
+			</button>
+		{/if}
+	</header>
 
+	{#if editing && formError}
+		<div class="alert-error form-error" role="alert">{formError}</div>
+	{/if}
+
+	<div class="layout">
+		<div class="main-col">
 			<section class="card stack" aria-labelledby="instructions-h">
-				<div class="section-head">
-					<h2 id="instructions-h" class="type-title">Instructions</h2>
-					{#if hasEditedDescription}
-						<div class="segmented" role="group" aria-label="Which instructions to show">
-							<button type="button" aria-pressed={!showOriginal} onclick={() => (showOriginal = false)}>
-								Your edit
-							</button>
-							<button type="button" aria-pressed={showOriginal} onclick={() => (showOriginal = true)}>
-								Classroom original
-							</button>
-						</div>
-					{/if}
-				</div>
+				<h2 id="instructions-h" class="type-title">Instructions</h2>
 				{#if partial?.description_diff_stale}
-					<div class="alert-info" role="status">
-						Your teacher updated the instructions since your last edit — review and re-save if needed.
-					</div>
+					<div class="alert-info" role="status">Your teacher updated these instructions since you changed them.</div>
 				{/if}
-				{#if shownDescription}
-					<p class="description type-body">{shownDescription}</p>
+				{#if editing}
+					<textarea
+						class="input textarea"
+						rows="8"
+						aria-labelledby="instructions-h"
+						form="edit-form"
+						bind:value={descDraft}
+						disabled={saving}
+					></textarea>
+				{:else if description}
+					<p class="description type-body">{description}</p>
 				{:else}
 					<p class="type-body muted">Your teacher didn’t add instructions.</p>
 				{/if}
-			</section>
 
-			{#if assignment.materials.length > 0}
-				<section class="card stack" aria-labelledby="materials-h">
-					<h2 id="materials-h" class="type-title">Teacher’s materials</h2>
-					<MaterialsList materials={assignment.materials} label="Teacher’s materials" />
-				</section>
-			{/if}
+				{#if editing || materials.length > 0}
+					<div class="materials-block">
+						<h3 class="type-body-sm muted materials-h">Materials</h3>
+						<!-- While editing, the student's own links are the rows below. -->
+						<MaterialsList materials={editing ? assignment.materials : materials} />
 
-			{#if savedLinks.length > 0}
-				<section class="card stack" aria-labelledby="mylinks-h">
-					<h2 id="mylinks-h" class="type-title">Your links</h2>
-					<ul class="link-list">
-						{#each savedLinks as l (l.href)}
-							<li>
-								<a href={l.href} class="link" target="_blank" rel="noopener noreferrer">
-									{l.title}<span class="sr-only"> (opens in a new tab)</span>
-								</a>
-							</li>
-						{/each}
-					</ul>
-				</section>
-			{/if}
-
-			<section class="card stack" aria-labelledby="edit-h">
-				<div class="title-tip">
-					<h2 id="edit-h" class="type-title" tabindex="-1">Your edit</h2>
-					<InfoTip
-						label="About your edit"
-						text="Add notes, study links or your own due date. It only changes what you see in Raven, not Google Classroom."
-					/>
-				</div>
-
-				<form class="stack" onsubmit={save} novalidate>
-					<div class="field">
-						<label class="field-label" for="edit-desc">Description</label>
-						<textarea
-							id="edit-desc"
-							class="input textarea"
-							rows="6"
-							bind:value={descDraft}
-							disabled={busy}
-						></textarea>
-					</div>
-
-					<fieldset class="field links">
-						<legend class="field-label">Study links</legend>
-						{#each rows as row, i (row.key)}
-							{@const err = linkErrors[i] ?? null}
-							<div class="link-row">
-								<div class="field">
-									<label class="field-label" for={`link-title-${row.key}`}>
-										Title <span class="optional">(optional)</span><span class="sr-only"> of link {i + 1}</span>
-									</label>
+						{#if editing}
+							{#each rows as row, i (row.key)}
+								{@const err = linkErrors[i] ?? null}
+								<div class="link-row">
 									<input
 										id={`link-title-${row.key}`}
 										class="input"
 										type="text"
+										placeholder="Name (optional)"
+										aria-label={`Name of link ${i + 1}`}
 										autocomplete="off"
 										maxlength="200"
+										form="edit-form"
 										bind:value={row.title}
-										disabled={busy}
+										disabled={saving}
 									/>
-								</div>
-								<div class="field">
-									<label class="field-label" for={`link-url-${row.key}`}>
-										Link<span class="sr-only"> {i + 1} address</span>
-									</label>
 									<input
-										id={`link-url-${row.key}`}
 										class="input"
 										type="url"
 										inputmode="url"
+										placeholder="https://"
+										aria-label={`Address of link ${i + 1}`}
 										autocomplete="off"
 										autocapitalize="off"
 										spellcheck="false"
-										placeholder="https://"
+										form="edit-form"
 										bind:value={row.url}
-										disabled={busy}
+										disabled={saving}
 										aria-invalid={err ? 'true' : undefined}
 										aria-describedby={err ? `link-err-${row.key}` : undefined}
 									/>
+									<button
+										type="button"
+										class="btn btn-ghost btn-sm"
+										aria-label={`Remove link ${i + 1}`}
+										onclick={() => removeRow(row.key)}
+										disabled={saving}
+									>
+										Remove
+									</button>
 									{#if err}
 										<p class="field-error" id={`link-err-${row.key}`}>{err}</p>
 									{/if}
 								</div>
+							{/each}
+							<div>
 								<button
 									type="button"
-									class="btn btn-secondary btn-sm remove-link"
-									onclick={() => removeRow(row.key)}
-									disabled={busy}
-									aria-label={`Remove link ${i + 1}`}
+									id="add-link"
+									class="btn btn-secondary btn-sm"
+									onclick={addRow}
+									disabled={saving || rows.length >= MAX_LINKS}
 								>
-									Remove
+									Add a link
 								</button>
 							</div>
-						{/each}
-						<div>
-							<button
-								type="button"
-								id="add-link"
-								class="btn btn-secondary btn-sm"
-								onclick={addRow}
-								disabled={busy || rows.length >= MAX_LINKS}
-							>
-								Add a link
-							</button>
-						</div>
-					</fieldset>
-
-					<div class="field due">
-						<label class="field-label" for="edit-due">Your due date and time</label>
-						<div class="due-row">
-							<input
-								id="edit-due"
-								class="input"
-								type="datetime-local"
-								bind:value={dueDraft}
-								disabled={busy}
-								aria-describedby={assignment.due_at ? 'edit-due-hint' : undefined}
-							/>
-							{#if dueDraft}
-								<button type="button" class="btn btn-secondary btn-sm" onclick={() => (dueDraft = '')} disabled={busy}>
-									Clear
-								</button>
-							{/if}
-						</div>
-						{#if assignment.due_at}
-							<p class="field-hint tabular-nums" id="edit-due-hint">
-								Classroom says {formatDateTime(assignment.due_at)}.
-							</p>
 						{/if}
 					</div>
+				{/if}
 
-					<div class="field">
-						<div class="share-row">
-							<label class="check-row share-check" for="edit-share">
-								<input
-									id="edit-share"
-									type="checkbox"
-									checked={shared}
-									onchange={onShareChange}
-									disabled={busy}
-								/>
-								<span class="field-label">Share this edit</span>
+				{#if editing}
+					<div class="edit-foot">
+						<div class="share">
+							<label class="check-row">
+								<input type="checkbox" form="edit-form" bind:checked={shared} disabled={saving} />
+								<span class="type-body-sm">Share my changes</span>
 							</label>
 							<InfoTip
-								label="About sharing edits"
-								text="Lets classmates get suggestions from your edit, once that arrives. Change it any time."
+								label="About sharing"
+								text="Your changes only show in Raven. Sharing lets classmates get suggestions from them, once that arrives."
 							/>
 						</div>
-					</div>
-
-					{#if formError}
-						<div class="alert-error" role="alert">{formError}</div>
-					{/if}
-					<p class="status" class:sr-only={!status} role="status">{status}</p>
-
-					<div class="actions">
-						<button type="submit" class="btn btn-primary" disabled={busy || !dirty}>
-							{saving ? 'Saving…' : 'Save my edit'}
-						</button>
-						{#if partial && !confirmingRemove}
-							<button type="button" id="remove-open" class="btn btn-danger" onclick={askRemove} disabled={busy}>
-								Remove my edit
+						{#if partial}
+							<button type="button" class="btn btn-ghost btn-sm" onclick={() => fillForm(null)} disabled={saving}>
+								Reset to Classroom’s version
 							</button>
 						{/if}
 					</div>
-
-					{#if confirmingRemove}
-						<div class="confirm" role="group" aria-labelledby="remove-h">
-							<h3 id="remove-h" class="type-subtitle" tabindex="-1">Remove your edit?</h3>
-							<p class="type-body muted">
-								You’ll see the Classroom version again.
-							</p>
-							<div class="actions">
-								<button type="button" class="btn btn-danger" onclick={removeEdit} disabled={removing}>
-									{removing ? 'Removing…' : 'Yes, remove it'}
-								</button>
-								<button type="button" class="btn btn-secondary" onclick={cancelRemove} disabled={removing}>
-									Keep it
-								</button>
-							</div>
-						</div>
-					{/if}
-				</form>
+				{/if}
 			</section>
 		</div>
 
-		<aside class="side-col" aria-label="Submit in Google Classroom">
-			{#if classroomLink}
-				<a href={classroomLink} class="btn btn-primary btn-block" target="_blank" rel="noopener noreferrer">
-					Turn in on Google Classroom<span class="sr-only"> (opens in a new tab)</span>
-				</a>
-			{:else}
-				<p class="field-hint">Turn this in from the Google Classroom app.</p>
+		<aside class="side-col" aria-label="Your work">
+			<section class="card stack" aria-labelledby="work-h">
+				<div class="card-head">
+					<h2 id="work-h" class="type-title" tabindex="-1">Your work</h2>
+					<span class="type-body-sm muted" class:overdue>{overdue ? 'Overdue' : (sub?.label ?? 'Assigned')}</span>
+				</div>
+				{#if classroomLink}
+					<a href={classroomLink} class="btn btn-primary btn-block" target="_blank" rel="noopener noreferrer">
+						{sub?.tone === 'done' ? 'Open in Google Classroom' : 'Turn in on Google Classroom'}<span class="sr-only">
+							(opens in a new tab)</span
+						>
+					</a>
+				{:else}
+					<p class="field-hint">Turn this in from the Google Classroom app.</p>
+				{/if}
+			</section>
+
+			{#if matching && hasGradeCard}
+				<section class="card stack" aria-labelledby="sv-grade-h">
+					<h2 id="sv-grade-h" class="type-title" tabindex="-1">Grade</h2>
+					{#each workLinks as link (assignmentPairKey(link))}
+						{@const unlinking = unlinkingKey === assignmentPairKey(link)}
+						{#if link.sv_summary}
+							<LinkedScoreBadge summary={link.sv_summary} {unlinking} onUnlink={() => unlink(link)} />
+						{:else}
+							<div class="card-head">
+								<p class="type-body-sm muted">Linked to StudentVUE</p>
+								<button
+									type="button"
+									class="btn btn-ghost btn-sm"
+									disabled={unlinkingKey !== null}
+									onclick={() => unlink(link)}
+								>
+									{unlinking ? 'Unlinking…' : 'Unlink'}
+								</button>
+							</div>
+						{/if}
+					{/each}
+					{#if unlinkError}
+						<div class="alert-error" role="alert">{unlinkError}</div>
+					{/if}
+					<SuggestionsButton
+						context="gc"
+						suggestions={workSuggestions}
+						focusAfter="sv-grade-h"
+						onConfirm={(s) => resolveSuggestion(s, 'confirm')}
+						onReject={(s) => resolveSuggestion(s, 'reject')}
+					/>
+					{#if workLinks.length === 0 && workSuggestions.length === 0 && candidates.length > 0}
+						<div class="manual-link">
+							<ManualAssignmentLink {candidates} placeholder="Link a StudentVUE assignment…" onLink={linkManually} />
+						</div>
+					{/if}
+				</section>
 			{/if}
 		</aside>
 	</div>
 {/if}
 
 <style>
-	.title-block {
+	.head {
 		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		justify-content: space-between;
 		gap: var(--space-md);
-		min-width: 0;
-	}
-
-	.accent-bar {
-		width: 4px;
-		border-radius: var(--radius-full);
-		background-color: var(--accent);
-		flex-shrink: 0;
+		padding-bottom: var(--space-md);
+		margin-bottom: var(--space-lg);
+		border-bottom: 1px solid var(--color-outline-variant);
 	}
 
 	.head-main {
+		flex: 1 1 240px;
 		min-width: 0;
 	}
 
 	.head-main h1 {
+		margin: 0;
 		overflow-wrap: anywhere;
 	}
 
-	.facts {
-		margin: var(--space-sm) 0 0;
+	.meta {
 		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-xs) var(--space-lg);
-	}
-
-	.facts dt {
-		font-size: 12px;
-		color: var(--color-on-surface-variant);
-	}
-
-	.facts dd {
-		margin: 0;
+		align-items: baseline;
+		gap: var(--space-xs);
+		margin: var(--space-xs) 0 0;
 		font-size: 14px;
+		color: var(--color-on-surface-variant);
+		overflow-wrap: anywhere;
 	}
 
-	.facts dd.overdue {
-		color: var(--color-error);
+	.dot {
+		flex-shrink: 0;
+		width: 8px;
+		height: 8px;
+		border-radius: var(--radius-full);
+	}
+
+	.pencil {
+		display: inline-flex;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		width: 36px;
+		height: 36px;
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-md);
+		background-color: var(--color-card);
+		color: var(--color-on-surface-variant);
+		cursor: pointer;
+	}
+
+	.pencil:hover {
+		background-color: var(--color-surface-container-high);
+		color: var(--color-on-surface);
+	}
+
+	@media (max-width: 767px) {
+		.pencil {
+			width: 44px;
+			height: 44px;
+		}
+	}
+
+	.fields {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-xs);
+		max-width: 672px;
+	}
+
+	.title-input {
+		font-family: var(--font-display);
+		font-size: 20px;
 		font-weight: 600;
 	}
 
-	.subtle {
-		font-size: 12px;
-		font-weight: 400;
-		color: var(--color-on-surface-variant);
-	}
-
-	.title-tip {
+	.due-row {
 		display: flex;
 		align-items: center;
-		gap: 4px;
+		gap: var(--space-sm);
+	}
+
+	.due-input {
+		width: auto;
+		max-width: 100%;
+		min-width: 0;
+	}
+
+	.head-actions {
+		display: flex;
+		gap: var(--space-xs);
+	}
+
+	.form-error {
+		margin-bottom: var(--space-md);
 	}
 
 	.layout {
@@ -805,13 +734,9 @@
 
 	@media (min-width: 1024px) {
 		.layout {
-			grid-template-columns: minmax(0, 1fr) 280px;
+			grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+			gap: var(--space-lg);
 			align-items: start;
-		}
-
-		.side-col {
-			position: sticky;
-			top: calc(var(--topbar-h) + var(--space-md));
 		}
 	}
 
@@ -822,189 +747,91 @@
 		}
 	}
 
-	.main-col {
-		min-width: 0;
-	}
-
-	.sv-grade {
+	.main-col,
+	.side-col {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-sm);
+		gap: var(--space-md);
 		min-width: 0;
 	}
 
-	.sv-grade h2,
-	.bare-link p {
-		margin: 0;
-	}
-
-	.bare-link {
+	.card-head {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-sm);
-		padding: 4px 4px 4px 14px;
-		border: 1px solid var(--color-outline-variant);
-		border-radius: var(--radius-lg);
-		background-color: var(--color-card);
 	}
 
-	/* No box of its own, so an empty bar adds no extra gap to the stack. */
-	.bar-slot {
-		display: contents;
-	}
-
-	.section-head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-sm);
-	}
-
-	.section-head h2 {
+	.card-head h2,
+	.card-head p {
 		margin: 0;
+	}
+
+	.overdue {
+		color: var(--color-error);
+		font-weight: 600;
 	}
 
 	.description {
 		margin: 0;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
-		max-width: 70ch;
-	}
-
-	.link-list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-xs);
-		overflow-wrap: anywhere;
 	}
 
 	.textarea {
 		resize: vertical;
-		min-height: 120px;
+		min-height: 140px;
 		font-family: var(--font-sans);
 	}
 
-	.links {
-		border: none;
-		padding: 0;
-		margin: 0;
-		min-width: 0;
+	.materials-block {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-sm);
+		padding-top: var(--space-md);
+		border-top: 1px solid var(--color-outline-variant);
 	}
 
-	.links legend {
-		padding: 0;
-		margin-bottom: var(--space-xs);
+	.materials-h {
+		margin: 0;
+		font-weight: 600;
 	}
 
 	.link-row {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: var(--space-sm);
-		padding: var(--space-md);
-		border: 1px solid var(--color-outline-variant);
-		border-radius: var(--radius-md);
-		background-color: var(--color-surface-container-low);
+		gap: var(--space-xs);
+		align-items: center;
 	}
 
 	@media (min-width: 640px) {
 		.link-row {
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
-			align-items: start;
-		}
-
-		.remove-link {
-			margin-top: 22px;
+			grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
 		}
 	}
 
-	.optional {
-		font-weight: 400;
-		color: var(--color-on-surface-variant);
-	}
-
-	.field-error {
+	.link-row .field-error {
+		grid-column: 1 / -1;
 		margin: 0;
-		font-size: 12px;
-		line-height: 17px;
-		color: var(--color-error);
-		font-weight: 500;
 	}
 
-	.due-row {
+	.edit-foot {
 		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
 		gap: var(--space-sm);
+	}
+
+	.share {
+		display: flex;
 		align-items: center;
-	}
-
-	.due-row .input {
-		width: auto;
-		flex: 0 1 260px;
-		font-variant-numeric: tabular-nums;
-	}
-
-	.share-row {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-	}
-
-	.share-check {
-		min-height: 36px;
-		padding: 4px 0;
-		align-items: center;
-	}
-
-	.share-check input[type='checkbox'] {
-		margin: 0;
-	}
-
-	.status {
-		margin: 0;
-		min-height: 1em;
-		font-size: 13px;
-		font-weight: 500;
-		color: var(--color-primary);
+		gap: 4px;
 	}
 
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-sm);
-	}
-
-	.confirm {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-sm);
-		padding: var(--space-md);
-		border: 1px solid var(--color-error);
-		border-radius: var(--radius-md);
-	}
-
-	.confirm h3,
-	.confirm p {
-		margin: 0;
-	}
-
-	#sv-grade-h:focus,
-	#edit-h:focus,
-	#remove-h:focus {
-		outline: none;
-	}
-
-	#sv-grade-h:focus-visible,
-	#edit-h:focus-visible,
-	#remove-h:focus-visible {
-		outline: 2px solid var(--color-primary);
-		outline-offset: 2px;
 	}
 </style>

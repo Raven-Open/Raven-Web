@@ -6,7 +6,7 @@
 	import { formatSynced } from '$lib/format';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
-	import { uiStore } from '$lib/stores/ui.svelte';
+	import { SIDEBAR_MAX, SIDEBAR_MIN, uiStore } from '$lib/stores/ui.svelte';
 	import Modal from './Modal.svelte';
 	import RavenMark from './RavenMark.svelte';
 
@@ -121,6 +121,45 @@
 	let switcherEl = $state<HTMLElement | null>(null);
 	let installHelp = $state(false);
 
+	let sidebarPx = $state(0);
+	let resizing = $state(false);
+
+	function startResize(event: PointerEvent) {
+		if (event.button !== 0) return;
+		event.preventDefault();
+		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+		resizing = true;
+	}
+
+	function moveResize(event: PointerEvent) {
+		// The sidebar starts at the window's left edge, so the pointer's x is the new width.
+		if (resizing) uiStore.setSidebarWidth(event.clientX);
+	}
+
+	function endResize() {
+		if (!resizing) return;
+		resizing = false;
+		uiStore.saveSidebarWidth();
+	}
+
+	function resetWidth() {
+		uiStore.setSidebarWidth(null);
+		uiStore.saveSidebarWidth();
+	}
+
+	function resizeKey(event: KeyboardEvent) {
+		const next = {
+			ArrowLeft: sidebarPx - 16,
+			ArrowRight: sidebarPx + 16,
+			Home: SIDEBAR_MIN,
+			End: SIDEBAR_MAX
+		}[event.key];
+		if (next === undefined) return;
+		event.preventDefault();
+		uiStore.setSidebarWidth(next);
+		uiStore.saveSidebarWidth();
+	}
+
 	afterNavigate(() => (switcherOpen = false));
 
 	function onWindowClick(event: MouseEvent) {
@@ -214,8 +253,13 @@
 	<span class="crumb-label">{crumb.label}</span>
 {/snippet}
 
-<div class="shell" class:collapsed>
-	<aside class="sidebar" aria-label="Sidebar">
+<div
+	class="shell"
+	class:collapsed
+	class:resizing
+	style:--sidebar-chosen={uiStore.sidebarWidth === null ? null : `${uiStore.sidebarWidth}px`}
+>
+	<aside class="sidebar" aria-label="Sidebar" bind:offsetWidth={sidebarPx}>
 		<div class="sidebar-top">
 			<div class="brand-row">
 				<a href="/classes" class="brand" aria-label="Raven, go to classes">
@@ -265,6 +309,29 @@
 			{/if}
 		</div>
 	</aside>
+
+	{#if !collapsed}
+		<!-- A focusable separator is how ARIA describes a draggable divider. -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+		<div
+			class="resizer"
+			role="separator"
+			aria-orientation="vertical"
+			aria-label="Resize sidebar"
+			aria-valuemin={SIDEBAR_MIN}
+			aria-valuemax={SIDEBAR_MAX}
+			aria-valuenow={sidebarPx}
+			tabindex="0"
+			title="Drag to resize. Double-click to reset."
+			onpointerdown={startResize}
+			onpointermove={moveResize}
+			onpointerup={endResize}
+			onpointercancel={endResize}
+			onlostpointercapture={endResize}
+			ondblclick={resetWidth}
+			onkeydown={resizeKey}
+		></div>
+	{/if}
 
 	<div class="column">
 		<header class="topbar">
@@ -395,8 +462,8 @@
 <style>
 	.shell {
 		--topbar-h: 48px;
-		/* A share of the window, bounded so it works from 4:3 to widescreen. */
-		--sidebar-w: clamp(168px, 13vw, 216px);
+		/* A share of the window, bounded so it works from 4:3 to widescreen, unless dragged. */
+		--sidebar-w: min(var(--sidebar-chosen, clamp(208px, 15vw, 232px)), 35vw);
 		min-height: 100dvh;
 		background-color: var(--color-background);
 	}
@@ -405,7 +472,13 @@
 		--sidebar-w: 60px;
 	}
 
-	.sidebar {
+	.shell.resizing {
+		cursor: col-resize;
+		user-select: none;
+	}
+
+	.sidebar,
+	.resizer {
 		display: none;
 	}
 
@@ -637,7 +710,6 @@
 		flex: 1;
 		width: 100%;
 		min-width: 0;
-		max-width: 1200px;
 		padding: var(--space-md);
 	}
 
@@ -713,6 +785,40 @@
 			overflow-y: auto;
 			background-color: var(--color-card);
 			border-right: 1px solid var(--color-outline-variant);
+		}
+
+		/* Straddles the sidebar's edge. */
+		.resizer {
+			display: block;
+			position: fixed;
+			top: 0;
+			bottom: 0;
+			left: calc(var(--sidebar-w) - 4px);
+			z-index: 26;
+			width: 8px;
+			cursor: col-resize;
+			touch-action: none;
+		}
+
+		.resizer::after {
+			content: '';
+			position: absolute;
+			top: 0;
+			bottom: 0;
+			left: 3px;
+			width: 2px;
+			background-color: transparent;
+			transition: background-color var(--duration-state) var(--ease-state);
+		}
+
+		.resizer:hover::after,
+		.resizer:focus-visible::after,
+		.resizing .resizer::after {
+			background-color: var(--color-primary);
+		}
+
+		.resizer:focus-visible {
+			outline: none;
 		}
 
 		.sidebar-top {

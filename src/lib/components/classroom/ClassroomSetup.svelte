@@ -390,7 +390,7 @@
 			</div>
 		</section>
 	{:else if connected}
-		<section class="card stack narrow" aria-labelledby="connected-h">
+		<section class="card stack" aria-labelledby="connected-h">
 			<h2 id="connected-h" class="type-title">Connected</h2>
 			{#if connectedCount !== null}
 				<p class="type-body" role="status">
@@ -444,7 +444,7 @@
 		</section>
 	{:else}
 		{#if !isDev}
-			<section class="card stack narrow mobile-gate" aria-labelledby="desktop-only-h">
+			<section class="card stack mobile-gate" aria-labelledby="desktop-only-h">
 				<h2 id="desktop-only-h" class="type-title">Set up Google Classroom on a computer</h2>
 				<p class="type-body muted">
 					Google Apps Script requires a desktop browser. Open Raven on a computer to connect Classroom.
@@ -702,7 +702,7 @@
 	{/if}
 
 	{#if isDev && !(loading && !status)}
-		<section class="card dev-card stack narrow" aria-labelledby="dev-steps-h">
+		<section class="card dev-card stack" aria-labelledby="dev-steps-h">
 			<h2 id="dev-steps-h" class="type-subtitle">Dev step-by-step</h2>
 			<div class="field">
 				<label class="field-label" for="dev-script">Script link or ID</label>
@@ -740,12 +740,7 @@
 <style>
 	.wizard {
 		width: 100%;
-		max-width: 980px;
 		min-width: 0;
-	}
-
-	.narrow {
-		max-width: 720px;
 	}
 
 	.actions {

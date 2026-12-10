@@ -67,6 +67,7 @@ export interface PartialLink {
  * The server does not echo the course or coursework id: the request path already names them.
  */
 export interface PartialDto {
+	title_override?: string | null;
 	description: string | null;
 	description_diff_stale?: boolean;
 	added_links: PartialLink[];
@@ -144,6 +145,7 @@ export interface AssignmentResponse {
  * `shared` keeps the stored flag when omitted.
  */
 export interface PartialInput {
+	title_override?: string | null;
 	description?: string | null;
 	added_links?: PartialLink[];
 	due_at_override?: string | null;

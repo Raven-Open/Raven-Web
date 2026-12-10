@@ -1,6 +1,20 @@
 /** Shell-level UI state: the sidebar, app-wide modals, breadcrumbs and PWA install. */
 
 const SIDEBAR_KEY = 'raven-sidebar-collapsed';
+const WIDTH_KEY = 'raven-sidebar-width';
+export const SIDEBAR_MIN = 180;
+export const SIDEBAR_MAX = 360;
+
+const clampWidth = (px: number) => Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, px)));
+
+function readWidth(): number | null {
+	try {
+		const px = Number(localStorage.getItem(WIDTH_KEY) || Number.NaN);
+		return Number.isFinite(px) ? clampWidth(px) : null;
+	} catch {
+		return null;
+	}
+}
 
 /** Chrome and Edge fire this when the app can be installed; it isn't in the DOM types. */
 interface InstallPromptEvent extends Event {
@@ -21,6 +35,8 @@ function isStandalone(): boolean {
 
 class UiStore {
 	sidebarCollapsed = $state(readFlag(SIDEBAR_KEY));
+	/** The width the student dragged the sidebar to; `null` sizes it to the window. */
+	sidebarWidth = $state<number | null>(readWidth());
 	pairOpen = $state(false);
 	/** Last breadcrumb on pages whose title only the page itself knows (an assignment). */
 	crumbLeaf = $state<string | null>(null);
@@ -37,6 +53,20 @@ class UiStore {
 			this.installed = true;
 			this.installPrompt = null;
 		});
+	}
+
+	setSidebarWidth(px: number | null): void {
+		this.sidebarWidth = px === null ? null : clampWidth(px);
+	}
+
+	/** Called when a resize ends, not on every pixel of the drag. */
+	saveSidebarWidth(): void {
+		try {
+			if (this.sidebarWidth === null) localStorage.removeItem(WIDTH_KEY);
+			else localStorage.setItem(WIDTH_KEY, String(this.sidebarWidth));
+		} catch {
+			// The width just isn't remembered.
+		}
 	}
 
 	toggleSidebar(): void {

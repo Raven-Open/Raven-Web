@@ -553,8 +553,23 @@
 </div>
 
 <style>
-	.settings {
-		max-width: 720px;
+	/* On wide windows the cards flow into as many columns as there's room for. */
+	@media (min-width: 1100px) {
+		.settings {
+			display: block;
+			columns: 3 420px;
+			column-gap: var(--space-md);
+		}
+
+		.settings > :global(*) {
+			break-inside: avoid;
+			margin: 0 0 var(--space-md);
+		}
+
+		.settings > :global([role='alert']),
+		.settings > :global([role='status']) {
+			column-span: all;
+		}
 	}
 
 	#classroom,
