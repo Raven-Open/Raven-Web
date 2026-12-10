@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { Snippet } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
+	import { uiStore } from '$lib/stores/ui.svelte';
 	import AppShell from '$lib/components/AppShell.svelte';
+	import PairClassesModal from '$lib/components/matching/PairClassesModal.svelte';
 	import '$lib/styles/app.css';
 
 	let { children }: { children: Snippet } = $props();
@@ -55,6 +57,9 @@
 		};
 	});
 
+	// A link inside the modal leaves the page, so the modal goes with it.
+	afterNavigate(() => (uiStore.pairOpen = false));
+
 	async function reloginNow() {
 		relogging = true;
 		try {
@@ -80,6 +85,9 @@
 	>
 		{@render children()}
 	</AppShell>
+	{#if uiStore.pairOpen}
+		<PairClassesModal onClose={() => (uiStore.pairOpen = false)} />
+	{/if}
 {:else}
 	<main id="main-content" class="boot" tabindex="-1">
 		{#if loadError}

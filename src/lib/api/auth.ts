@@ -112,6 +112,11 @@ export function logoutAll(): Promise<void> {
 	return apiRequest<void>('/api/v1/auth/logout-all', { method: 'POST' });
 }
 
+/** Permanently deletes the account. Fails with `wrong_password` if the password is off. */
+export function deleteAccount(password: string): Promise<void> {
+	return apiRequest<void>('/api/v1/auth/delete-account', { method: 'POST', body: { password } });
+}
+
 export function getSessions(signal?: AbortSignal): Promise<{ sessions: SessionInfo[] }> {
 	return apiRequest<{ sessions: SessionInfo[] }>('/api/v1/auth/sessions', { signal });
 }

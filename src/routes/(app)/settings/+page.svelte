@@ -17,6 +17,7 @@
 	import { themeStore } from '$lib/stores/theme.svelte';
 	import InfoTip from '$lib/components/InfoTip.svelte';
 	import ThemeSwitcher from '$lib/components/ThemeSwitcher.svelte';
+	import Modal from '$lib/components/Modal.svelte';
 
 	let sessions = $state<SessionInfo[]>([]);
 	let loading = $state(true);
@@ -233,6 +234,33 @@
 						: 'Could not update your StudentVUE password.';
 		} finally {
 			svSaving = false;
+		}
+	}
+
+	let deleteOpen = $state(false);
+	let deletePassword = $state('');
+	let deleting = $state(false);
+	let deleteError = $state<string | null>(null);
+
+	function closeDelete() {
+		if (deleting) return;
+		deleteOpen = false;
+		deletePassword = '';
+		deleteError = null;
+	}
+
+	async function deleteMyAccount(event: SubmitEvent) {
+		event.preventDefault();
+		if (!deletePassword || deleting) return;
+		deleting = true;
+		deleteError = null;
+		try {
+			await authStore.deleteAccount(deletePassword);
+			await goto('/welcome', { replaceState: true });
+		} catch (err) {
+			if (await redirectIfUnauthorized(err)) return;
+			deleteError = errorMessage(err, 'Could not delete your account. Try again.');
+			deleting = false;
 		}
 	}
 
@@ -459,6 +487,51 @@
 			</div>
 		</section>
 
+		<section class="card row" aria-labelledby="delete-h">
+			<div class="row-text">
+				<h2 id="delete-h" class="type-subtitle">Delete account</h2>
+				<p class="field-hint">Permanently removes your account and everything Raven stored for you.</p>
+			</div>
+			<button type="button" class="btn btn-danger btn-sm" aria-haspopup="dialog" onclick={() => (deleteOpen = true)}>
+				Delete<span class="sr-only"> account</span>
+			</button>
+		</section>
+
+		{#if deleteOpen}
+			<Modal title="Delete your account?" width="narrow" onClose={closeDelete}>
+				<form class="stack" onsubmit={deleteMyAccount}>
+					<p class="type-body delete-text">
+						This deletes your grades, attendance, saved school logins, class pairings and your edits to
+						assignments. It can’t be undone. Nothing changes in StudentVUE or Google Classroom; if you made
+						an Apps Script for Raven, you can delete it in your Google account.
+					</p>
+					<div class="field">
+						<label class="field-label" for="delete-password">Your Raven password</label>
+						<input
+							id="delete-password"
+							class="input"
+							type="password"
+							autocomplete="current-password"
+							bind:value={deletePassword}
+							disabled={deleting}
+							aria-invalid={deleteError ? 'true' : undefined}
+							aria-describedby={deleteError ? 'delete-error' : undefined}
+							required
+						/>
+					</div>
+					{#if deleteError}
+						<div id="delete-error" class="alert-error" role="alert">{deleteError}</div>
+					{/if}
+					<div class="actions delete-actions">
+						<button type="button" class="btn btn-secondary" onclick={closeDelete} disabled={deleting}>Cancel</button>
+						<button type="submit" class="btn btn-danger" disabled={deleting || !deletePassword}>
+							{deleting ? 'Deleting…' : 'Delete my account'}
+						</button>
+					</div>
+				</form>
+			</Modal>
+		{/if}
+
 		{#if isDev}
 			<section class="card dev-card stack" aria-labelledby="dev-h">
 				<h2 id="dev-h" class="type-subtitle">Dev tools</h2>
@@ -486,7 +559,15 @@
 
 	#classroom,
 	#studentvue {
-		scroll-margin-top: 80px;
+		scroll-margin-top: 64px;
+	}
+
+	.delete-text {
+		margin: 0;
+	}
+
+	.delete-actions {
+		justify-content: flex-end;
 	}
 
 	.status-note {

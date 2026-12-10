@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { studentVueStore as store } from '$lib/stores/studentvue.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
+	import CardMenu from '$lib/components/CardMenu.svelte';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { accentVar, classIcon, type ClassIcon } from '$lib/classes/accent';
 	import { formatPercent } from '$lib/format';
@@ -30,17 +32,39 @@
 		return course.source === 'gc' && (course.linked_course_ids ?? []).some((id) => byId.get(id)?.source === 'sv');
 	}
 
+	/** A merged card belongs to both sources. */
+	function inSource(course: CourseListItem, wanted: Source): boolean {
+		if (wanted === 'all' || course.source === wanted) return true;
+		return wanted === 'gc' && (course.linked_course_ids ?? []).some((id) => byId.get(id)?.source === 'gc');
+	}
+
+	const cards = $derived(store.courses.filter((c) => !isMerged(c)));
+	const hidden = $derived(cards.filter((c) => c.hidden));
+
 	const visible = $derived.by(() => {
 		const q = query.trim().toLowerCase();
-		return store.courses.filter((c) => {
-			if (source !== 'all' && c.source !== source) return false;
-			if (source === 'all' && isMerged(c)) return false;
+		return cards.filter((c) => {
+			if (c.hidden || !inSource(c, source)) return false;
 			if (!q) return true;
 			// A merged card is also findable by its Classroom name.
 			const paired = c.source === 'sv' ? (c.linked_course_ids ?? []).map((id) => byId.get(id)?.name) : [];
 			return [c.name, c.teacher, c.room, c.period, ...paired].some((v) => v?.toLowerCase().includes(q));
 		});
 	});
+
+	let hideError = $state<string | null>(null);
+	let hideStatus = $state('');
+
+	async function setHidden(course: CourseListItem, value: boolean) {
+		hideError = null;
+		try {
+			await store.setHidden(course.id, value);
+			hideStatus = value ? `${course.name} hidden.` : `${course.name} is back in your classes.`;
+		} catch (err) {
+			if (await redirectIfUnauthorized(err)) return;
+			hideError = errorMessage(err, value ? 'Could not hide that class.' : 'Could not bring that class back.');
+		}
+	}
 
 	async function reload() {
 		loadError = null;
@@ -95,9 +119,10 @@
 	const mixedSources = $derived(new Set(store.courses.map((c) => c.source)).size > 1);
 	const canPair = $derived(mixedSources || store.courseSuggestionsCount > 0);
 
-	function sourceLabel(course: CourseListItem): string {
-		if (course.source === 'gc') return 'Classroom';
-		return (course.linked_course_ids?.length ?? 0) > 0 ? 'Linked' : 'StudentVUE';
+	/** Only a class that lives in one place needs saying which. */
+	function sourceLabel(course: CourseListItem): string | null {
+		if ((course.linked_course_ids?.length ?? 0) > 0) return null;
+		return course.source === 'gc' ? 'Classroom' : 'StudentVUE';
 	}
 
 	function statusLine(course: CourseListItem): { text: string; error?: boolean } | null {
@@ -196,16 +221,30 @@
 		<FilterMenu label="Filter classes" group="Source" options={filters} bind:value={source} />
 
 		{#if canPair}
-			<a href="/classes/pair" class="btn btn-secondary pair-btn">
+			{@const suggested = store.courseSuggestionsCount}
+			<button
+				type="button"
+				class={['btn pair-btn', suggested > 0 ? 'btn-primary' : 'btn-secondary']}
+				aria-haspopup="dialog"
+				onclick={() => (uiStore.pairOpen = true)}
+			>
+				<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2" />
+				</svg>
 				<span>Pair <span class="pair-long">classes</span></span>
-				{#if store.courseSuggestionsCount > 0}
+				{#if suggested > 0}
 					<span class="pair-count tabular-nums">
-						{store.courseSuggestionsCount}<span class="sr-only"> suggested</span>
+						{suggested}<span class="sr-only"> suggested</span>
 					</span>
 				{/if}
-			</a>
+			</button>
 		{/if}
 	</div>
+
+	<p class="sr-only" role="status">{hideStatus}</p>
+	{#if hideError}
+		<div class="alert-error" role="alert">{hideError}</div>
+	{/if}
 
 	<p class="sr-only" role="status">
 		{store.loaded ? `${visible.length} ${visible.length === 1 ? 'class' : 'classes'} shown.` : ''}
@@ -233,8 +272,13 @@
 		</section>
 	{:else if visible.length === 0}
 		<section class="card empty">
-			<h2 class="type-title">No matching classes</h2>
-			<p class="type-body muted">Try a different search or filter.</p>
+			{#if hidden.length === cards.length}
+				<h2 class="type-title">All your classes are hidden</h2>
+				<p class="type-body muted">Bring them back from the list below.</p>
+			{:else}
+				<h2 class="type-title">No matching classes</h2>
+				<p class="type-body muted">Try a different search or filter.</p>
+			{/if}
 		</section>
 	{:else}
 		<ul class="grid" aria-label="Your classes">
@@ -242,6 +286,7 @@
 				{@const st = statusLine(course)}
 				{@const grade = gradeText(course)}
 				{@const meta = metaLine(course)}
+				{@const label = mixedSources ? sourceLabel(course) : null}
 				<li class="grid-item">
 					<a
 						href={`/classes/${encodeURIComponent(course.id)}`}
@@ -257,9 +302,9 @@
 								<p class="type-body-sm muted meta">{meta}</p>
 							{/if}
 						</div>
-						{#if mixedSources}
+						{#if label}
 							<span class={['pill', course.source === 'sv' ? 'pill-outline' : 'pill-filled']}>
-								{sourceLabel(course)}
+								{label}
 							</span>
 						{/if}
 						{#if st || grade}
@@ -271,9 +316,32 @@
 							</div>
 						{/if}
 					</a>
+					<div class="card-menu">
+						<CardMenu
+							label={`Options for ${course.name}`}
+							action="Hide class"
+							onAction={() => setHidden(course, true)}
+						/>
+					</div>
 				</li>
 			{/each}
 		</ul>
+	{/if}
+
+	{#if hidden.length > 0}
+		<details class="hidden-classes">
+			<summary>Hidden classes ({hidden.length})</summary>
+			<ul>
+				{#each hidden as course (course.id)}
+					<li>
+						<a href={`/classes/${encodeURIComponent(course.id)}`}>{course.name}</a>
+						<button type="button" class="btn btn-secondary btn-sm" onclick={() => setHidden(course, false)}>
+							Unhide<span class="sr-only"> {course.name}</span>
+						</button>
+					</li>
+				{/each}
+			</ul>
+		</details>
 	{/if}
 </div>
 
@@ -375,8 +443,52 @@
 	}
 
 	.grid-item {
+		position: relative;
 		display: flex;
 		min-width: 0;
+	}
+
+	/* Sits over the card's top-right corner; it can't live inside the card's link. */
+	.card-menu {
+		position: absolute;
+		top: 6px;
+		right: 4px;
+	}
+
+	.hidden-classes summary {
+		cursor: pointer;
+		padding: 10px 0;
+		font-size: 14px;
+		font-weight: 600;
+		color: var(--color-on-surface-variant);
+	}
+
+	.hidden-classes ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-lg);
+		background-color: var(--color-card);
+	}
+
+	.hidden-classes li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-sm);
+		padding: 8px 14px;
+	}
+
+	.hidden-classes li + li {
+		border-top: 1px solid var(--color-outline-variant);
+	}
+
+	.hidden-classes a {
+		min-width: 0;
+		color: var(--color-on-surface);
+		font-size: 14px;
+		overflow-wrap: anywhere;
 	}
 
 	.class-card {
@@ -390,7 +502,7 @@
 		align-content: start;
 		align-items: center;
 		column-gap: 10px;
-		padding: 12px 14px;
+		padding: 12px 40px 12px 14px;
 		border-radius: var(--radius-lg);
 		border: 1px solid var(--color-outline-variant);
 		border-top: 2px solid var(--accent);
@@ -501,6 +613,16 @@
 			align-items: start;
 			row-gap: var(--space-md);
 			padding: 18px 20px;
+		}
+
+		/* Level with the kebab, and clear of it. */
+		.pill {
+			margin-right: 22px;
+		}
+
+		.card-menu {
+			top: 10px;
+			right: 8px;
 		}
 
 		.card-foot {

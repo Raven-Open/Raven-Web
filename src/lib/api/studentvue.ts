@@ -16,6 +16,8 @@ export interface CourseListItem {
 	google_classroom_url: string | null;
 	/** Raven ids of the courses on the other side (SV ↔ Classroom) paired with this one. */
 	linked_course_ids?: string[];
+	/** The student hid this class from their list. */
+	hidden?: boolean;
 }
 
 export interface CoursesResponse {
@@ -132,6 +134,13 @@ export interface SyncResponse {
 
 export function getCourses(signal?: AbortSignal): Promise<CoursesResponse> {
 	return apiRequest<CoursesResponse>('/api/v1/courses', { signal });
+}
+
+export function setCourseHidden(courseId: string, hidden: boolean): Promise<{ hidden: boolean }> {
+	return apiRequest(`/api/v1/courses/${encodeURIComponent(courseId)}/hidden`, {
+		method: 'PUT',
+		body: { hidden }
+	});
 }
 
 export function getCourseGrades(

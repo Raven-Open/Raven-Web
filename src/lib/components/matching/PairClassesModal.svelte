@@ -15,8 +15,12 @@
 		coursePairKey,
 		groupCourses,
 		svCourseMeta
-	} from '$lib/components/matching/helpers';
-	import MatchReasonsTip from '$lib/components/matching/MatchReasonsTip.svelte';
+	} from './helpers';
+	import { studentVueStore } from '$lib/stores/studentvue.svelte';
+	import Modal from '$lib/components/Modal.svelte';
+	import MatchReasonsTip from './MatchReasonsTip.svelte';
+
+	let { onClose }: { onClose: () => void } = $props();
 
 	let data = $state<CourseMatchingResponse | null>(null);
 	let loadError = $state<string | null>(null);
@@ -31,7 +35,17 @@
 	/** Picker value per StudentVUE course id. */
 	let picks = $state<Record<string, string>>({});
 
-	const view = $derived(data ? groupCourses(data) : null);
+	/** Hidden classes don't get suggested. */
+	const hiddenIds = $derived(new Set(studentVueStore.courses.filter((c) => c.hidden).map((c) => c.id)));
+	const view = $derived.by(() => {
+		if (!data) return null;
+		return groupCourses({
+			...data,
+			suggestions: data.suggestions.filter(
+				(s) => !hiddenIds.has(s.sv_course_id) && !hiddenIds.has(s.gc_course_id)
+			)
+		});
+	});
 	const hasSv = $derived((data?.sv_courses.length ?? 0) > 0);
 	const hasGc = $derived((data?.gc_courses.length ?? 0) > 0);
 
@@ -123,13 +137,12 @@
 	}
 </script>
 
-<svelte:head>
-	<title>Pair classes — Raven</title>
-</svelte:head>
-
+<Modal
+	title="Pair classes"
+	badge={view && view.suggestions.length > 0 ? `${view.suggestions.length} suggested` : undefined}
+	{onClose}
+>
 <div class="pair-page">
-	<h1 class="type-headline">Pair classes</h1>
-
 	<p class="sr-only" role="status">{announcement}</p>
 
 	{#if loadError}
@@ -150,7 +163,7 @@
 						Set up Google Classroom
 					</a>
 					<p class="type-body muted mobile-only">Set up Google Classroom on a computer.</p>
-					<a href="/settings" class="btn btn-secondary mobile-only">Open Settings</a>
+					<a href="/settings/classroom" class="btn btn-secondary mobile-only">Open Classroom setup</a>
 				{/if}
 			</section>
 		{/if}
@@ -334,16 +347,19 @@
 	{/if}
 </div>
 
+	{#snippet footer()}
+		<button type="button" class="btn btn-primary" onclick={onClose}>Done</button>
+	{/snippet}
+</Modal>
+
 <style>
 	.pair-page {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-lg);
 		min-width: 0;
-		max-width: 880px;
 	}
 
-	h1,
 	h3,
 	p {
 		margin: 0;

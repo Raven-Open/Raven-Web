@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { getClassroomStatus } from '$lib/api/classroom';
+	import { uiStore } from '$lib/stores/ui.svelte';
 	import { safeHttpUrl } from './helpers';
 
 	let {
@@ -32,7 +33,9 @@
 <section class="card empty">
 	<h2 class="type-title">Not linked to Classroom</h2>
 	{#if hasClassroomCourses}
-		<a href="/classes/pair" class="btn btn-primary">Pair with Classroom</a>
+		<button type="button" class="btn btn-primary" onclick={() => (uiStore.pairOpen = true)}>
+			Pair with Classroom
+		</button>
 	{:else if connected === true}
 		<a href="/settings/classroom" class="btn btn-secondary">Refresh in Classroom settings</a>
 	{:else}

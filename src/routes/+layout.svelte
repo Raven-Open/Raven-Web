@@ -10,6 +10,8 @@
 	import '$lib/styles/tokens.css';
 	import '$lib/styles/global.css';
 	import { startPwaAutoUpdater } from '$lib/pwa/updater';
+	// Loaded here so it hears the browser's install offer, which fires once, early.
+	import '$lib/stores/ui.svelte';
 
 	let { children } = $props();
 

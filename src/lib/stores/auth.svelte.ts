@@ -1,4 +1,10 @@
-import { getMe, logout as apiLogout, logoutAll as apiLogoutAll, type AuthUser } from '$lib/api/auth';
+import {
+	deleteAccount as apiDeleteAccount,
+	getMe,
+	logout as apiLogout,
+	logoutAll as apiLogoutAll,
+	type AuthUser
+} from '$lib/api/auth';
 import { ApiError } from '$lib/api/client';
 import { studentVueStore } from '$lib/stores/studentvue.svelte';
 
@@ -73,6 +79,12 @@ class AuthStore {
 
 	async logoutAll(): Promise<void> {
 		await this.endSession(apiLogoutAll);
+	}
+
+	/** Unlike logging out, a 401 here means nothing was deleted, so it is passed on. */
+	async deleteAccount(password: string): Promise<void> {
+		await apiDeleteAccount(password);
+		await this.endSession(async () => {});
 	}
 }
 

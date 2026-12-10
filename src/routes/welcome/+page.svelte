@@ -6,97 +6,77 @@
 	<title>Welcome — Raven</title>
 </svelte:head>
 
-<AuthShell>
-	<div class="hero">
-		<h1 class="type-display hero-title">One calm planner for school</h1>
-		<div class="cta">
-			<a href="/signup" class="btn btn-primary">Create account</a>
-			<a href="/login" class="btn btn-secondary">Log in</a>
-		</div>
-	</div>
+<AuthShell maxWidth="wide" footer="Welcome">
+	{#snippet headerRight()}
+		<a href="/login" class="btn btn-secondary btn-sm">Log in</a>
+	{/snippet}
 
-	<ul class="card features">
-		<li style:--accent="var(--color-class-math)">
-			<span class="feature-icon" aria-hidden="true">
-				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-					<path d="M5 19V9M12 19V5M19 19v-7" />
+	<h1 class="type-display hero-title">One calm planner for school</h1>
+
+	<ul class="sources">
+		<li class="card" style:--accent="var(--color-class-bio)">
+			<span class="source-icon" aria-hidden="true">
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+					<path d="M5 19V10M12 19V5M19 19v-7" />
 				</svg>
 			</span>
-			<div>
-				<h2 class="type-subtitle">Grades and attendance</h2>
-				<p class="type-body-sm">From StudentVUE. You sign up with your school login.</p>
-			</div>
+			<h2 class="type-title">StudentVUE</h2>
+			<p class="type-body">See your grades, scores, and attendance.</p>
+			<p class="note">Uses your school login</p>
 		</li>
-		<li style:--accent="var(--color-class-bio)">
-			<span class="feature-icon" aria-hidden="true">
+		<li class="card" style:--accent="var(--color-class-math)">
+			<span class="source-icon" aria-hidden="true">
 				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-					<rect x="3" y="4" width="18" height="14" rx="2" />
-					<path d="M8 20h8M12 18v2M7 9h10M7 13h6" />
+					<rect x="3" y="4" width="18" height="16" rx="2" />
+					<circle cx="12" cy="10.5" r="2.5" />
+					<path d="M7.5 17c.8-2 2.5-3 4.5-3s3.7 1 4.5 3" />
 				</svg>
 			</span>
-			<div>
-				<h2 class="type-subtitle">Classwork and announcements</h2>
-				<p class="type-body-sm">From Google Classroom, if you connect it later.</p>
-			</div>
+			<h2 class="type-title">Google Classroom</h2>
+			<p class="type-body">See your classes, announcements, and assignments in one planner.</p>
+			<p class="note">Optional · about 2 minutes, with a short guide</p>
 		</li>
 	</ul>
+
+	<a href="/signup" class="btn btn-primary cta">Create account</a>
 </AuthShell>
 
 <style>
-	.hero {
-		width: 100%;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--space-lg);
-		margin-bottom: var(--space-md);
-	}
-
 	.hero-title {
 		text-align: center;
 		text-wrap: balance;
+		margin-bottom: var(--space-md);
 	}
 
-	.cta {
+	.sources {
 		width: 100%;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: var(--space-sm);
-	}
-
-	@media (min-width: 480px) {
-		.cta {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			max-width: 360px;
-		}
-	}
-
-	.features {
-		width: 100%;
+		max-width: 760px;
 		list-style: none;
 		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+		gap: var(--space-lg);
+	}
+
+	.sources li {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-md);
+		align-items: flex-start;
+		gap: var(--space-sm);
+		padding: var(--space-lg);
 	}
 
-	.features li {
-		display: flex;
-		align-items: center;
-		gap: var(--space-md);
-	}
-
-	.features li + li {
-		padding-top: var(--space-md);
-		border-top: 1px solid var(--color-outline-variant);
-	}
-
-	.features p {
+	h2,
+	p {
 		margin: 0;
+	}
+
+	.sources p {
 		color: var(--color-on-surface-variant);
 	}
 
-	.feature-icon {
+	.source-icon {
 		width: 40px;
 		height: 40px;
 		border-radius: var(--radius-md);
@@ -105,6 +85,29 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
+		margin-bottom: var(--space-xs);
+	}
+
+	.note {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-top: auto;
+		padding-top: var(--space-sm);
+		font-size: 13px;
+	}
+
+	.note::before {
+		content: '';
 		flex-shrink: 0;
+		width: 6px;
+		height: 6px;
+		border-radius: var(--radius-full);
+		background-color: var(--accent);
+	}
+
+	.cta {
+		margin-top: var(--space-md);
+		min-width: min(100%, 280px);
 	}
 </style>

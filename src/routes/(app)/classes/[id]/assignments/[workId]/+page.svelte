@@ -41,6 +41,7 @@
 	} from '$lib/components/classroom/helpers';
 	import { formatDate, formatDateTime, formatPoints } from '$lib/format';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
 	import InfoTip from '$lib/components/InfoTip.svelte';
 
 	interface LinkRow {
@@ -397,6 +398,12 @@
 	}
 
 	const busy = $derived(saving || sharing || removing);
+
+	// The top bar's last breadcrumb.
+	$effect(() => {
+		uiStore.crumbLeaf = assignment?.title ?? null;
+		return () => (uiStore.crumbLeaf = null);
+	});
 </script>
 
 <svelte:head>
@@ -804,7 +811,7 @@
 
 		.side-col {
 			position: sticky;
-			top: 80px;
+			top: calc(var(--topbar-h) + var(--space-md));
 		}
 	}
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { ApiError } from '$lib/api/client';
 	import {
@@ -13,7 +13,8 @@
 		type AssignmentSuggestionDto,
 		type SvAssignmentSummary
 	} from '$lib/api/matching';
-	import AssignmentSuggestionsBar from '$lib/components/matching/AssignmentSuggestionsBar.svelte';
+	import SuggestionsButton from '$lib/components/matching/SuggestionsButton.svelte';
+	import { lastTab, rememberTab, type ClassTab } from '$lib/classes/lastTab';
 	import {
 		getCourseGrades,
 		type CourseGradesResponse,
@@ -42,7 +43,7 @@
 	import { formatDate, formatDelta, formatPercent, formatPoints } from '$lib/format';
 
 	type Filter = 'all' | 'missing' | 'graded' | 'ungraded';
-	type TabId = 'grades' | 'classwork' | 'announcements';
+	type TabId = ClassTab;
 
 	const svTabs: { id: TabId; label: string }[] = [
 		{ id: 'grades', label: 'Grades' },
@@ -132,7 +133,7 @@
 		if (!id) return;
 		resetHypothetical(false);
 		hypoOn = false;
-		tab = 'grades';
+		tab = lastTab(id) ?? 'grades';
 		filter = 'all';
 		data = null;
 		gcCourse = null;
@@ -160,7 +161,8 @@
 		if (isClassroomCourse(course)) {
 			++loadToken;
 			gcCourse = course ?? null;
-			tab = 'classwork';
+			const saved = lastTab(id);
+			tab = saved && saved !== 'grades' ? saved : 'classwork';
 			loading = false;
 			loadError = null;
 			notFound = false;
@@ -268,8 +270,8 @@
 		return { name, due_date, score, points_earned, points_possible, percent, is_missing, is_late, is_excused };
 	}
 
-	/** Throws on failure so the suggestions bar can show the error next to the pair. */
-	async function resolveSuggestion(s: AssignmentSuggestionDto, action: 'confirm' | 'reject', focusId: string) {
+	/** Throws on failure so the suggestions list can show the error next to the pair. */
+	async function resolveSuggestion(s: AssignmentSuggestionDto, action: 'confirm' | 'reject') {
 		try {
 			await updateAssignmentMatch({ action, ...assignmentPair(s) });
 		} catch (err) {
@@ -283,11 +285,6 @@
 			action === 'confirm' ? withAssignmentLinked(matching, s, summary) : withoutAssignmentPair(matching, s);
 		// A Classroom class has no grades loaded here, so the new link's score comes from the server.
 		if (action === 'confirm' && gcCourse) void loadMatching(courseId, null);
-		const left = focusId === 'asg-h' ? matching.suggestions : classworkSuggestions;
-		if (left.length === 0) {
-			await tick();
-			document.getElementById(focusId)?.focus();
-		}
 	}
 
 	// ---- Dev tools ----
@@ -588,6 +585,11 @@
 
 	// ---- Tabs (arrow-key roving focus) ----
 
+	function selectTab(id: TabId) {
+		tab = id;
+		rememberTab(courseId, id);
+	}
+
 	function onTabKey(event: KeyboardEvent, index: number) {
 		let next = index;
 		if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
@@ -596,7 +598,7 @@
 		else if (event.key === 'End') next = tabs.length - 1;
 		else return;
 		event.preventDefault();
-		tab = tabs[next].id;
+		selectTab(tabs[next].id);
 		document.getElementById(`tab-${tabs[next].id}`)?.focus();
 	}
 
@@ -643,7 +645,7 @@
 				aria-selected={tab === t.id}
 				aria-controls={`panel-${t.id}`}
 				tabindex={tab === t.id ? 0 : -1}
-				onclick={() => (tab = t.id)}
+				onclick={() => selectTab(t.id)}
 				onkeydown={(e) => onTabKey(e, i)}
 			>
 				{t.label}
@@ -699,11 +701,12 @@
 				{@render classroomSwitch()}
 				{#if matching}
 					<div class="suggest-slot">
-						<AssignmentSuggestionsBar
+						<SuggestionsButton
 							context="gc"
+							focusAfter="tab-classwork"
 							suggestions={classworkSuggestions}
-							onConfirm={(s) => resolveSuggestion(s, 'confirm', 'tab-classwork')}
-							onReject={(s) => resolveSuggestion(s, 'reject', 'tab-classwork')}
+							onConfirm={(s) => resolveSuggestion(s, 'confirm')}
+							onReject={(s) => resolveSuggestion(s, 'reject')}
 						/>
 					</div>
 				{/if}
@@ -846,6 +849,15 @@
 				{/if}
 
 				<FilterMenu label="Filter assignments" group="Status" options={filters} bind:value={filter} />
+
+				{#if matching}
+					<SuggestionsButton
+						focusAfter="asg-h"
+						suggestions={matching.suggestions}
+						onConfirm={(s) => resolveSuggestion(s, 'confirm')}
+						onReject={(s) => resolveSuggestion(s, 'reject')}
+					/>
+				{/if}
 			</div>
 
 			{#if canHypo}
@@ -993,17 +1005,6 @@
 			</form>
 		{/if}
 
-		{#if matching}
-			<!-- Stays mounted when empty so the last "Matched …" is still announced. -->
-			<div class="grade-suggestions">
-				<AssignmentSuggestionsBar
-					suggestions={matching.suggestions}
-					onConfirm={(s) => resolveSuggestion(s, 'confirm', 'asg-h')}
-					onReject={(s) => resolveSuggestion(s, 'reject', 'asg-h')}
-				/>
-			</div>
-		{/if}
-
 		<!-- Assignments -->
 		<section class="card list-section" aria-labelledby="asg-h">
 			<header class="list-section-head">
@@ -1134,7 +1135,7 @@
 	   so hypothetical edits stay visible without scrolling back up. */
 	.class-head {
 		position: sticky;
-		top: 56px;
+		top: var(--topbar-h);
 		z-index: 15;
 		display: flex;
 		align-items: center;
@@ -1338,13 +1339,8 @@
 		text-overflow: ellipsis;
 	}
 
-	.suggest-slot :global(section) {
+	.suggest-slot:has(:global(.suggest-btn)) {
 		margin-bottom: var(--space-md);
-	}
-
-	/* No box of its own, so an empty bar adds no extra gap to the stack. */
-	.grade-suggestions {
-		display: contents;
 	}
 
 	/* A small pill with a full-height tap area; the negative margin keeps the row compact. */

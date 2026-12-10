@@ -1,8 +1,13 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
+	import { afterNavigate } from '$app/navigation';
+	import { accentVar } from '$lib/classes/accent';
 	import { formatSynced } from '$lib/format';
+	import { authStore } from '$lib/stores/auth.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
+	import Modal from './Modal.svelte';
 	import RavenMark from './RavenMark.svelte';
 
 	interface Props {
@@ -29,44 +34,123 @@
 		children
 	}: Props = $props();
 
-	type IconName = 'classes' | 'attendance' | 'settings';
+	type IconName = 'home' | 'classes' | 'attendance' | 'flextime' | 'settings' | 'install';
+	interface NavItem {
+		href: string;
+		label: string;
+		icon: IconName;
+		soon?: boolean;
+	}
 
-	const nav: { href: string; label: string; icon: IconName }[] = [
+	const mainNav: NavItem[] = [
+		{ href: '/home', label: 'Home', icon: 'home', soon: true },
 		{ href: '/classes', label: 'Classes', icon: 'classes' },
 		{ href: '/attendance', label: 'Attendance', icon: 'attendance' },
-		{ href: '/settings', label: 'Settings', icon: 'settings' }
+		{ href: '/flextime', label: 'FlexTime', icon: 'flextime', soon: true }
 	];
+	const settingsItem: NavItem = { href: '/settings', label: 'Settings', icon: 'settings' };
+	// Phones only have room for what works today.
+	const mobileNav: NavItem[] = [mainNav[1], mainNav[2], settingsItem];
 
 	const path = $derived(page.url.pathname);
+	const collapsed = $derived(uiStore.sidebarCollapsed);
+	const email = $derived(authStore.user?.email ?? '');
+	const userName = $derived(email.split('@')[0]);
 
 	function isActive(href: string): boolean {
 		return path === href || path.startsWith(href + '/');
 	}
 
-	/**
-	 * What the top bar shows. A `title` is the page's `<h1>`; pages without one (a class or an
-	 * assignment) have their own heading, so the bar only offers the way back.
-	 */
-	const bar = $derived.by<{ title?: string; back?: { href: string; label: string } }>(() => {
+	interface Crumb {
+		label: string;
+		href?: string;
+		/** Class accent color shown as a dot. */
+		accent?: string;
+		/** The crumb opens a list of the other classes. */
+		switcher?: boolean;
+	}
+
+	const classHref = (id: string) => `/classes/${encodeURIComponent(id)}`;
+
+	/** The top bar's breadcrumb trail. A single crumb is simply the page's title. */
+	const trail = $derived.by<Crumb[]>(() => {
 		const id = page.params.id ?? '';
+		const courses = studentVueStore.courses;
+		const course = courses.find((c) => c.id === id);
+		const classes: Crumb = { label: 'Classes', href: '/classes' };
 		if (path.includes('/assignments/')) {
-			const name = studentVueStore.courses.find((c) => c.id === id)?.name ?? 'Class';
-			return { back: { href: `/classes/${encodeURIComponent(id)}`, label: name } };
+			// A paired Classroom class lives on its StudentVUE class's page.
+			const paired =
+				course?.source === 'gc'
+					? courses.find((c) => c.source === 'sv' && course.linked_course_ids?.includes(c.id))
+					: undefined;
+			const home = paired ?? course;
+			return [
+				classes,
+				{ label: home?.name ?? 'Class', href: classHref(home?.id ?? id), accent: home && accentVar(home.name) },
+				{ label: uiStore.crumbLeaf ?? 'Assignment' }
+			];
 		}
-		if (path.startsWith('/classes/')) return { back: { href: '/classes', label: 'Classes' } };
-		if (path.startsWith('/classes')) return { title: 'Classes' };
-		if (path.startsWith('/attendance')) return { title: 'Attendance' };
+		if (path.startsWith('/classes/')) {
+			return [classes, { label: course?.name ?? 'Class', accent: course && accentVar(course.name), switcher: true }];
+		}
+		if (path.startsWith('/classes')) return [{ label: 'Classes' }];
+		if (path.startsWith('/attendance')) return [{ label: 'Attendance' }];
 		if (path.startsWith('/settings/classroom')) {
-			return { title: 'Google Classroom', back: { href: '/settings', label: 'Settings' } };
+			return [{ label: 'Settings', href: '/settings' }, { label: 'Google Classroom' }];
 		}
-		if (path.startsWith('/settings')) return { title: 'Settings' };
-		return { title: 'Raven' };
+		if (path.startsWith('/settings')) return [{ label: 'Settings' }];
+		if (path.startsWith('/flextime')) return [{ label: 'FlexTime' }];
+		if (path.startsWith('/home')) return [{ label: 'Home' }];
+		return [{ label: 'Raven' }];
 	});
+
+	/** Class and assignment pages have their own `<h1>`; elsewhere the last crumb is it. */
+	const crumbIsHeading = $derived(!path.startsWith('/classes/'));
+
+	/** Every class that has its own card, for the breadcrumb switcher. */
+	const switchable = $derived.by(() => {
+		const all = studentVueStore.courses;
+		const svIds = new Set(all.filter((c) => c.source === 'sv').map((c) => c.id));
+		return all.filter(
+			(c) => !c.hidden && !(c.source === 'gc' && c.linked_course_ids?.some((l) => svIds.has(l)))
+		);
+	});
+
+	let switcherOpen = $state(false);
+	let switcherEl = $state<HTMLElement | null>(null);
+	let installHelp = $state(false);
+
+	afterNavigate(() => (switcherOpen = false));
+
+	function onWindowClick(event: MouseEvent) {
+		if (switcherOpen && switcherEl && !event.composedPath().includes(switcherEl)) switcherOpen = false;
+	}
+
+	function onWindowKeydown(event: KeyboardEvent) {
+		if (switcherOpen && event.key === 'Escape') {
+			switcherOpen = false;
+			switcherEl?.querySelector('button')?.focus();
+		}
+	}
+
+	async function install() {
+		const prompt = uiStore.installPrompt;
+		if (!prompt) {
+			// Safari and Firefox can't be asked to install from a button.
+			installHelp = true;
+			return;
+		}
+		uiStore.installPrompt = null;
+		await prompt.prompt();
+	}
 
 	/** Sync time is shown once: in the top bar on phones, in the footer on desktop. */
 	const syncText = $derived.by(() => {
-		// StudentVUE freshness means nothing on settings or on a Classroom assignment.
-		if (path.startsWith('/settings') || path.includes('/assignments/')) return '';
+		// StudentVUE freshness means nothing on settings, placeholders or a Classroom assignment.
+		if (['/settings', '/home', '/flextime'].some((p) => path.startsWith(p)) || path.includes('/assignments/')) {
+			return '';
+		}
 		if (syncing) return 'Syncing…';
 		const when = formatSynced(lastSyncedAt);
 		if (when) return `Synced ${when}`;
@@ -76,73 +160,164 @@
 	const canManualSync = $derived(Boolean(onSync) && !syncing && !syncCooling && !needsRelogin);
 </script>
 
+<svelte:window onclick={onWindowClick} onkeydown={onWindowKeydown} />
+
 {#snippet icon(name: IconName)}
 	<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-		{#if name === 'classes'}
+		{#if name === 'home'}
+			<path d="M4 10.5 12 4l8 6.5V20h-5v-6H9v6H4z" />
+		{:else if name === 'classes'}
 			<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H19v15H5.5A1.5 1.5 0 0 0 4 20.5z" />
 			<path d="M4 20.5V5.5M8 8h7M8 11.5h5" />
 		{:else if name === 'attendance'}
 			<rect x="4" y="5" width="16" height="15" rx="2" />
 			<path d="M4 9.5h16M8 3.5v3M16 3.5v3M9 14.5l2 2 4-4" />
+		{:else if name === 'flextime'}
+			<circle cx="12" cy="12" r="8.5" />
+			<path d="M12 7.5V12l3 2" />
+		{:else if name === 'install'}
+			<path d="M12 4v11m0 0-4-4m4 4 4-4M5 19.5h14" />
 		{:else}
+			<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
 			<circle cx="12" cy="12" r="3" />
-			<path d="M12 3.5v2.2M12 18.3v2.2M20.5 12h-2.2M5.7 12H3.5M18 6l-1.6 1.6M7.6 16.4 6 18M18 18l-1.6-1.6M7.6 7.6 6 6" />
 		{/if}
 	</svg>
 {/snippet}
 
-{#snippet backArrow()}
-	<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-		<path d="M19 12H5m6-6-6 6 6 6" />
+{#snippet chevron(direction: 'right' | 'down')}
+	<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		<path d={direction === 'right' ? 'm9 6 6 6-6 6' : 'm6 9 6 6 6-6'} />
 	</svg>
 {/snippet}
 
-{#snippet sidebarLink(item: (typeof nav)[number])}
+{#snippet sidebarLink(item: NavItem)}
 	{@const active = isActive(item.href)}
-	<a href={item.href} class="nav-link" class:active aria-current={active ? 'page' : undefined}>
+	<a
+		href={item.href}
+		class="nav-link"
+		class:active
+		aria-current={active ? 'page' : undefined}
+		title={collapsed ? item.label + (item.soon ? ' (coming soon)' : '') : undefined}
+	>
 		<span class="nav-icon">{@render icon(item.icon)}</span>
-		<span>{item.label}</span>
+		<span class="nav-label">{item.label}</span>
+		{#if item.soon}
+			<span class="soon">Soon</span>
+		{/if}
 	</a>
 {/snippet}
 
-<div class="shell">
+{#snippet crumbText(crumb: Crumb)}
+	{#if crumb.accent}
+		<span class="crumb-dot" style:background-color={crumb.accent} aria-hidden="true"></span>
+	{/if}
+	<span class="crumb-label">{crumb.label}</span>
+{/snippet}
+
+<div class="shell" class:collapsed>
 	<aside class="sidebar" aria-label="Sidebar">
 		<div class="sidebar-top">
-			<a href="/classes" class="brand" aria-label="Raven, go to classes">
-				<RavenMark size={32} />
-				<span class="brand-name">Raven</span>
-			</a>
+			<div class="brand-row">
+				<a href="/classes" class="brand" aria-label="Raven, go to classes">
+					<RavenMark size={28} />
+					<span class="brand-name nav-label">Raven</span>
+				</a>
+				<button
+					type="button"
+					class="collapse-btn"
+					aria-expanded={!collapsed}
+					aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+					title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+					onclick={() => uiStore.toggleSidebar()}
+				>
+					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+						<path d={collapsed ? 'M9 4.5v15M13.5 9.5 16 12l-2.5 2.5' : 'M9 4.5v15M16 9.5 13.5 12l2.5 2.5'} />
+					</svg>
+				</button>
+			</div>
 
 			<nav aria-label="Primary">
 				<ul class="nav-list">
-					{#each nav.slice(0, 2) as item (item.href)}
+					{#each mainNav as item (item.href)}
 						<li>{@render sidebarLink(item)}</li>
 					{/each}
 				</ul>
 			</nav>
 		</div>
 
-		{@render sidebarLink(nav[2])}
+		<div class="sidebar-bottom">
+			{#if !uiStore.installed}
+				<button type="button" class="install-btn" title={collapsed ? 'Install app' : undefined} onclick={install}>
+					<span class="nav-icon">{@render icon('install')}</span>
+					<span class="nav-label">Install app</span>
+				</button>
+			{/if}
+			{@render sidebarLink(settingsItem)}
+			{#if email}
+				<a href="/settings" class="profile" title={email}>
+					<span class="avatar" aria-hidden="true">{userName.charAt(0).toUpperCase()}</span>
+					<span class="profile-text nav-label">
+						<span class="profile-name">{userName}</span>
+						<span class="profile-sub">{email.slice(userName.length)}</span>
+					</span>
+				</a>
+			{/if}
+		</div>
 	</aside>
 
 	<div class="column">
 		<header class="topbar">
 			<div class="topbar-left">
-				{#if bar.back && bar.title}
-					<a href={bar.back.href} class="back-btn" aria-label={`Back to ${bar.back.label}`}>
-						{@render backArrow()}
-					</a>
-					<h1 class="topbar-title">{bar.title}</h1>
-				{:else if bar.back}
-					<a href={bar.back.href} class="back-link">
-						<span class="back-btn">{@render backArrow()}</span>
-						<span class="back-label"><span class="sr-only">Back to </span>{bar.back.label}</span>
-					</a>
-				{:else}
+				{#if trail.length === 1}
 					<a href="/classes" class="mobile-brand" aria-label="Raven, go to classes">
-						<RavenMark size={30} />
+						<RavenMark size={26} />
 					</a>
-					<h1 class="topbar-title">{bar.title}</h1>
+					<h1 class="topbar-title">{trail[0].label}</h1>
+				{:else}
+					<nav class="crumbs" aria-label="Breadcrumb">
+						<ol>
+							{#each trail as crumb, i (i)}
+								{@const last = i === trail.length - 1}
+								<li class:last class:first={i === 0}>
+									{#if i > 0}<span class="sep">{@render chevron('right')}</span>{/if}
+									{#if crumb.switcher}
+										<div class="switcher" bind:this={switcherEl}>
+											<button
+												type="button"
+												class="crumb switcher-btn"
+												aria-expanded={switcherOpen}
+												aria-current="page"
+												onclick={() => (switcherOpen = !switcherOpen)}
+											>
+												{@render crumbText(crumb)}
+												{@render chevron('down')}
+												<span class="sr-only">, switch class</span>
+											</button>
+											{#if switcherOpen}
+												<ul class="switcher-menu">
+													{#each switchable as c (c.id)}
+														<li>
+															<a href={classHref(c.id)} aria-current={c.id === page.params.id ? 'page' : undefined}>
+																<span class="crumb-dot" style:background-color={accentVar(c.name)} aria-hidden="true"></span>
+																<span>{c.name}</span>
+															</a>
+														</li>
+													{/each}
+												</ul>
+											{/if}
+										</div>
+									{:else if crumb.href}
+										<a href={crumb.href} class="crumb">{@render crumbText(crumb)}</a>
+									{:else if crumbIsHeading}
+										<h1 class="crumb current">{@render crumbText(crumb)}</h1>
+									{:else}
+										<span class="crumb current" aria-current="page">{@render crumbText(crumb)}</span>
+									{/if}
+								</li>
+							{/each}
+						</ol>
+					</nav>
 				{/if}
 			</div>
 
@@ -194,7 +369,7 @@
 
 	<nav class="bottom-nav" aria-label="Primary mobile">
 		<ul>
-			{#each nav as item (item.href)}
+			{#each mobileNav as item (item.href)}
 				{@const active = isActive(item.href)}
 				<li>
 					<a href={item.href} class:active aria-current={active ? 'page' : undefined}>
@@ -207,10 +382,27 @@
 	</nav>
 </div>
 
+{#if installHelp}
+	<Modal title="Install Raven" width="narrow" onClose={() => (installHelp = false)}>
+		<ul class="install-steps">
+			<li><strong>iPhone or iPad:</strong> tap Share, then <strong>Add to Home Screen</strong>.</li>
+			<li><strong>Chrome or Edge:</strong> open the browser menu and choose <strong>Install Raven</strong>.</li>
+			<li><strong>Safari on a Mac:</strong> choose <strong>File → Add to Dock</strong>.</li>
+		</ul>
+	</Modal>
+{/if}
+
 <style>
 	.shell {
+		--topbar-h: 48px;
+		/* A share of the window, bounded so it works from 4:3 to widescreen. */
+		--sidebar-w: clamp(168px, 13vw, 216px);
 		min-height: 100dvh;
 		background-color: var(--color-background);
+	}
+
+	.shell.collapsed {
+		--sidebar-w: 60px;
 	}
 
 	.sidebar {
@@ -233,7 +425,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-sm);
-		height: 56px;
+		height: var(--topbar-h);
 		padding: 0 var(--space-md);
 		background-color: var(--color-card);
 		border-bottom: 1px solid var(--color-outline-variant);
@@ -252,46 +444,144 @@
 		text-decoration: none;
 	}
 
-	.back-btn {
-		display: inline-flex;
+	.crumbs {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.crumbs ol {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
 		align-items: center;
-		justify-content: center;
-		width: 36px;
-		height: 36px;
-		border-radius: var(--radius-md);
-		border: 1px solid var(--color-outline-variant);
-		color: var(--color-on-surface);
-		text-decoration: none;
+		min-width: 0;
+	}
+
+	.crumbs ol > li {
+		display: flex;
+		align-items: center;
+		flex: 0 1 auto;
+		min-width: 0;
+	}
+
+	.crumbs ol > li.first {
 		flex-shrink: 0;
 	}
 
-	.back-link {
+	.sep {
+		display: inline-flex;
+		flex-shrink: 0;
+		padding: 0 6px;
+		color: var(--color-on-surface-variant);
+	}
+
+	.crumb {
 		display: inline-flex;
 		align-items: center;
-		gap: 10px;
+		gap: 6px;
 		min-width: 0;
-		color: var(--color-on-surface-variant);
+		min-height: 36px;
+		margin: 0;
+		padding: 0 2px;
+		border: none;
+		background: transparent;
+		font-family: var(--font-sans);
 		font-size: 14px;
-		font-weight: 600;
+		font-weight: 500;
+		color: var(--color-on-surface-variant);
 		text-decoration: none;
 	}
 
-	.back-link:hover {
+	a.crumb:hover {
 		color: var(--color-on-surface);
 	}
 
-	.back-label {
+	.last .crumb {
+		font-family: var(--font-display);
+		font-size: 15px;
+		font-weight: 600;
+		color: var(--color-on-surface);
+	}
+
+	.crumb-label {
 		min-width: 0;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 
+	.crumb-dot {
+		flex-shrink: 0;
+		width: 8px;
+		height: 8px;
+		border-radius: var(--radius-full);
+	}
+
+	.switcher {
+		position: relative;
+		display: flex;
+		min-width: 0;
+	}
+
+	.switcher-btn {
+		cursor: pointer;
+	}
+
+	.switcher-btn svg {
+		flex-shrink: 0;
+	}
+
+	.switcher-menu {
+		position: absolute;
+		top: calc(100% + 4px);
+		left: 0;
+		z-index: 40;
+		width: max-content;
+		min-width: 200px;
+		max-width: min(320px, 70vw);
+		max-height: 60dvh;
+		overflow-y: auto;
+		list-style: none;
+		margin: 0;
+		padding: 4px;
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-md);
+		background-color: var(--color-popover);
+	}
+
+	.switcher-menu a {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 40px;
+		padding: 6px 10px;
+		border-radius: var(--radius-sm);
+		color: var(--color-on-surface);
+		font-size: 14px;
+		text-decoration: none;
+		overflow-wrap: anywhere;
+	}
+
+	.switcher-menu a:hover,
+	.switcher-menu a[aria-current='page'] {
+		background-color: var(--color-surface-container-high);
+	}
+
+	.install-steps {
+		margin: 0;
+		padding-left: 1.2em;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-sm);
+		font-size: 14px;
+	}
+
 	.topbar-title {
 		margin: 0;
 		min-width: 0;
 		font-family: var(--font-display);
-		font-size: 17px;
+		font-size: 16px;
 		font-weight: 700;
 		line-height: 24px;
 		color: var(--color-on-surface);
@@ -399,7 +689,7 @@
 		font-weight: 600;
 	}
 
-	/* Desktop: persistent 240px left sidebar + 64px top bar + status footer */
+	/* Desktop: collapsible left sidebar, thin top bar and status footer */
 	@media (min-width: 1024px) {
 		.bottom-nav,
 		.mobile-brand,
@@ -412,11 +702,15 @@
 			top: 0;
 			bottom: 0;
 			left: 0;
-			width: 240px;
+			z-index: 25;
+			width: var(--sidebar-w);
 			display: flex;
 			flex-direction: column;
 			justify-content: space-between;
-			padding: var(--space-md);
+			gap: var(--space-md);
+			padding: 10px;
+			overflow-x: hidden;
+			overflow-y: auto;
 			background-color: var(--color-card);
 			border-right: 1px solid var(--color-outline-variant);
 		}
@@ -424,14 +718,28 @@
 		.sidebar-top {
 			display: flex;
 			flex-direction: column;
-			gap: var(--space-lg);
+			gap: var(--space-md);
+		}
+
+		.sidebar-bottom {
+			display: flex;
+			flex-direction: column;
+			gap: 4px;
+		}
+
+		.brand-row {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 4px;
 		}
 
 		.brand {
 			display: inline-flex;
 			align-items: center;
 			gap: var(--space-sm);
-			padding: 4px 8px;
+			min-width: 0;
+			padding: 2px 4px;
 			text-decoration: none;
 			color: var(--color-on-surface);
 		}
@@ -443,6 +751,25 @@
 			line-height: 24px;
 		}
 
+		.collapse-btn {
+			display: inline-flex;
+			flex-shrink: 0;
+			align-items: center;
+			justify-content: center;
+			width: 32px;
+			height: 32px;
+			border: none;
+			border-radius: var(--radius-md);
+			background: transparent;
+			color: var(--color-on-surface-variant);
+			cursor: pointer;
+		}
+
+		.collapse-btn:hover {
+			background-color: var(--color-surface-container-high);
+			color: var(--color-on-surface);
+		}
+
 		.nav-list {
 			list-style: none;
 			margin: 0;
@@ -452,19 +779,31 @@
 			gap: 4px;
 		}
 
-		.nav-link {
+		.nav-link,
+		.install-btn {
 			display: flex;
 			align-items: center;
-			gap: 10px;
-			padding: 8px 10px;
+			gap: 9px;
+			min-height: 36px;
+			padding: 6px 10px;
 			border-radius: var(--radius-md);
 			color: var(--color-on-surface-variant);
+			font-family: var(--font-sans);
 			font-size: 14px;
 			font-weight: 600;
 			text-decoration: none;
+			white-space: nowrap;
 			transition:
 				background-color var(--duration-state) var(--ease-state),
 				color var(--duration-state) var(--ease-state);
+		}
+
+		.install-btn {
+			margin-bottom: 4px;
+			border: 1px solid var(--color-outline-variant);
+			background: transparent;
+			color: var(--color-on-surface);
+			cursor: pointer;
 		}
 
 		.nav-icon {
@@ -472,7 +811,18 @@
 			flex-shrink: 0;
 		}
 
-		.nav-link:hover {
+		.soon {
+			margin-left: auto;
+			padding: 0 6px;
+			border-radius: var(--radius-sm);
+			background-color: var(--color-surface-container-high);
+			font-size: 11px;
+			font-weight: 500;
+			line-height: 18px;
+		}
+
+		.nav-link:hover,
+		.install-btn:hover {
 			background-color: var(--color-surface-container-high);
 			color: var(--color-on-surface);
 		}
@@ -486,18 +836,96 @@
 			color: var(--color-primary);
 		}
 
+		.profile {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			margin-top: 4px;
+			padding: 6px;
+			border: 1px solid var(--color-outline-variant);
+			border-radius: var(--radius-md);
+			color: var(--color-on-surface);
+			text-decoration: none;
+		}
+
+		.profile:hover {
+			border-color: var(--color-outline);
+		}
+
+		.avatar {
+			display: inline-grid;
+			place-items: center;
+			flex-shrink: 0;
+			width: 28px;
+			height: 28px;
+			border-radius: var(--radius-full);
+			background-color: var(--color-surface-container-high);
+			font-size: 13px;
+			font-weight: 600;
+		}
+
+		.profile-text {
+			display: flex;
+			flex-direction: column;
+			min-width: 0;
+		}
+
+		.profile-name,
+		.profile-sub {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		.profile-name {
+			font-size: 13px;
+			font-weight: 600;
+			line-height: 17px;
+		}
+
+		.profile-sub {
+			font-size: 11px;
+			line-height: 15px;
+			color: var(--color-on-surface-variant);
+		}
+
+		/* Collapsed: an icon rail. Labels stay in the accessibility tree. */
+		.collapsed .sidebar {
+			padding-inline: 8px;
+		}
+
+		.collapsed .brand-row {
+			flex-direction: column;
+		}
+
+		.collapsed .nav-label,
+		.collapsed .soon {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		.collapsed .nav-link,
+		.collapsed .install-btn {
+			justify-content: center;
+			padding-inline: 0;
+		}
+
+		.collapsed .profile {
+			justify-content: center;
+			padding: 6px 0;
+		}
+
 		.column {
-			margin-left: 240px;
+			margin-left: var(--sidebar-w);
 			padding-bottom: 0;
 		}
 
 		.topbar {
-			height: 64px;
 			padding: 0 var(--space-lg);
-		}
-
-		.topbar-title {
-			font-size: 20px;
 		}
 
 		.banner {
@@ -511,7 +939,7 @@
 		.app-footer {
 			display: flex;
 			justify-content: flex-end;
-			padding: 10px var(--space-lg);
+			padding: 8px var(--space-lg);
 			border-top: 1px solid var(--color-outline-variant);
 			color: var(--color-on-surface-variant);
 		}

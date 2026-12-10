@@ -1,6 +1,7 @@
 import { ApiError } from '$lib/api/client';
 import {
 	getCourses,
+	setCourseHidden,
 	syncStudentVue,
 	type CourseListItem,
 	type CoursesResponse
@@ -96,6 +97,14 @@ class StudentVueStore {
 		} catch {
 			// Auto-sync stays quiet on transient failures or 429; cached data stays visible.
 		}
+	}
+
+	/** Hides or restores a class. Throws if the server didn't save it. */
+	async setHidden(courseId: string, hidden: boolean): Promise<void> {
+		await setCourseHidden(courseId, hidden);
+		this.courses = this.courses.map((c) => (c.id === courseId ? { ...c, hidden } : c));
+		// The suggested-pairing count leaves hidden classes out.
+		void this.refresh().catch(() => {});
 	}
 
 	reset(): void {

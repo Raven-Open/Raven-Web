@@ -11,6 +11,7 @@
 	import { authStore } from '$lib/stores/auth.svelte';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import InfoTip from '$lib/components/InfoTip.svelte';
+	import OnboardingSteps from '$lib/components/onboarding/OnboardingSteps.svelte';
 	import RecaptchaWidget from '$lib/components/RecaptchaWidget.svelte';
 
 	let loadingChallenge = $state(true);
@@ -34,6 +35,15 @@
 
 	let recaptchaToken = $state('');
 	let recaptchaRef = $state<{ reset: () => void } | null>(null);
+
+	/** 0–4 bars: length first, then variety. A hint only; 8 characters is the rule. */
+	const strength = $derived.by(() => {
+		const length = [...password].length;
+		if (length === 0) return 0;
+		if (length < 8) return 1;
+		const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((k) => k.test(password)).length;
+		return 2 + Number(length >= 12) + Number(kinds >= 3);
+	});
 
 	let separateStudentvue = $derived(needsSeparateStudentvue || !trySameForStudentvue);
 
@@ -177,10 +187,13 @@
 	<title>Create account — Raven</title>
 </svelte:head>
 
-<AuthShell>
+<AuthShell footer="Sign up" footerStep="Step 1 of 3">
 	{#snippet headerRight()}
+		<span class="header-ask">Already have an account?</span>
 		<a href="/login" class="link header-link">Log in</a>
 	{/snippet}
+
+	<OnboardingSteps current={1} />
 
 	{#if loadingChallenge}
 		<section class="card auth-card">
@@ -246,7 +259,7 @@
 							bind:value={password}
 							required
 							disabled={submitting}
-							placeholder="At least 8 characters"
+							aria-describedby="password-hint"
 						/>
 						<button
 							type="button"
@@ -267,6 +280,12 @@
 							{/if}
 						</button>
 					</div>
+					<div class="strength" aria-hidden="true">
+						{#each [1, 2, 3, 4] as bar (bar)}
+							<span class:filled={strength >= bar}></span>
+						{/each}
+					</div>
+					<p id="password-hint" class="field-hint">At least 8 characters.</p>
 				</div>
 
 				<div class="field">
@@ -369,6 +388,12 @@
 				</button>
 			</form>
 
+			<p class="or"><span>or</span></p>
+			<button type="button" class="passkey" disabled>
+				Sign up with a passkey
+				<span class="coming-pill">Coming later</span>
+			</button>
+
 		</section>
 	{/if}
 </AuthShell>
@@ -377,6 +402,69 @@
 	.header-link {
 		font-size: 14px;
 		font-weight: 600;
+	}
+
+	.header-ask {
+		display: none;
+		font-size: 13px;
+		color: var(--color-on-surface-variant);
+	}
+
+	@media (min-width: 560px) {
+		.header-ask {
+			display: inline;
+		}
+	}
+
+	.strength {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 4px;
+		margin-top: 8px;
+	}
+
+	.strength span {
+		height: 4px;
+		border-radius: var(--radius-full);
+		background-color: var(--color-outline-variant);
+	}
+
+	.strength span.filled {
+		background-color: var(--color-primary);
+	}
+
+	.or {
+		display: flex;
+		align-items: center;
+		gap: var(--space-sm);
+		margin: 0;
+		font-size: 12px;
+		color: var(--color-on-surface-variant);
+	}
+
+	.or::before,
+	.or::after {
+		content: '';
+		flex: 1;
+		height: 1px;
+		background-color: var(--color-outline-variant);
+	}
+
+	.passkey {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-sm);
+		min-height: 40px;
+		border: 1px dashed var(--color-outline-variant);
+		border-radius: var(--radius-md);
+		background: transparent;
+		color: var(--color-on-surface-variant);
+		font-family: var(--font-sans);
+		font-size: 14px;
+		font-weight: 600;
+		cursor: not-allowed;
 	}
 
 	.auth-card {

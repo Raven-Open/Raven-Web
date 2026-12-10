@@ -4,12 +4,16 @@
 	import ThemeSwitcher from './ThemeSwitcher.svelte';
 
 	interface Props {
-		maxWidth?: 'narrow' | 'medium';
+		maxWidth?: 'narrow' | 'medium' | 'wide';
 		headerRight?: Snippet;
+		/** Page name for the footer, e.g. "Sign up". No footer without it. */
+		footer?: string;
+		/** Right side of the footer, e.g. "Step 1 of 3". */
+		footerStep?: string;
 		children: Snippet;
 	}
 
-	let { maxWidth = 'narrow', headerRight, children }: Props = $props();
+	let { maxWidth = 'narrow', headerRight, footer, footerStep, children }: Props = $props();
 </script>
 
 <div class="auth-shell">
@@ -29,6 +33,13 @@
 	<main id="main-content" class={['auth-main', `w-${maxWidth}`]} tabindex="-1">
 		{@render children()}
 	</main>
+
+	{#if footer}
+		<footer class="auth-footer">
+			<span>Raven · {footer}</span>
+			{#if footerStep}<span class="tabular-nums">{footerStep}</span>{/if}
+		</footer>
+	{/if}
 </div>
 
 <style>
@@ -97,6 +108,22 @@
 		max-width: 592px;
 	}
 
+	.w-wide {
+		max-width: 1040px;
+	}
+
+	.auth-footer {
+		display: flex;
+		justify-content: space-between;
+		gap: var(--space-md);
+		padding: 12px var(--space-md);
+		background-color: var(--color-card);
+		border-top: 1px solid var(--color-outline-variant);
+		font-size: 12px;
+		font-weight: 500;
+		color: var(--color-on-surface-variant);
+	}
+
 	@media (min-width: 640px) {
 		.auth-header {
 			height: 64px;
@@ -106,9 +133,14 @@
 		.auth-main {
 			padding: var(--space-xl) var(--space-lg);
 		}
+
+		.auth-footer {
+			padding-inline: var(--space-lg);
+		}
 	}
 
 	@media print {
+		.auth-footer,
 		.auth-header {
 			display: none;
 		}

@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import AuthShell from '$lib/components/AuthShell.svelte';
+	import OnboardingSteps from '$lib/components/onboarding/OnboardingSteps.svelte';
 
 	let codes = $state<string[]>([]);
 	let confirmedSaved = $state(false);
@@ -62,9 +63,9 @@
 		window.print();
 	}
 
-	async function continueToApp() {
+	async function continueSetup() {
 		authStore.clearPendingBackupCodes();
-		await goto('/classes', { replaceState: true });
+		await goto('/onboarding/classroom', { replaceState: true });
 	}
 </script>
 
@@ -72,14 +73,14 @@
 	<title>Save your backup codes — Raven</title>
 </svelte:head>
 
-<AuthShell maxWidth="medium">
+<AuthShell maxWidth="medium" footer="Backup codes" footerStep="Step 2 of 3">
 	{#if codes.length > 0}
+		<OnboardingSteps current={2} />
 		<section class="card codes-card">
 			<header class="card-head">
 				<h1 class="type-headline">Save your backup codes</h1>
 				<p class="type-body muted">
-					They’re shown only once, and they’re your only way back in if you forget your password.
-					Each works once.
+					They’re your only way back in if you forget your password. Each code works once.
 				</p>
 			</header>
 
@@ -116,19 +117,23 @@
 				<p class="field-hint status-note" role="status" aria-live="polite">{statusMessage}</p>
 			{/if}
 
+			<p class="warning no-print">
+				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M12 4 3 19.5h18zM12 10v4M12 17v.01" />
+				</svg>
+				<span>Shown once. Save these somewhere safe.</span>
+			</p>
+
 			<label class="check-row compact-check no-print">
 				<input type="checkbox" bind:checked={confirmedSaved} />
 				<span>I’ve saved these codes</span>
 			</label>
 
-			<button
-				type="button"
-				class="btn btn-primary btn-block no-print"
-				disabled={!confirmedSaved}
-				onclick={continueToApp}
-			>
-				Continue
-			</button>
+			<div class="card-foot no-print">
+				<button type="button" class="btn btn-primary" disabled={!confirmedSaved} onclick={continueSetup}>
+					Continue
+				</button>
+			</div>
 		</section>
 	{/if}
 </AuthShell>
@@ -210,6 +215,30 @@
 		font-weight: 500;
 	}
 
+	.warning {
+		display: flex;
+		align-items: center;
+		gap: var(--space-sm);
+		margin: 0;
+		padding: 12px;
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-md);
+		background-color: var(--color-surface-container-low);
+		font-size: 13px;
+		color: var(--color-on-surface-variant);
+	}
+
+	.warning svg {
+		flex-shrink: 0;
+	}
+
+	.card-foot {
+		display: flex;
+		justify-content: flex-end;
+		padding-top: var(--space-md);
+		border-top: 1px solid var(--color-outline-variant);
+	}
+
 	.compact-check {
 		min-height: 36px;
 		padding: 2px 0;
@@ -221,6 +250,8 @@
 	}
 
 	@media print {
+		.warning.no-print,
+		.card-foot.no-print,
 		.no-print {
 			display: none;
 		}
