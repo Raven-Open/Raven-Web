@@ -61,7 +61,6 @@
 
 {#if ready && authStore.user}
 	<AppShell
-		userEmail={authStore.user.email}
 		lastSyncedAt={studentVueStore.lastSyncedAt}
 		syncing={studentVueStore.syncing}
 		needsRelogin={studentVueStore.workerNeedsRelogin}

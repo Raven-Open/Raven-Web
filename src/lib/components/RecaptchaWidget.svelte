@@ -20,6 +20,7 @@
 			params: {
 				sitekey: string;
 				theme?: 'light' | 'dark';
+				size?: 'normal' | 'compact';
 				callback: (token: string) => void;
 				'expired-callback': () => void;
 				'error-callback': () => void;
@@ -54,6 +55,7 @@
 			widgetId = g.render(containerEl, {
 				sitekey: key,
 				theme: isDark ? 'dark' : 'light',
+				size: containerEl.clientWidth < 304 ? 'compact' : 'normal',
 				callback: (token: string) => onToken(token),
 				'expired-callback': () => {
 					onToken('');
@@ -105,7 +107,7 @@
 	</div>
 {:else}
 	<p class="field-hint dev-note">
-		Verification check is not configured on this server (local development mode).
+		Verification is off on this server (local development).
 	</p>
 {/if}
 

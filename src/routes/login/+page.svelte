@@ -76,14 +76,13 @@
 	<title>Log in — Raven</title>
 </svelte:head>
 
-<AuthShell footerLabel="Log in">
+<AuthShell>
 	{#snippet headerRight()}
-		<span class="header-prompt type-body-sm">New here?</span>
 		<a href="/signup" class="link header-link">Sign up</a>
 	{/snippet}
 
 	<section class="card auth-card">
-		<h1 class="type-headline">Log in to Raven</h1>
+		<h1 class="type-headline">Log in</h1>
 
 		<form class="stack" onsubmit={handleSubmit} novalidate>
 			{#if formError}
@@ -115,7 +114,12 @@
 
 			{#if useBackupCode}
 				<div class="field">
-					<label for="login-backup" class="field-label">Backup code</label>
+					<div class="label-row">
+						<label for="login-backup" class="field-label">Backup code</label>
+						<button type="button" class="link-btn" onclick={toggleMode} disabled={submitting}>
+							Use password
+						</button>
+					</div>
 					<input
 						id="login-backup"
 						type="text"
@@ -134,7 +138,9 @@
 				<div class="field">
 					<div class="label-row">
 						<label for="login-password" class="field-label">Password</label>
-						<span class="coming-pill">Reset coming soon</span>
+						<button type="button" class="link-btn" onclick={toggleMode} disabled={submitting}>
+							Use a backup code
+						</button>
 					</div>
 					<div class="input-icon-wrap">
 						<span class="input-icon" aria-hidden="true">
@@ -176,7 +182,7 @@
 
 			<label class="check-row compact-check">
 				<input type="checkbox" bind:checked={keepLoggedIn} disabled={submitting} />
-				<span class="type-body">Keep me logged in on this device</span>
+				<span>Keep me logged in</span>
 			</label>
 
 			<button type="submit" class="btn btn-primary btn-block" disabled={submitting}>
@@ -184,42 +190,11 @@
 			</button>
 		</form>
 
-		<div class="divider" aria-hidden="true">
-			<span></span>
-			<em>or</em>
-			<span></span>
-		</div>
-
-		<button type="button" class="passkey-btn" disabled>
-			<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-				<circle cx="9" cy="7" r="4" />
-				<path d="M3 21v-2a4 4 0 0 1 4-4h4M16 11l2 2 4-4" />
-			</svg>
-			<span>Use a passkey</span>
-			<span class="coming-pill">Coming soon</span>
-		</button>
-
-		<div class="backup-fallback">
-			<span class="type-body-sm muted">{useBackupCode ? 'Remembered your password?' : 'Lost your device?'}</span>
-			<button type="button" class="link-btn" onclick={toggleMode} disabled={submitting}>
-				{useBackupCode ? 'Use my password instead' : 'Use a backup code'}
-			</button>
-		</div>
+		<p class="field-hint soon">Passkeys and password reset are coming soon.</p>
 	</section>
 </AuthShell>
 
 <style>
-	.header-prompt {
-		display: none;
-		color: var(--color-on-surface-variant);
-	}
-
-	@media (min-width: 480px) {
-		.header-prompt {
-			display: inline;
-		}
-	}
-
 	.header-link {
 		font-size: 14px;
 		font-weight: 600;
@@ -286,68 +261,21 @@
 		margin: 0;
 	}
 
-	.divider {
-		display: flex;
-		align-items: center;
-		gap: var(--space-sm);
-		color: var(--color-on-surface-variant);
-		font-size: 12px;
-	}
-
-	.divider span {
-		flex: 1;
-		height: 1px;
-		background-color: var(--color-outline-variant);
-	}
-
-	.divider em {
-		font-style: normal;
-	}
-
-	.passkey-btn {
-		width: 100%;
-		min-height: 44px;
-		padding: 8px 14px;
-		border-radius: var(--radius-md);
-		border: 1px dashed var(--color-outline-variant);
-		background: transparent;
-		color: var(--color-on-surface-variant);
-		font-family: var(--font-sans);
-		font-size: 14px;
-		font-weight: 600;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: var(--space-sm);
-		cursor: not-allowed;
-	}
-
-	.backup-fallback {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 2px;
+	.soon {
 		text-align: center;
-	}
-
-	.muted {
-		color: var(--color-on-surface-variant);
 	}
 
 	.link-btn {
 		border: none;
 		background: transparent;
-		padding: 4px 6px;
-		color: var(--color-on-surface);
+		min-height: 24px;
+		padding: 0;
+		color: var(--color-primary);
 		font-family: var(--font-sans);
-		font-size: 14px;
+		font-size: 13px;
 		font-weight: 600;
 		text-decoration: underline;
-		text-underline-offset: 4px;
+		text-underline-offset: 3px;
 		cursor: pointer;
-	}
-
-	.link-btn:hover {
-		color: var(--color-on-surface-variant);
 	}
 </style>

@@ -3,7 +3,7 @@
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { accentVar } from '$lib/classes/accent';
-	import { formatDate, formatDateTime, formatPercent } from '$lib/format';
+	import { formatDate, formatPercent } from '$lib/format';
 
 	let data = $state<AttendanceResponse | null>(null);
 	let loading = $state(true);
@@ -43,7 +43,6 @@
 		return 'other';
 	}
 
-	const syncedLabel = $derived(formatDateTime(studentVueStore.lastSyncedAt));
 	const hasData = $derived(
 		data !== null &&
 			(data.records.length > 0 ||
@@ -59,31 +58,22 @@
 </svelte:head>
 
 <div class="att-page">
-	<div class="att-toolbar">
-		<div class="att-left">
-			{#if data && data.terms.length > 1}
-				<select
-					id="term"
-					aria-label="Term"
-					class="select term-select"
-					value={termChoice ?? ''}
-					disabled={loading}
-					onchange={(e) => load(e.currentTarget.value)}
-				>
-					{#each data.terms as t (t)}
-						<option value={t}>{t}</option>
-					{/each}
-				</select>
-			{/if}
+	{#if data && data.terms.length > 1}
+		<div>
+			<select
+				id="term"
+				aria-label="Term"
+				class="select term-select"
+				value={termChoice ?? ''}
+				disabled={loading}
+				onchange={(e) => load(e.currentTarget.value)}
+			>
+				{#each data.terms as t (t)}
+					<option value={t}>{t}</option>
+				{/each}
+			</select>
 		</div>
-		<span class="sync-badge type-mono tabular-nums">
-			{#if studentVueStore.syncing}
-				Syncing…
-			{:else if syncedLabel}
-				Synced {syncedLabel}
-			{/if}
-		</span>
-	</div>
+	{/if}
 
 	{#if loadError}
 		<div class="card stack">
@@ -117,27 +107,21 @@
 			<li class="card stat">
 				<span class="stat-label">Tardies</span>
 				<span class="stat-value tabular-nums">{data.summary.tardies}</span>
-				<span class="stat-sub">This term</span>
 			</li>
-			<li class="card stat">
-				<span class="stat-label">Present</span>
-				<span class="stat-value tabular-nums">
-					{#if data.summary.attendance_rate !== null}
-						{formatPercent(data.summary.attendance_rate, 1)}
-					{:else if data.summary.days_present !== null}
-						{data.summary.days_present}
-					{:else}
-						—
-					{/if}
-				</span>
-				<span class="stat-sub tabular-nums">
+			{#if data.summary.attendance_rate !== null}
+				<li class="card stat">
+					<span class="stat-label">Present</span>
+					<span class="stat-value tabular-nums">{formatPercent(data.summary.attendance_rate, 1)}</span>
 					{#if data.summary.days_present !== null}
-						{data.summary.days_present} days present
-					{:else}
-						Attendance rate
+						<span class="stat-sub tabular-nums">{data.summary.days_present} days</span>
 					{/if}
-				</span>
-			</li>
+				</li>
+			{:else if data.summary.days_present !== null}
+				<li class="card stat">
+					<span class="stat-label">Days present</span>
+					<span class="stat-value tabular-nums">{data.summary.days_present}</span>
+				</li>
+			{/if}
 		</ul>
 
 		<div class="columns">
@@ -204,13 +188,7 @@
 					</ul>
 				{/if}
 
-				<div class="month-soon">
-					<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-						<rect x="3" y="4" width="18" height="18" rx="2" />
-						<path d="M16 2v4M8 2v4M3 10h18" />
-					</svg>
-					<span>Month view coming soon</span>
-				</div>
+				<p class="month-soon">Month view coming soon.</p>
 			</section>
 		</div>
 	{/if}
@@ -223,14 +201,6 @@
 		gap: var(--space-md);
 	}
 
-	.att-toolbar {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-sm);
-		min-height: 32px;
-	}
-
 	.term-select {
 		width: auto;
 		min-height: 34px;
@@ -239,17 +209,13 @@
 		font-weight: 500;
 	}
 
-	.sync-badge {
-		font-size: 12px;
-		color: var(--color-on-surface-variant);
-	}
-
 	.summary {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, 1fr);
 		gap: var(--space-sm);
 	}
 
@@ -281,7 +247,7 @@
 
 	.columns {
 		display: grid;
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-md);
 		align-items: start;
 	}
@@ -322,6 +288,7 @@
 
 	.record-body {
 		display: flex;
+		flex: 1;
 		flex-direction: column-reverse;
 		gap: 2px;
 		min-width: 0;
@@ -355,12 +322,13 @@
 
 	.att-pill {
 		padding: 2px 9px;
-		border-radius: var(--radius-full);
+		border-radius: var(--radius-md);
 		border: 1px solid var(--color-outline-variant);
 		color: var(--color-on-surface-variant);
 		font-size: 11px;
 		font-weight: 600;
-		white-space: nowrap;
+		text-align: center;
+		max-width: 40%;
 		flex-shrink: 0;
 	}
 
@@ -395,9 +363,13 @@
 	}
 
 	.by-class-name {
-		display: inline-flex;
+		display: flex;
 		align-items: center;
 		gap: 8px;
+		min-width: 0;
+	}
+
+	.by-class-name > span:last-child {
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -411,16 +383,9 @@
 	}
 
 	.month-soon {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 6px;
-		padding: 14px;
-		border-radius: var(--radius-md);
-		border: 1px dashed var(--color-outline-variant);
-		background-color: var(--color-surface-container-low);
-		color: var(--color-on-surface-variant);
+		margin: 0;
 		font-size: 12px;
+		color: var(--color-on-surface-variant);
 	}
 
 	@media (min-width: 768px) {

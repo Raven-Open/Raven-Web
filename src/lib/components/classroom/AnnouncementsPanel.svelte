@@ -65,7 +65,7 @@
 	{#if sorted.length === 0}
 		<section class="card empty">
 			<h2 class="type-title">No announcements yet</h2>
-			<p class="type-body muted">Your teacher hasn't posted an announcement to this class in Google Classroom.</p>
+			<p class="type-body muted">Your teacher hasn't posted any yet.</p>
 		</section>
 	{:else}
 		<ol class="list">

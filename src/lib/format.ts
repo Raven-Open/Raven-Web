@@ -10,6 +10,17 @@ export function formatDateTime(value: string | null | undefined): string {
 	return Number.isNaN(d.getTime()) ? '' : dateTime.format(d);
 }
 
+const timeOnly = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
+const monthDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+
+/** Short "how fresh" stamp: just the time if it was today, otherwise the day. */
+export function formatSynced(value: string | null | undefined, now = new Date()): string {
+	if (!value) return '';
+	const d = new Date(value);
+	if (Number.isNaN(d.getTime())) return '';
+	return d.toDateString() === now.toDateString() ? timeOnly.format(d) : monthDay.format(d);
+}
+
 /** `YYYY-MM-DD` (or an ISO timestamp) shown as a calendar date without a timezone shift. */
 export function formatDate(value: string | null | undefined, withYear = false): string {
 	if (!value) return '';

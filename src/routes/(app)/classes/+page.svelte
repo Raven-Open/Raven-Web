@@ -5,6 +5,7 @@
 	import { accentVar, classAccent, type ClassAccent } from '$lib/classes/accent';
 	import { formatPercent } from '$lib/format';
 	import type { CourseListItem } from '$lib/api/studentvue';
+	import FilterMenu from '$lib/components/FilterMenu.svelte';
 
 	type Source = 'all' | 'gc' | 'sv';
 
@@ -42,29 +43,30 @@
 		if (!store.loaded && !store.loading && !loadError) void reload();
 	});
 
-	function statusLine(course: CourseListItem): { text: string; error?: boolean } {
-		if (course.missing_count > 0) {
-			return { text: `${course.missing_count} missing`, error: true };
+	// A source label only tells you something when the list mixes both sources.
+	const mixedSources = $derived(new Set(store.courses.map((c) => c.source)).size > 1);
+
+	function statusLine(course: CourseListItem): { text: string; error?: boolean } | null {
+		if (course.missing_count > 0) return { text: `${course.missing_count} missing`, error: true };
+		if (course.upcoming_count > 0) return { text: `${course.upcoming_count} upcoming` };
+		return null;
+	}
+
+	function gradeText(course: CourseListItem): string {
+		if (course.percent !== null) {
+			return `${formatPercent(course.percent, 1)}${course.mark ? ` · ${course.mark}` : ''}`;
 		}
-		if (course.upcoming_count > 0) {
-			return { text: `${course.upcoming_count} upcoming` };
-		}
-		if (course.source === 'sv') {
-			return { text: 'Not in Classroom' };
-		}
-		return { text: 'Google Classroom' };
+		return course.mark ?? '';
 	}
 
 	function metaLine(course: CourseListItem): string {
-		return (
-			[
-				course.period ? `Period ${course.period}` : null,
-				course.teacher,
-				course.room ? `Room ${course.room}` : null
-			]
-				.filter(Boolean)
-				.join(' · ') || 'No schedule details'
-		);
+		return [
+			course.period ? `Period ${course.period}` : null,
+			course.teacher,
+			course.room ? `Room ${course.room}` : null
+		]
+			.filter(Boolean)
+			.join(' · ');
 	}
 </script>
 
@@ -114,35 +116,18 @@
 				id="class-search"
 				class="input search-input"
 				type="search"
-				placeholder="Search classes..."
+				placeholder="Search classes"
 				autocomplete="off"
 				bind:value={query}
 			/>
 		</label>
 
-		<div class="filter-row">
-			<div class="segmented" role="tablist" aria-label="Filter classes by source">
-				{#each filters as f (f.value)}
-					<button
-						type="button"
-						role="tab"
-						aria-selected={source === f.value}
-						onclick={() => (source = f.value)}
-					>
-						{f.label}
-					</button>
-				{/each}
-			</div>
-
-			<p class="count type-body-sm muted tabular-nums">
-				{#if store.syncing && !store.loaded}
-					Syncing…
-				{:else}
-					{visible.length} {visible.length === 1 ? 'class' : 'classes'}
-				{/if}
-			</p>
-		</div>
+		<FilterMenu label="Filter classes" group="Source" options={filters} bind:value={source} />
 	</div>
+
+	<p class="sr-only" role="status">
+		{store.loaded ? `${visible.length} ${visible.length === 1 ? 'class' : 'classes'} shown.` : ''}
+	</p>
 
 	{#if loadError}
 		<div class="card stack">
@@ -172,55 +157,38 @@
 	{:else}
 		<ul class="grid" aria-label="Your classes">
 			{#each visible as course (course.id)}
-				{@const accent = classAccent(course.name)}
 				{@const st = statusLine(course)}
+				{@const grade = gradeText(course)}
+				{@const meta = metaLine(course)}
 				<li class="grid-item">
-				<a
-					href={`/classes/${encodeURIComponent(course.id)}`}
-					class="class-card"
-					style:--accent={accentVar(course.name)}
-				>
-					<div class="card-top">
-						<div class="card-id">
-							<span class="subj-icon">
-								{@render subjectIcon(accent)}
+					<a
+						href={`/classes/${encodeURIComponent(course.id)}`}
+						class="class-card"
+						style:--accent={accentVar(course.name)}
+					>
+						<span class="subj-icon">
+							{@render subjectIcon(classAccent(course.name))}
+						</span>
+						<div class="card-text">
+							<h2 class="type-subtitle course-name">{course.name}</h2>
+							{#if meta}
+								<p class="type-body-sm muted meta">{meta}</p>
+							{/if}
+						</div>
+						{#if mixedSources}
+							<span class={['pill', course.source === 'sv' ? 'pill-outline' : 'pill-filled']}>
+								{course.source === 'sv' ? 'StudentVUE' : 'Classroom'}
 							</span>
-							<div class="card-text-mobile">
-								<h2 class="type-subtitle course-name">{course.name}</h2>
-								<p class="type-body-sm muted meta">{metaLine(course)}</p>
+						{/if}
+						{#if st || grade}
+							<div class="card-foot">
+								<span class="foot-status type-body-sm tabular-nums" class:status-err={st?.error}>
+									{st?.text ?? ''}
+								</span>
+								<span class="foot-grade tabular-nums">{grade}</span>
 							</div>
-						</div>
-						<div class="source-pills">
-							{#if course.source === 'sv'}
-								<span class="pill pill-outline">StudentVUE</span>
-							{:else}
-								<span class="pill pill-filled">Classroom</span>
-							{/if}
-						</div>
-					</div>
-
-					<div class="card-text-desktop">
-						<h2 class="type-subtitle course-name">{course.name}</h2>
-						<p class="type-body-sm muted meta">{metaLine(course)}</p>
-					</div>
-
-					<footer class="card-foot">
-						<span class="foot-status type-body-sm tabular-nums" class:status-err={st.error}>
-							{st.text}
-						</span>
-						<span class="foot-grade tabular-nums">
-							{#if course.percent !== null}
-								Grade {formatPercent(course.percent, 1)}{course.mark ? ` · ${course.mark}` : ''}
-							{:else if course.mark}
-								{course.mark}
-							{:else if course.source === 'gc'}
-								Open class
-							{:else}
-								No grade
-							{/if}
-						</span>
-					</footer>
-				</a>
+						{/if}
+					</a>
 				</li>
 			{/each}
 		</ul>
@@ -243,26 +211,20 @@
 
 	.controls {
 		display: flex;
-		flex-direction: column;
+		align-items: center;
 		gap: var(--space-sm);
+	}
+
+	.search-box {
+		flex: 1;
+		min-width: 0;
+		max-width: 360px;
 	}
 
 	.search-input {
-		min-height: 38px;
-		padding-top: 7px;
-		padding-bottom: 7px;
-	}
-
-	.filter-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-sm);
-		flex-wrap: wrap;
-	}
-
-	.count {
-		margin: 0;
+		min-height: 40px;
+		padding-top: 8px;
+		padding-bottom: 8px;
 	}
 
 	.grid {
@@ -270,39 +232,34 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-sm);
 	}
 
 	.grid-item {
 		display: flex;
+		min-width: 0;
 	}
 
 	.class-card {
 		flex: 1;
-		width: 100%;
-		display: flex;
-		flex-direction: column;
-		justify-content: space-between;
-		gap: 10px;
+		min-width: 0;
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-areas:
+			'icon text pill'
+			'foot foot foot';
+		align-content: start;
+		align-items: center;
+		column-gap: 10px;
 		padding: 12px 14px;
 		border-radius: var(--radius-lg);
 		border: 1px solid var(--color-outline-variant);
 		border-top: 2px solid var(--accent);
-		background-color: var(--color-surface-container-lowest);
+		background-color: var(--color-card);
 		color: var(--color-on-surface);
 		text-decoration: none;
 		transition: border-color var(--duration-state) var(--ease-state);
-	}
-
-	:global(:root[data-theme='dark']) .class-card {
-		background-color: var(--color-surface-container-low);
-	}
-
-	@media (prefers-color-scheme: dark) {
-		:global(:root:not([data-theme='light'])) .class-card {
-			background-color: var(--color-surface-container-low);
-		}
 	}
 
 	.class-card:hover {
@@ -310,22 +267,8 @@
 		border-top-color: var(--accent);
 	}
 
-	.card-top {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: var(--space-sm);
-	}
-
-	.card-id {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-width: 0;
-		flex: 1;
-	}
-
 	.subj-icon {
+		grid-area: icon;
 		width: 34px;
 		height: 34px;
 		border-radius: var(--radius-md);
@@ -334,47 +277,33 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		flex-shrink: 0;
 	}
 
-	.card-text-mobile {
+	.card-text {
+		grid-area: text;
 		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 1px;
-	}
-
-	.card-text-desktop {
-		display: none;
 	}
 
 	.course-name {
-		margin: 0;
 		overflow: hidden;
-		text-overflow: ellipsis;
 		display: -webkit-box;
-		-webkit-line-clamp: 1;
-		line-clamp: 1;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
 		-webkit-box-orient: vertical;
+		overflow-wrap: anywhere;
 	}
 
 	.meta {
 		margin: 0;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-
-	.source-pills {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		flex-shrink: 0;
+		overflow-wrap: anywhere;
 	}
 
 	.pill {
+		grid-area: pill;
+		align-self: start;
 		padding: 2px 8px;
 		border-radius: var(--radius-full);
+		border: 1px solid transparent;
 		font-size: 11px;
 		font-weight: 500;
 		line-height: 14px;
@@ -383,7 +312,7 @@
 	}
 
 	.pill-outline {
-		border: 1px solid var(--color-outline-variant);
+		border-color: var(--color-outline-variant);
 	}
 
 	.pill-filled {
@@ -391,10 +320,12 @@
 	}
 
 	.card-foot {
+		grid-area: foot;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-sm);
+		margin-top: 10px;
 		padding-top: 8px;
 		border-top: 1px solid var(--color-outline-variant);
 	}
@@ -405,67 +336,41 @@
 
 	.status-err {
 		color: var(--color-error);
-		font-weight: 500;
+		font-weight: 600;
 	}
 
 	.foot-grade {
-		font-size: 12px;
+		font-size: 13px;
 		font-weight: 600;
-		color: var(--color-on-surface);
 		white-space: nowrap;
 	}
 
-	/* Desktop & tablet: Stitch 2/3-col grid with vertical card rhythm and inline toolbar */
-	@media (min-width: 768px) {
-		.classes-page {
-			gap: var(--space-lg);
-		}
-
-		.controls {
-			flex-direction: row-reverse;
-			align-items: center;
-			justify-content: space-between;
-			gap: var(--space-md);
-		}
-
-		.search-box {
-			width: 280px;
-			flex-shrink: 0;
-		}
-
-		.filter-row {
-			gap: var(--space-md);
-		}
-
+	/* Tablet and desktop: Stitch grid with the icon above the name and the footer at the bottom */
+	@media (min-width: 640px) {
 		.grid {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			gap: var(--space-md);
 		}
 
 		.class-card {
+			grid-template-columns: minmax(0, 1fr) auto;
+			grid-template-rows: auto 1fr auto;
+			grid-template-areas:
+				'icon pill'
+				'text text'
+				'foot foot';
+			align-content: stretch;
+			align-items: start;
+			row-gap: var(--space-md);
 			padding: 18px 20px;
-			gap: var(--space-md);
 		}
 
-		.card-text-mobile {
-			display: none;
+		.card-foot {
+			margin-top: 0;
 		}
 
-		.card-text-desktop {
-			display: flex;
-			flex-direction: column;
-			gap: 2px;
-			min-width: 0;
-		}
-
-		.course-name {
-			-webkit-line-clamp: 2;
-			line-clamp: 2;
-		}
-
-		.pill {
-			font-size: 12px;
-			line-height: 16px;
+		.meta {
+			margin-top: 2px;
 		}
 	}
 

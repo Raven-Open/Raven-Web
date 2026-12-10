@@ -311,14 +311,6 @@
 		</div>
 	</section>
 {:else if assignment}
-	<nav aria-label="Breadcrumb" class="crumbs">
-		<ol>
-			<li><a href="/classes" class="link">Classes</a></li>
-			<li><a href={`/classes/${encodeURIComponent(courseId)}`} class="link">{courseName}</a></li>
-			<li aria-current="page">{assignment.title}</li>
-		</ol>
-	</nav>
-
 	<div class="page-header" style:--accent={accentVar(courseName)}>
 		<div class="title-block">
 			<span class="accent-bar" aria-hidden="true"></span>
@@ -326,20 +318,12 @@
 				<h1 class="type-headline">{assignment.title}</h1>
 				<dl class="facts tabular-nums">
 					<div>
-						<dt>Type</dt>
-						<dd>{itemTypeLabel(assignment.item_type)}</dd>
-					</div>
-					<div>
 						<dt>Due</dt>
 						<dd class:overdue>
 							{#if effectiveDue}
 								{formatDateTime(effectiveDue)}
 								{#if partial?.due_at_override}
-									<span class="subtle">
-										{assignment.due_at
-											? `(your date; Classroom says ${formatDateTime(assignment.due_at)})`
-											: '(your date; Classroom has none)'}
-									</span>
+									<span class="subtle">(your date)</span>
 								{/if}
 							{:else}
 								No due date
@@ -357,14 +341,6 @@
 						</div>
 					{/if}
 				</dl>
-				{#if partial}
-					<p class="edited-note">
-						<span class="badge badge-primary">Edited</span>
-						<span class="subtle">
-							You’ve changed this {partial.shared ? 'and shared your edit' : '(private)'}.
-						</span>
-					</p>
-				{/if}
 			</div>
 		</div>
 	</div>
@@ -420,11 +396,13 @@
 			{/if}
 
 			<section class="card stack" aria-labelledby="edit-h">
-				<h2 id="edit-h" class="type-title" tabindex="-1">Your edit</h2>
-				<p class="field-hint">
-					Add notes, study links or your own due date. This only changes what you see in Raven; Google Classroom
-					stays as your teacher set it.
-				</p>
+				<div class="title-tip">
+					<h2 id="edit-h" class="type-title" tabindex="-1">Your edit</h2>
+					<InfoTip
+						label="About your edit"
+						text="Add notes, study links or your own due date. It only changes what you see in Raven, not Google Classroom."
+					/>
+				</div>
 
 				<form class="stack" onsubmit={save} novalidate>
 					<div class="field">
@@ -436,20 +414,16 @@
 							bind:value={descDraft}
 							disabled={busy}
 						></textarea>
-						<p class="field-hint">Starts from your teacher’s instructions. Change it to fit how you’ll do the work.</p>
 					</div>
 
 					<fieldset class="field links">
 						<legend class="field-label">Study links</legend>
-						{#if rows.length === 0}
-							<p class="field-hint">No links yet.</p>
-						{/if}
 						{#each rows as row, i (row.key)}
 							{@const err = linkErrors[i] ?? null}
 							<div class="link-row">
 								<div class="field">
 									<label class="field-label" for={`link-title-${row.key}`}>
-										Link {i + 1} title <span class="optional">(optional)</span>
+										Title <span class="optional">(optional)</span><span class="sr-only"> of link {i + 1}</span>
 									</label>
 									<input
 										id={`link-title-${row.key}`}
@@ -462,7 +436,9 @@
 									/>
 								</div>
 								<div class="field">
-									<label class="field-label" for={`link-url-${row.key}`}>Link {i + 1} address</label>
+									<label class="field-label" for={`link-url-${row.key}`}>
+										Link<span class="sr-only"> {i + 1} address</span>
+									</label>
 									<input
 										id={`link-url-${row.key}`}
 										class="input"
@@ -514,7 +490,7 @@
 								type="datetime-local"
 								bind:value={dueDraft}
 								disabled={busy}
-								aria-describedby="edit-due-hint"
+								aria-describedby={assignment.due_at ? 'edit-due-hint' : undefined}
 							/>
 							{#if dueDraft}
 								<button type="button" class="btn btn-secondary btn-sm" onclick={() => (dueDraft = '')} disabled={busy}>
@@ -522,11 +498,11 @@
 								</button>
 							{/if}
 						</div>
-						<p class="field-hint tabular-nums" id="edit-due-hint">
-							{assignment.due_at
-								? `Classroom says ${formatDateTime(assignment.due_at)}. Leave this empty to use that.`
-								: 'Classroom has no due date. Leave this empty to keep it that way.'}
-						</p>
+						{#if assignment.due_at}
+							<p class="field-hint tabular-nums" id="edit-due-hint">
+								Classroom says {formatDateTime(assignment.due_at)}.
+							</p>
+						{/if}
 					</div>
 
 					<div class="field">
@@ -543,7 +519,7 @@
 							</label>
 							<InfoTip
 								label="About sharing edits"
-								text="Saves your preference for classmate suggestions, coming soon. You can toggle this on or off anytime."
+								text="Lets classmates get suggestions from your edit, once that arrives. Change it any time."
 							/>
 						</div>
 					</div>
@@ -551,7 +527,7 @@
 					{#if formError}
 						<div class="alert-error" role="alert">{formError}</div>
 					{/if}
-					<p class="status" role="status">{status}</p>
+					<p class="status" class:sr-only={!status} role="status">{status}</p>
 
 					<div class="actions">
 						<button type="submit" class="btn btn-primary" disabled={busy || !dirty}>
@@ -568,7 +544,7 @@
 						<div class="confirm" role="group" aria-labelledby="remove-h">
 							<h3 id="remove-h" class="type-subtitle" tabindex="-1">Remove your edit?</h3>
 							<p class="type-body muted">
-								Your description, links and due date go away, and you’ll see the Classroom version again.
+								You’ll see the Classroom version again.
 							</p>
 							<div class="actions">
 								<button type="button" class="btn btn-danger" onclick={removeEdit} disabled={removing}>
@@ -585,56 +561,18 @@
 		</div>
 
 		<aside class="side-col" aria-label="Submit in Google Classroom">
-			<div class="card stack">
-				<h2 class="type-title">Turn it in on Classroom</h2>
-				<p class="type-body muted">
-					Raven only reads Classroom, so you turn in work and send comments to your teacher in Google Classroom itself.
-				</p>
-				{#if classroomLink}
-					<a href={classroomLink} class="btn btn-primary btn-block" target="_blank" rel="noopener noreferrer">
-						Open in Google Classroom<span class="sr-only"> (opens in a new tab)</span>
-					</a>
-				{:else}
-					<p class="field-hint">Classroom didn’t give a link for this one. Find it in the Classroom app under this class.</p>
-				{/if}
-			</div>
+			{#if classroomLink}
+				<a href={classroomLink} class="btn btn-primary btn-block" target="_blank" rel="noopener noreferrer">
+					Turn in on Google Classroom<span class="sr-only"> (opens in a new tab)</span>
+				</a>
+			{:else}
+				<p class="field-hint">Turn this in from the Google Classroom app.</p>
+			{/if}
 		</aside>
 	</div>
 {/if}
 
 <style>
-	.crumbs {
-		display: none;
-	}
-
-	@media (min-width: 768px) {
-		.crumbs {
-			display: block;
-		}
-	}
-
-	.crumbs ol {
-		list-style: none;
-		margin: 0 0 var(--space-md);
-		padding: 0;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-sm);
-		font-size: 13px;
-	}
-
-	.crumbs li + li::before {
-		content: '›';
-		margin-right: var(--space-sm);
-		color: var(--color-on-surface-variant);
-	}
-
-	.crumbs li[aria-current='page'] {
-		color: var(--color-on-surface-variant);
-		overflow-wrap: anywhere;
-	}
-
 	.title-block {
 		display: flex;
 		gap: var(--space-md);
@@ -684,28 +622,27 @@
 		color: var(--color-on-surface-variant);
 	}
 
-	.edited-note {
+	.title-tip {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-sm);
-		margin: var(--space-sm) 0 0;
+		gap: 4px;
 	}
 
 	.layout {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-md);
 	}
 
 	@media (min-width: 1024px) {
 		.layout {
-			grid-template-columns: minmax(0, 1fr) 300px;
+			grid-template-columns: minmax(0, 1fr) 280px;
 			align-items: start;
 		}
 
 		.side-col {
 			position: sticky;
-			top: var(--space-md);
+			top: 80px;
 		}
 	}
 
@@ -772,6 +709,7 @@
 
 	.link-row {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-sm);
 		padding: var(--space-md);
 		border: 1px solid var(--color-outline-variant);
@@ -812,7 +750,6 @@
 
 	.due-row .input {
 		width: auto;
-		min-width: 220px;
 		flex: 0 1 260px;
 		font-variant-numeric: tabular-nums;
 	}

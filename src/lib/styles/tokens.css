@@ -75,6 +75,9 @@
 	--color-inverse-on-surface: #F4F0EF;
 	--color-inverse-primary: #B8C0DC;
 
+	--color-card: var(--color-surface-container-lowest);
+	--color-popover: var(--color-surface-container-lowest);
+
 	/* Per-class markers */
 	--color-class-bio: #2A4A3C;
 	--color-class-history: #573E28;
@@ -135,6 +138,9 @@
 		--color-inverse-on-surface: #323030;
 		--color-inverse-primary: #5B6B9E;
 
+		--color-card: var(--color-surface-container-low);
+		--color-popover: var(--color-surface-container-high);
+
 		--color-class-bio: #A8CBB9;
 		--color-class-history: #DEC4A2;
 		--color-class-math: #ACC1DE;
@@ -187,6 +193,9 @@
 	--color-inverse-surface: #E6E1E1;
 	--color-inverse-on-surface: #323030;
 	--color-inverse-primary: #5B6B9E;
+
+	--color-card: var(--color-surface-container-low);
+	--color-popover: var(--color-surface-container-high);
 
 	--color-class-bio: #A8CBB9;
 	--color-class-history: #DEC4A2;

@@ -35,13 +35,6 @@
 		return Number.isNaN(d.getTime()) ? value : dateFormat.format(d);
 	}
 
-	function verifiedLabel(via: string | null): string {
-		if (!via) return 'Not verified';
-		if (via === 'studentvue') return 'StudentVUE login';
-		if (via === 'email') return 'Email';
-		return via.replace(/_/g, ' ');
-	}
-
 	async function loadSessions() {
 		const res = await getSessions();
 		sessions = res.sessions;
@@ -144,187 +137,170 @@
 	<title>Settings — Raven</title>
 </svelte:head>
 
-<div class="settings">
-	<div class="stack">
-		{#if error}
-			<div class="alert-error" role="alert">{error}</div>
-		{/if}
-		{#if status}
-			<p class="field-hint status-note" role="status">{status}</p>
-		{/if}
+<div class="settings stack">
+	{#if error}
+		<div class="alert-error" role="alert">{error}</div>
+	{/if}
+	{#if status}
+		<p class="field-hint status-note" role="status">{status}</p>
+	{/if}
 
-		{#if loading}
-			<div class="card">
-				<p class="type-body" role="status">Loading…</p>
-			</div>
-		{:else if authStore.user}
-			<section class="card stack" aria-labelledby="account-h">
-				<h2 id="account-h" class="type-title">Account</h2>
-				<dl class="summary">
-					<div>
-						<dt>Email</dt>
-						<dd>{authStore.user.email}</dd>
-					</div>
-					<div>
-						<dt>Verified via</dt>
-						<dd>{verifiedLabel(authStore.user.verified_via)}</dd>
-					</div>
-					<div>
-						<dt>Backup codes left</dt>
-						<dd class="tabular-nums">{authStore.user.remaining_backup_codes}</dd>
-					</div>
-					<div>
-						<dt>Privacy mode</dt>
-						<dd class="inline-val">
-							<span>Standard</span>
-							<InfoTip
-								label="About Standard privacy mode"
-								text="Grades, attendance, and school credentials are encrypted at rest. Strict mode coming soon."
-							/>
-						</dd>
-					</div>
-				</dl>
-			</section>
-
-			<section class="card appearance-card" aria-labelledby="appearance-h">
+	{#if loading}
+		<div class="card">
+			<p class="type-body" role="status">Loading…</p>
+		</div>
+	{:else if authStore.user}
+		<section class="card stack" aria-labelledby="account-h">
+			<h2 id="account-h" class="type-subtitle">Account</h2>
+			<dl class="summary">
+				<div class="wide">
+					<dt>Email</dt>
+					<dd>{authStore.user.email}</dd>
+				</div>
 				<div>
-					<h2 id="appearance-h" class="type-title">Appearance</h2>
-					<p class="field-hint">
-						{themeStore.preference === 'system'
-							? `Following system (${themeStore.resolved})`
-							: themeStore.resolved === 'dark'
-								? 'Dark mode'
-								: 'Light mode'}
-					</p>
+					<dt>Backup codes left</dt>
+					<dd class="tabular-nums">{authStore.user.remaining_backup_codes}</dd>
 				</div>
-				<div class="appearance-actions">
-					{#if themeStore.preference !== 'system'}
-						<button type="button" class="btn btn-ghost btn-sm" onclick={() => themeStore.setTheme('system')}>
-							Use system
-						</button>
-					{/if}
-					<ThemeSwitcher />
-				</div>
-			</section>
-
-			<section id="studentvue" class="card stack" aria-labelledby="studentvue-h">
-				<h2 id="studentvue-h" class="type-title">StudentVUE credentials</h2>
-				<p class="field-hint">
-					If your school reset your StudentVUE password, enter the new one here. Raven checks it with
-					StudentVUE first and only saves it if it works. It doesn't change your Raven password.
-				</p>
-				<form class="stack" onsubmit={saveStudentVuePassword}>
-					<div class="field">
-						<label for="sv-password" class="field-label">New StudentVUE password</label>
-						<input
-							id="sv-password"
-							class="input"
-							type="password"
-							autocomplete="off"
-							bind:value={svPassword}
-							disabled={svSaving}
-							aria-invalid={svError ? 'true' : undefined}
-							aria-describedby={svError ? 'sv-error' : undefined}
-							required
+				<div>
+					<dt>Privacy mode</dt>
+					<dd class="inline-val">
+						<span>Standard</span>
+						<InfoTip
+							label="About Standard privacy mode"
+							text="Grades, attendance and school logins are encrypted at rest. Strict mode is coming soon."
 						/>
-					</div>
-					{#if svError}
-						<div id="sv-error" class="alert-error" role="alert">{svError}</div>
-					{/if}
-					{#if svStatus}
-						<p class="field-hint status-note" role="status">{svStatus}</p>
-					{/if}
-					<div class="actions">
-						<button type="submit" class="btn btn-primary" disabled={svSaving || !svPassword}>
-							{svSaving ? 'Checking with StudentVUE…' : 'Update StudentVUE password'}
-						</button>
-					</div>
-				</form>
-			</section>
-
-			<section id="classroom" class="card stack" aria-labelledby="classroom-h">
-				<div class="card-title-row">
-					<h2 id="classroom-h" class="type-title">Google Classroom</h2>
-					{#if classroom?.connected}
-						<span class="badge badge-primary">Connected</span>
-					{:else if classroomChecked && classroom}
-						<span class="badge">Not connected</span>
-					{/if}
+					</dd>
 				</div>
-				{#if !classroomChecked}
-					<p class="field-hint" role="status">Checking your connection…</p>
-				{:else if classroom?.connected}
-					<p class="field-hint">
-						Raven is reading your classes, classwork and announcements from Google Classroom.
-					</p>
-				{:else if classroom}
-					<p class="field-hint">
-						Connect Google Classroom to see classwork and announcements. Raven works with StudentVUE on its own
-						without it.
-					</p>
-				{:else}
-					<p class="field-hint">Couldn't check your Google Classroom connection right now.</p>
+			</dl>
+		</section>
+
+		<section class="card row" aria-labelledby="appearance-h">
+			<div class="row-text">
+				<h2 id="appearance-h" class="type-subtitle">Appearance</h2>
+				<p class="field-hint">
+					{themeStore.preference === 'system'
+						? 'Matches your device'
+						: themeStore.resolved === 'dark'
+							? 'Dark'
+							: 'Light'}
+				</p>
+			</div>
+			<div class="row-actions">
+				{#if themeStore.preference !== 'system'}
+					<button type="button" class="btn btn-ghost btn-sm" onclick={() => themeStore.setTheme('system')}>
+						Use device setting
+					</button>
 				{/if}
-				<div class="actions">
-					<a href="/settings/classroom" class="btn btn-secondary">
-						{classroom?.connected ? 'Manage Google Classroom' : 'Set up Google Classroom'}
-					</a>
-				</div>
-			</section>
+				<ThemeSwitcher />
+			</div>
+		</section>
 
-			<section class="card stack" aria-labelledby="sessions-h">
-				<h2 id="sessions-h" class="type-title">Active sessions</h2>
-				<p class="field-hint">Devices currently logged in to your account.</p>
-
-				<ul class="sessions">
-					{#each sessions as session (session.id)}
-						<li class="session">
-							<div class="session-main">
-								<div class="session-name">
-									<span class="type-label">{session.device_label || 'Unknown device'}</span>
-									{#if session.is_current}
-										<span class="badge">This device</span>
-									{/if}
-								</div>
-								<dl class="session-meta tabular-nums">
-									<div><dt>Created</dt><dd>{fmt(session.created_at)}</dd></div>
-									<div><dt>Last seen</dt><dd>{fmt(session.last_seen_at)}</dd></div>
-									<div><dt>Expires</dt><dd>{fmt(session.expires_at)}</dd></div>
-								</dl>
-							</div>
-							{#if !session.is_current}
-								<button
-									type="button"
-									class="btn btn-secondary btn-sm"
-									disabled={busyId === session.id}
-									aria-label={`Revoke session on ${session.device_label || 'unknown device'}`}
-									onclick={() => revoke(session)}
-								>
-									{busyId === session.id ? 'Revoking...' : 'Revoke'}
-								</button>
-							{/if}
-						</li>
+		<section id="classroom" class="card row" aria-labelledby="classroom-h">
+			<div class="row-text">
+				<h2 id="classroom-h" class="type-subtitle">Google Classroom</h2>
+				<p class="field-hint" role="status">
+					{#if !classroomChecked}
+						Checking…
+					{:else if classroom?.connected}
+						Connected
+					{:else if classroom}
+						<span class="desktop-only">Not connected</span>
+						<span class="mobile-only">Set up Google Classroom on a computer</span>
 					{:else}
-						<li class="field-hint">No other sessions.</li>
-					{/each}
-				</ul>
-			</section>
+						Couldn't check the connection
+					{/if}
+				</p>
+			</div>
+			{#if classroom?.connected}
+				<a href="/settings/classroom" class="btn btn-secondary btn-sm">
+					Manage<span class="sr-only"> Google Classroom</span>
+				</a>
+			{:else}
+				<a href="/settings/classroom" class="btn btn-secondary btn-sm desktop-only">
+					Set up<span class="sr-only"> Google Classroom</span>
+				</a>
+				<button type="button" class="btn btn-secondary btn-sm mobile-only" disabled>
+					Set up<span class="sr-only"> Google Classroom (computer only)</span>
+				</button>
+			{/if}
+		</section>
 
-			<section class="card stack" aria-labelledby="logout-h">
-				<h2 id="logout-h" class="type-title">Log out</h2>
-				<div class="actions">
-					<button type="button" class="btn btn-secondary" disabled={loggingOut} onclick={() => logOut(false)}>
-						Log out
-					</button>
-					<button type="button" class="btn btn-danger" disabled={loggingOut} onclick={() => logOut(true)}>
-						Log out everywhere
+		<section id="studentvue" class="card stack" aria-labelledby="studentvue-h">
+			<div class="title-tip">
+				<h2 id="studentvue-h" class="type-subtitle">StudentVUE password</h2>
+				<InfoTip
+					label="About updating your StudentVUE password"
+					text="Use this if your school reset it. Raven saves it only if StudentVUE accepts it. Your Raven password doesn't change."
+				/>
+			</div>
+			<form class="stack" onsubmit={saveStudentVuePassword}>
+				<div class="password-row">
+					<input
+						id="sv-password"
+						class="input"
+						type="password"
+						autocomplete="off"
+						aria-label="New StudentVUE password"
+						placeholder="New password"
+						bind:value={svPassword}
+						disabled={svSaving}
+						aria-invalid={svError ? 'true' : undefined}
+						aria-describedby={svError ? 'sv-error' : undefined}
+						required
+					/>
+					<button type="submit" class="btn btn-primary" disabled={svSaving || !svPassword}>
+						{svSaving ? 'Checking…' : 'Update'}
 					</button>
 				</div>
-				<p class="field-hint">Logging out everywhere ends every session, including this one.</p>
-			</section>
+				{#if svError}
+					<div id="sv-error" class="alert-error" role="alert">{svError}</div>
+				{/if}
+				{#if svStatus}
+					<p class="field-hint status-note" role="status">{svStatus}</p>
+				{/if}
+			</form>
+		</section>
 
-		{/if}
-	</div>
+		<section class="card stack" aria-labelledby="sessions-h">
+			<h2 id="sessions-h" class="type-subtitle">Where you're logged in</h2>
+
+			<ul class="sessions">
+				{#each sessions as session (session.id)}
+					<li class="session">
+						<div class="row-text">
+							<span class="session-name">
+								<span class="type-label">{session.device_label || 'Unknown device'}</span>
+								{#if session.is_current}
+									<span class="badge badge-primary">This device</span>
+								{/if}
+							</span>
+							<span class="field-hint tabular-nums">Last active {fmt(session.last_seen_at)}</span>
+						</div>
+						{#if !session.is_current}
+							<button
+								type="button"
+								class="btn btn-secondary btn-sm"
+								disabled={busyId === session.id}
+								aria-label={`Revoke session on ${session.device_label || 'unknown device'}`}
+								onclick={() => revoke(session)}
+							>
+								{busyId === session.id ? 'Revoking…' : 'Revoke'}
+							</button>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+
+			<div class="actions">
+				<button type="button" class="btn btn-secondary" disabled={loggingOut} onclick={() => logOut(false)}>
+					Log out
+				</button>
+				<button type="button" class="btn btn-danger" disabled={loggingOut} onclick={() => logOut(true)}>
+					Log out everywhere
+				</button>
+			</div>
+		</section>
+	{/if}
 </div>
 
 <style>
@@ -337,18 +313,6 @@
 		scroll-margin-top: 80px;
 	}
 
-	.card-title-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-sm);
-	}
-
-	.card-title-row h2 {
-		margin: 0;
-	}
-
 	.status-note {
 		color: var(--color-primary);
 		font-weight: 500;
@@ -357,64 +321,77 @@
 	.summary {
 		margin: 0;
 		display: grid;
-		gap: var(--space-sm);
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--space-sm) var(--space-md);
 	}
 
-	.summary dt,
-	.session-meta dt {
+	.summary .wide {
+		grid-column: 1 / -1;
+	}
+
+	.summary dt {
 		font-size: 12px;
 		color: var(--color-on-surface-variant);
 	}
 
-	.summary dd,
-	.session-meta dd {
+	.summary dd {
 		margin: 0;
 		font-size: 14px;
 		overflow-wrap: anywhere;
 	}
 
-	.inline-val {
-		display: inline-flex;
+	.inline-val,
+	.title-tip {
+		display: flex;
 		align-items: center;
 		gap: 4px;
 	}
 
-	.appearance-card {
+	.row,
+	.session {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-md);
 	}
 
-	.appearance-actions {
+	.row-text {
 		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+	}
+
+	.row-actions {
+		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
+		justify-content: flex-end;
 		gap: var(--space-xs);
-		flex-shrink: 0;
+	}
+
+	.password-row {
+		display: flex;
+		gap: var(--space-sm);
+	}
+
+	.password-row .input {
+		flex: 1;
 	}
 
 	.sessions {
 		list-style: none;
 		margin: 0;
 		padding: 0;
-		display: flex;
-		flex-direction: column;
 	}
 
 	.session {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--space-sm);
-		padding: var(--space-md) 0;
-		border-top: 1px solid var(--color-outline-variant);
+		padding: 10px 0;
+		border-bottom: 1px solid var(--color-outline-variant);
 	}
 
-	.session-main {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		min-width: 0;
+	.session:first-child {
+		padding-top: 0;
 	}
 
 	.session-name {
@@ -424,41 +401,26 @@
 		gap: var(--space-sm);
 	}
 
-	.session-meta {
-		margin: 0;
-		display: grid;
-		gap: 2px var(--space-lg);
-	}
-
-	.badge {
-		padding: 2px 8px;
-		border-radius: var(--radius-full);
-		border: 1px solid var(--color-primary);
-		color: var(--color-primary);
-		font-size: 11px;
-		font-weight: 600;
-		letter-spacing: 0.2px;
-	}
-
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-sm);
 	}
+	.desktop-only {
+		display: none;
+	}
 
-	@media (min-width: 640px) {
-		.summary {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
+	@media (min-width: 768px) {
+		.desktop-only {
+			display: inline-flex;
 		}
 
-		.session {
-			flex-direction: row;
-			align-items: center;
-			justify-content: space-between;
+		span.desktop-only {
+			display: inline;
 		}
 
-		.session-meta {
-			grid-template-columns: repeat(3, auto);
+		.mobile-only {
+			display: none;
 		}
 	}
 </style>

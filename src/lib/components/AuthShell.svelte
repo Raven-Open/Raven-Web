@@ -4,20 +4,12 @@
 	import ThemeSwitcher from './ThemeSwitcher.svelte';
 
 	interface Props {
-		footerLabel: string;
-		footerRight?: string;
-		maxWidth?: 'narrow' | 'medium' | 'wide';
+		maxWidth?: 'narrow' | 'medium';
 		headerRight?: Snippet;
 		children: Snippet;
 	}
 
-	let {
-		footerLabel,
-		footerRight,
-		maxWidth = 'narrow',
-		headerRight,
-		children
-	}: Props = $props();
+	let { maxWidth = 'narrow', headerRight, children }: Props = $props();
 </script>
 
 <div class="auth-shell">
@@ -37,13 +29,6 @@
 	<main id="main-content" class={['auth-main', `w-${maxWidth}`]} tabindex="-1">
 		{@render children()}
 	</main>
-
-	<footer class="auth-footer">
-		<span>Raven · {footerLabel}</span>
-		{#if footerRight}
-			<span class="tabular-nums">{footerRight}</span>
-		{/if}
-	</footer>
 </div>
 
 <style>
@@ -51,7 +36,6 @@
 		min-height: 100dvh;
 		display: flex;
 		flex-direction: column;
-		justify-content: space-between;
 		background-color: var(--color-background);
 	}
 
@@ -63,20 +47,8 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-sm);
-		background-color: var(--color-surface-container-lowest);
+		background-color: var(--color-card);
 		border-bottom: 1px solid var(--color-outline-variant);
-	}
-
-	:global(:root[data-theme='dark']) .auth-header,
-	:global(:root[data-theme='dark']) .auth-footer {
-		background-color: var(--color-surface-container-low);
-	}
-
-	@media (prefers-color-scheme: dark) {
-		:global(:root:not([data-theme='light'])) .auth-header,
-		:global(:root:not([data-theme='light'])) .auth-footer {
-			background-color: var(--color-surface-container-low);
-		}
 	}
 
 	.brand {
@@ -97,12 +69,13 @@
 	.header-right {
 		display: flex;
 		align-items: center;
-		gap: var(--space-sm);
+		gap: var(--space-md);
 	}
 
 	.auth-main {
 		flex: 1;
 		width: 100%;
+		min-width: 0;
 		margin: 0 auto;
 		padding: var(--space-lg) var(--space-md);
 		display: flex;
@@ -124,24 +97,6 @@
 		max-width: 592px;
 	}
 
-	.w-wide {
-		max-width: 820px;
-	}
-
-	.auth-footer {
-		width: 100%;
-		padding: 12px var(--space-md);
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-sm);
-		background-color: var(--color-surface-container-lowest);
-		border-top: 1px solid var(--color-outline-variant);
-		font-size: 12px;
-		font-weight: 500;
-		color: var(--color-on-surface-variant);
-	}
-
 	@media (min-width: 640px) {
 		.auth-header {
 			height: 64px;
@@ -151,15 +106,10 @@
 		.auth-main {
 			padding: var(--space-xl) var(--space-lg);
 		}
-
-		.auth-footer {
-			padding: 14px var(--space-lg);
-		}
 	}
 
 	@media print {
-		.auth-header,
-		.auth-footer {
+		.auth-header {
 			display: none;
 		}
 	}

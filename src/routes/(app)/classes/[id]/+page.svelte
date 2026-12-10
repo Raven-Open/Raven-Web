@@ -12,6 +12,7 @@
 	import AnnouncementsPanel from '$lib/components/classroom/AnnouncementsPanel.svelte';
 	import ClassroomUnlinked from '$lib/components/classroom/ClassroomUnlinked.svelte';
 	import ClassworkPanel from '$lib/components/classroom/ClassworkPanel.svelte';
+	import FilterMenu from '$lib/components/FilterMenu.svelte';
 	import { isClassroomCourse } from '$lib/components/classroom/helpers';
 	import {
 		applyHypothetical,
@@ -520,52 +521,32 @@
 		</div>
 	</section>
 {:else if gcCourse}
-	<nav aria-label="Breadcrumb" class="crumbs">
-		<ol>
-			<li><a href="/classes" class="crumb-link">Classes</a></li>
-			<li aria-current="page">
-				<span class="class-dot" style:background-color={accentVar(gcCourse.name)} aria-hidden="true"></span>
-				{gcCourse.name}
-			</li>
-		</ol>
-	</nav>
-
+	{@const meta = [gcCourse.teacher, gcCourse.room ? `Room ${gcCourse.room}` : null].filter(Boolean).join(' · ')}
 	<div class="class-head" style:--accent={accentVar(gcCourse.name)}>
 		<div class="title-block">
 			<div class="title-line">
 				<span class="title-dot" aria-hidden="true"></span>
 				<h1 class="type-headline">{gcCourse.name}</h1>
 			</div>
-			<p class="type-body-sm muted meta-line">
-				{[gcCourse.teacher, gcCourse.room ? `Room ${gcCourse.room}` : null].filter(Boolean).join(' · ') ||
-					'Google Classroom'}
-			</p>
+			{#if meta}
+				<p class="type-body-sm muted meta-line">{meta}</p>
+			{/if}
 		</div>
 	</div>
 
 	{@render tabList(accentVar(gcCourse.name))}
 	{@render classroomPanels()}
 {:else if data}
-	<nav aria-label="Breadcrumb" class="crumbs">
-		<ol>
-			<li><a href="/classes" class="crumb-link">Classes</a></li>
-			<li aria-current="page">
-				<span class="class-dot" style:background-color={accentVar(data.class_name)} aria-hidden="true"></span>
-				{data.class_name}
-			</li>
-		</ol>
-	</nav>
-
+	{@const meta = [data.teacher, data.room ? `Room ${data.room}` : null].filter(Boolean).join(' · ')}
 	<div class="class-head" style:--accent={accentVar(data.class_name)}>
 		<div class="title-block">
 			<div class="title-line">
 				<span class="title-dot" aria-hidden="true"></span>
 				<h1 class="type-headline">{data.class_name}</h1>
 			</div>
-			<p class="type-body-sm muted meta-line">
-				{[data.teacher, data.room ? `Room ${data.room}` : null].filter(Boolean).join(' · ') ||
-					'No teacher listed'}
-			</p>
+			{#if meta}
+				<p class="type-body-sm muted meta-line">{meta}</p>
+			{/if}
 		</div>
 
 		<div class="overall-inline">
@@ -627,13 +608,7 @@
 					</select>
 				{/if}
 
-				<div class="segmented" role="group" aria-label="Filter assignments">
-					{#each filters as f (f.value)}
-						<button type="button" aria-pressed={filter === f.value} onclick={() => (filter = f.value)}>
-							{f.label}
-						</button>
-					{/each}
-				</div>
+				<FilterMenu label="Filter assignments" group="Status" options={filters} bind:value={filter} />
 			</div>
 
 			{#if canHypo}
@@ -662,73 +637,77 @@
 
 		{#if hypoOn}
 			<p class="type-body-sm muted hypo-hint">
-				What-if edits stay on this page and never change your real StudentVUE grade ({formatPercent(data.percent, 1)}).
+				What-if only. Your real grade stays {formatPercent(data.percent, 1)}.
 			</p>
 		{/if}
 
 		<!-- Categories -->
 		{#if categoryRows.length > 0}
 			<section class="card" aria-labelledby="cats-h">
-				<h2 id="cats-h" class="type-title section-title">Categories</h2>
-				<div class="table-wrap">
-					<table class="cats">
-						<thead>
+				<h2 id="cats-h" class="type-subtitle section-title">Categories</h2>
+				<table class="cats">
+					<thead>
+						<tr>
+							<th scope="col">Category</th>
+							{#if data.is_weighting_on}<th scope="col" class="num wide">Weight</th>{/if}
+							<th scope="col" class="num wide">Points</th>
+							<th scope="col" class="num">Percent</th>
+							{#if showHypo}<th scope="col" class="num">What-if</th>{/if}
+						</tr>
+					</thead>
+					<tbody>
+						{#each categoryRows as c (c.id)}
+							{@const weight = data.is_weighting_on && c.weight !== null ? formatPercent(c.weight, 1) : null}
+							{@const points = `${formatPoints(c.earned)} / ${formatPoints(c.possible)}`}
 							<tr>
-								<th scope="col">Category</th>
-								{#if data.is_weighting_on}<th scope="col" class="num">Weight</th>{/if}
-								<th scope="col" class="num">Points</th>
-								<th scope="col" class="num">Percent</th>
-								{#if showHypo}<th scope="col" class="num">Hypothetical</th>{/if}
-							</tr>
-						</thead>
-						<tbody>
-							{#each categoryRows as c (c.id)}
-								<tr>
-									<th scope="row">
-										{c.name}
-										{#if c.dropScores > 0}
-											<span class="drop muted">Drops lowest {c.dropScores}</span>
-										{/if}
-									</th>
-									{#if data.is_weighting_on}
-										<td class="num tabular-nums">{c.weight === null ? '—' : formatPercent(c.weight, 1)}</td>
+								<th scope="row">
+									{c.name}
+									<!-- Phones fold the Weight and Points columns in here. -->
+									<span class="sub narrow muted tabular-nums">
+										{weight ? `${weight} of grade · ` : ''}{points}
+									</span>
+									{#if c.dropScores > 0}
+										<span class="sub muted">Drops lowest {c.dropScores}</span>
 									{/if}
-									<td class="num tabular-nums">{formatPoints(c.earned)} / {formatPoints(c.possible)}</td>
-									<td class="num">
-										<span class="tabular-nums">{formatPercent(c.percent)}</span>
-										{#if c.percent !== null}
-											<span class="bar" aria-hidden="true">
-												<span class="fill" style:width={`${Math.max(0, Math.min(100, c.percent))}%`}></span>
-											</span>
-										{/if}
+								</th>
+								{#if data.is_weighting_on}
+									<td class="num wide tabular-nums">{weight ?? '—'}</td>
+								{/if}
+								<td class="num wide tabular-nums">{points}</td>
+								<td class="num">
+									<span class="tabular-nums">{formatPercent(c.percent)}</span>
+									{#if c.percent !== null}
+										<span class="bar" aria-hidden="true">
+											<span class="fill" style:width={`${Math.max(0, Math.min(100, c.percent))}%`}></span>
+										</span>
+									{/if}
+								</td>
+								{#if showHypo}
+									<td class="num" class:changed={c.differs}>
+										<span class="tabular-nums">{formatPercent(c.hypoPercent)}</span>
+										<span class="sub tabular-nums muted">
+											{formatPoints(c.hypoEarned)} / {formatPoints(c.hypoPossible)}
+										</span>
 									</td>
-									{#if showHypo}
-										<td class="num" class:changed={c.differs}>
-											<span class="tabular-nums">{formatPercent(c.hypoPercent)}</span>
-											<span class="sub tabular-nums muted">
-												{formatPoints(c.hypoEarned)} / {formatPoints(c.hypoPossible)}
-											</span>
-										</td>
-									{/if}
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
+								{/if}
+							</tr>
+						{/each}
+					</tbody>
+				</table>
 			</section>
 		{/if}
 
 		<!-- Add hypothetical assignment -->
 		{#if hypoOn}
 			<form class="card add-form" onsubmit={addHypothetical} aria-labelledby="add-h" novalidate>
-				<h2 id="add-h" class="type-title">Add a hypothetical assignment</h2>
+				<h2 id="add-h" class="type-subtitle">Add a what-if assignment</h2>
 				<div class="add-grid">
-					<div class="field">
+					<div class="field full">
 						<label class="field-label" for="new-name">Name</label>
 						<input id="new-name" class="input" type="text" placeholder="Final exam" bind:value={newName} />
 					</div>
 					{#if data.categories.length > 0}
-						<div class="field">
+						<div class="field full">
 							<label class="field-label" for="new-cat">Category</label>
 							<select id="new-cat" class="select" bind:value={newCategory}>
 								{#each data.categories as c (c.id)}
@@ -768,7 +747,7 @@
 				</div>
 				<label class="check-row">
 					<input type="checkbox" bind:checked={newExtra} />
-					<span>Extra credit (adds to points earned only)</span>
+					<span>Extra credit</span>
 				</label>
 				{#if addError}
 					<div id="add-error" class="alert-error" role="alert">{addError}</div>
@@ -781,14 +760,16 @@
 		<section class="card list-section" aria-labelledby="asg-h">
 			<header class="list-section-head">
 				<h2 id="asg-h" class="type-subtitle">Assignments</h2>
-				<span class="type-label-md muted tabular-nums">
-					{visibleRows.length} {visibleRows.length === 1 ? 'item' : 'items'}
-				</span>
+				{#if filter !== 'all'}
+					<span class="type-label-md muted tabular-nums" role="status">
+						{visibleRows.length} of {rows.length}
+					</span>
+				{/if}
 			</header>
 
 			{#if rows.length === 0}
 				<div class="empty">
-					<p class="type-body muted">No assignments are posted for this grading period yet.</p>
+					<p class="type-body muted">No assignments this grading period yet.</p>
 				</div>
 			{:else if visibleRows.length === 0}
 				<p class="type-body muted">No {filter} assignments.</p>
@@ -798,10 +779,11 @@
 						<li class="asg" class:is-added={r.added} class:is-edited={r.edited}>
 							<div class="asg-main">
 								<p class="asg-name">{r.name}</p>
-								<p class="asg-meta type-body-sm muted">
-									{[r.category, r.due ? `Due ${formatDate(r.due)}` : null].filter(Boolean).join(' · ') ||
-										'No category'}
-								</p>
+								{#if r.category || r.due}
+									<p class="asg-meta type-body-sm muted">
+										{[r.category, r.due ? `Due ${formatDate(r.due)}` : null].filter(Boolean).join(' · ')}
+									</p>
+								{/if}
 								<div class="badges">
 									{#if r.added}<span class="badge badge-primary">Hypothetical</span>{/if}
 									{#if r.edited}<span class="badge badge-primary">Edited</span>{/if}
@@ -892,52 +874,6 @@
 {/if}
 
 <style>
-	.crumbs {
-		display: none;
-	}
-
-	@media (min-width: 768px) {
-		.crumbs {
-			display: block;
-		}
-	}
-
-	.crumbs ol {
-		list-style: none;
-		margin: 0 0 var(--space-sm);
-		padding: 0;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 6px;
-		font-size: 13px;
-	}
-
-	.crumb-link {
-		color: var(--color-on-surface-variant);
-		text-decoration: none;
-	}
-
-	.crumb-link:hover {
-		color: var(--color-on-surface);
-	}
-
-	.crumbs li {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-	}
-
-	.crumbs li + li::before {
-		content: '›';
-		color: var(--color-on-surface-variant);
-	}
-
-	.crumbs li[aria-current='page'] {
-		color: var(--color-on-surface);
-		font-weight: 600;
-	}
-
 	.class-head {
 		display: flex;
 		flex-wrap: wrap;
@@ -956,13 +892,19 @@
 
 	.title-line {
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
 		gap: 8px;
+	}
+
+	.title-line h1 {
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 
 	.title-dot {
 		width: 10px;
 		height: 10px;
+		margin-top: 11px;
 		border-radius: var(--radius-full);
 		background-color: var(--accent);
 		flex-shrink: 0;
@@ -1024,23 +966,16 @@
 	}
 
 	.tablist {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+		display: flex;
+		gap: var(--space-lg);
 		border-bottom: 1px solid var(--color-outline-variant);
 		margin-bottom: var(--space-md);
 	}
 
-	@media (min-width: 640px) {
-		.tablist {
-			display: flex;
-			gap: var(--space-lg);
-			margin-bottom: var(--space-lg);
-		}
-	}
-
 	.tab {
 		min-height: 40px;
-		padding: 0 4px 8px;
+		min-width: 0;
+		padding: 0 2px 8px;
 		border: none;
 		border-bottom: 2px solid transparent;
 		margin-bottom: -1px;
@@ -1080,11 +1015,13 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-sm);
+		min-width: 0;
 	}
 
 	.period-select {
 		width: auto;
-		min-height: 36px;
+		max-width: 13rem;
+		min-height: 40px;
 		padding: 4px 28px 4px 10px;
 		font-size: 13px;
 	}
@@ -1093,6 +1030,8 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 8px;
+		min-height: 40px;
+		margin-left: auto;
 	}
 
 	.reset-btn {
@@ -1105,8 +1044,8 @@
 		position: relative;
 		display: inline-flex;
 		align-items: center;
-		width: 36px;
-		height: 20px;
+		width: 40px;
+		height: 24px;
 		padding: 2px;
 		border-radius: var(--radius-full);
 		border: 1px solid var(--color-outline-variant);
@@ -1123,8 +1062,8 @@
 	}
 
 	.switch-knob {
-		width: 14px;
-		height: 14px;
+		width: 18px;
+		height: 18px;
 		border-radius: var(--radius-full);
 		background-color: var(--color-on-surface-variant);
 		transform: translateX(0);
@@ -1158,6 +1097,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		gap: var(--space-sm);
 		padding: 12px 16px;
 		border-bottom: 1px solid var(--color-outline-variant);
 	}
@@ -1202,11 +1142,7 @@
 	}
 
 	.section-title {
-		margin-bottom: var(--space-md);
-	}
-
-	.table-wrap {
-		overflow-x: auto;
+		margin-bottom: var(--space-sm);
 	}
 
 	.cats {
@@ -1217,10 +1153,29 @@
 
 	.cats th,
 	.cats td {
-		padding: 10px 8px;
+		padding: 10px 0 10px 12px;
 		text-align: left;
 		vertical-align: top;
 		border-bottom: 1px solid var(--color-outline-variant);
+	}
+
+	.cats th:first-child {
+		padding-left: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.cats .wide {
+		display: none;
+	}
+
+	@media (min-width: 640px) {
+		.cats .wide {
+			display: table-cell;
+		}
+
+		.cats .narrow {
+			display: none;
+		}
 	}
 
 	.cats thead th {
@@ -1243,22 +1198,17 @@
 		white-space: nowrap;
 	}
 
-	.drop {
-		display: block;
-		font-size: 12px;
-		font-weight: 400;
-	}
-
 	.sub {
 		display: block;
 		font-size: 12px;
+		font-weight: 400;
 	}
 
 	.bar {
 		display: block;
 		height: 4px;
 		margin-top: 6px;
-		min-width: 72px;
+		min-width: 64px;
 		border-radius: var(--radius-full);
 		background-color: var(--color-surface-container-high);
 		overflow: hidden;
@@ -1284,7 +1234,21 @@
 	.add-grid {
 		display: grid;
 		gap: var(--space-md);
-		grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.add-grid .full {
+		grid-column: 1 / -1;
+	}
+
+	@media (min-width: 768px) {
+		.add-grid {
+			grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+		}
+
+		.add-grid .full {
+			grid-column: auto;
+		}
 	}
 
 	.asg-list {
@@ -1294,9 +1258,10 @@
 	}
 
 	.asg {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-sm);
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: start;
+		gap: var(--space-sm) var(--space-md);
 		padding: var(--space-md) 0;
 		border-top: 1px solid var(--color-outline-variant);
 	}
@@ -1332,8 +1297,8 @@
 
 	.score {
 		display: flex;
-		align-items: baseline;
-		gap: var(--space-sm);
+		flex-direction: column;
+		align-items: flex-end;
 	}
 
 	.score-main {
@@ -1346,6 +1311,7 @@
 	}
 
 	.edit {
+		grid-column: 1 / -1;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: flex-end;
@@ -1366,7 +1332,7 @@
 	}
 
 	.num-input {
-		width: 96px;
+		width: 92px;
 	}
 
 	.toggles {
@@ -1399,30 +1365,13 @@
 	}
 
 	@media (min-width: 768px) {
-		.asg {
-			flex-direction: row;
-			align-items: flex-start;
-			justify-content: space-between;
-			gap: var(--space-lg);
-		}
-
 		.chip {
 			min-height: 36px;
 		}
 
-		.asg-main {
-			flex: 1 1 auto;
-		}
-
-		.score {
-			flex-direction: column;
-			align-items: flex-end;
-			gap: 0;
-		}
-
 		.edit {
+			grid-column: auto;
 			justify-content: flex-end;
-			flex: 0 0 auto;
 		}
 	}
 </style>

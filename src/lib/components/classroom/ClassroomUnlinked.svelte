@@ -23,16 +23,14 @@
 </script>
 
 <section class="card empty">
-	<h2 class="type-title">Classroom isn't linked to this class yet</h2>
+	<h2 class="type-title">Not linked to Classroom</h2>
 	{#if connected === true}
-		<p class="type-body muted">
-			Google Classroom is connected — automatic course matching coming soon.
-		</p>
+		<p class="type-body muted">Automatic class matching is coming soon.</p>
 	{:else}
-		<p class="type-body muted">
-			Connect Google Classroom to see {section.toLowerCase()} here. Your grades and attendance work without it.
-		</p>
-		<a href="/settings/classroom" class="btn btn-secondary">Set up Google Classroom</a>
+		<p class="type-body muted desktop-only">Connect Google Classroom to see {section.toLowerCase()} here.</p>
+		<a href="/settings/classroom" class="btn btn-secondary desktop-only">Set up Google Classroom</a>
+		<p class="type-body muted mobile-only">Set up Google Classroom on a computer to see {section.toLowerCase()} here.</p>
+		<button type="button" class="btn btn-secondary mobile-only" disabled>Set up Google Classroom</button>
 	{/if}
 	{#if openUrl}
 		<a href={openUrl} class="link" target="_blank" rel="noopener noreferrer">
@@ -40,3 +38,23 @@
 		</a>
 	{/if}
 </section>
+
+<style>
+	.desktop-only {
+		display: none;
+	}
+
+	@media (min-width: 768px) {
+		.desktop-only {
+			display: inline-flex;
+		}
+
+		p.desktop-only {
+			display: block;
+		}
+
+		.mobile-only {
+			display: none;
+		}
+	}
+</style>

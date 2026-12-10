@@ -3,6 +3,7 @@
 	import { ApiError } from '$lib/api/client';
 	import { getClasswork, type ClassworkResponse, type GcClassworkItemWithPartial } from '$lib/api/classroom';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
+	import FilterMenu from '$lib/components/FilterMenu.svelte';
 	import { formatDateTime, formatPoints } from '$lib/format';
 	import {
 		filterItems,
@@ -20,9 +21,9 @@
 
 	const filters: { value: TypeFilter; label: string }[] = [
 		{ value: 'all', label: 'All' },
-		{ value: 'assignment', label: 'Assignment' },
-		{ value: 'material', label: 'Material' },
-		{ value: 'question', label: 'Question' }
+		{ value: 'assignment', label: 'Assignments' },
+		{ value: 'material', label: 'Materials' },
+		{ value: 'question', label: 'Questions' }
 	];
 
 	let data = $state<ClassworkResponse | null>(null);
@@ -77,14 +78,12 @@
 				<span class:overdue>
 					Due {formatDateTime(due)}{item.partial?.due_at_override ? ' (your date)' : ''}
 				</span>
-			{:else}
-				<span>No due date</span>
 			{/if}
 			{#if item.max_points !== null}
 				<span>{formatPoints(item.max_points)} points</span>
 			{/if}
 			{#if external}
-				<span>Opens in Google Classroom<span class="sr-only"> (new tab)</span></span>
+				<span>Opens Classroom ↗<span class="sr-only"> (new tab)</span></span>
 			{/if}
 		</span>
 	</span>
@@ -114,38 +113,25 @@
 	{#if data.items.length === 0}
 		<section class="card empty">
 			<h2 class="type-title">No classwork yet</h2>
-			<p class="type-body muted">Your teacher hasn't posted anything to this class in Google Classroom.</p>
+			<p class="type-body muted">Your teacher hasn't posted anything yet.</p>
 		</section>
 	{:else}
 		<div class="toolbar">
-			<div class="field search">
-				<label class="field-label" for="classwork-search">Search classwork</label>
-				<input
-					id="classwork-search"
-					class="input"
-					type="search"
-					placeholder="Search by title"
-					autocomplete="off"
-					bind:value={query}
-				/>
-			</div>
-			<div class="field">
-				<span class="field-label" id="classwork-type-label">Type</span>
-				<div class="segmented" role="group" aria-labelledby="classwork-type-label">
-					{#each filters as f (f.value)}
-						<button type="button" aria-pressed={type === f.value} onclick={() => (type = f.value)}>
-							{f.label}
-						</button>
-					{/each}
-				</div>
-			</div>
+			<input
+				class="input search"
+				type="search"
+				aria-label="Search classwork"
+				placeholder="Search classwork"
+				autocomplete="off"
+				bind:value={query}
+			/>
+			<FilterMenu label="Filter classwork" group="Type" options={filters} bind:value={type} />
 		</div>
 		<p class="sr-only" role="status">{resultText}</p>
 
 		{#if groups.length === 0}
 			<section class="card empty">
 				<h2 class="type-title">Nothing matches</h2>
-				<p class="type-body muted">Try a different search or type.</p>
 				{#if filtering}
 					<button
 						type="button"
@@ -162,11 +148,11 @@
 		{:else}
 			<div class="groups">
 				{#each groups as group (group.topicId ?? '__none')}
-					<section aria-labelledby={`topic-${group.topicId ?? 'none'}`}>
-						<h2 class="type-subtitle group-title" id={`topic-${group.topicId ?? 'none'}`}>
-							{group.name}
-							<span class="count tabular-nums">{group.items.length}</span>
-						</h2>
+					<section aria-label={group.name}>
+						<!-- A lone "No topic" heading says nothing. -->
+						{#if group.topicId !== null || groups.length > 1}
+							<h2 class="type-subtitle group-title">{group.name}</h2>
+						{/if}
 						<ul class="items">
 							{#each group.items as item (item.id)}
 								{@const sub = submissionInfo(item.submission_state)}
@@ -203,15 +189,17 @@
 <style>
 	.toolbar {
 		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-end;
-		gap: var(--space-md);
-		margin-bottom: var(--space-lg);
+		align-items: center;
+		gap: var(--space-sm);
+		margin-bottom: var(--space-md);
 	}
 
 	.search {
-		flex: 1 1 240px;
-		max-width: 420px;
+		flex: 1;
+		max-width: 360px;
+		min-height: 40px;
+		padding-top: 8px;
+		padding-bottom: 8px;
 	}
 
 	.actions {
@@ -227,17 +215,8 @@
 	}
 
 	.group-title {
-		display: flex;
-		align-items: center;
-		gap: var(--space-sm);
 		margin: 0 0 var(--space-sm);
-	}
-
-	.count {
-		font-family: var(--font-sans);
-		font-size: 12px;
-		font-weight: 500;
-		color: var(--color-on-surface-variant);
+		overflow-wrap: anywhere;
 	}
 
 	.items {
@@ -246,7 +225,7 @@
 		padding: 0;
 		border: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-lg);
-		background-color: var(--color-surface-container-lowest);
+		background-color: var(--color-card);
 		overflow: hidden;
 	}
 
@@ -285,7 +264,7 @@
 		flex-direction: column;
 		gap: 2px;
 		min-width: 0;
-		flex: 1 1 240px;
+		flex: 1 1 200px;
 	}
 
 	.item-title {

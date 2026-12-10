@@ -13,7 +13,25 @@ html {
 	line-height: 21px;
 }
 
+/* Safety net only: every layout must fit on its own. `clip` (unlike `hidden`) keeps
+ * sticky and fixed bars working. */
+html,
 body {
+	overflow-x: clip;
+}
+
+img,
+video,
+iframe {
+	max-width: 100%;
+}
+
+fieldset {
+	min-width: 0;
+}
+
+body {
+	overflow-wrap: break-word;
 	margin: 0;
 	min-height: 100dvh;
 	background-color: var(--color-background);
@@ -137,27 +155,17 @@ body {
 
 /* Hairline cards — zero drop shadows */
 .card {
-	background-color: var(--color-surface-container-lowest);
-	border: 1px solid var(--color-outline-variant);
-	border-radius: var(--radius-lg);
-	padding: var(--space-lg);
-}
-
-:root[data-theme='dark'] .card {
-	background-color: var(--color-surface-container-low);
-}
-
-@media (prefers-color-scheme: dark) {
-	:root:not([data-theme='light']) .card {
-		background-color: var(--color-surface-container-low);
-	}
-}
-
-.card-muted {
-	background-color: var(--color-surface-container-low);
+	min-width: 0;
+	background-color: var(--color-card);
 	border: 1px solid var(--color-outline-variant);
 	border-radius: var(--radius-lg);
 	padding: var(--space-md);
+}
+
+@media (min-width: 640px) {
+	.card {
+		padding: var(--space-lg);
+	}
 }
 
 /* Buttons — >=44px touch target on mobile, zero drop shadows */
@@ -272,6 +280,8 @@ body {
 .input,
 .select {
 	width: 100%;
+	min-width: 0;
+	max-width: 100%;
 	min-height: 44px;
 	padding: 10px 12px;
 	border-radius: var(--radius-md);
@@ -311,6 +321,16 @@ body {
 
 .input[aria-invalid='true'] {
 	border-color: var(--color-error);
+}
+
+/* iOS zooms the page when a focused field's text is under 16px, which leaves it
+ * scrolled sideways with the bottom bar off screen. */
+@media (pointer: coarse) {
+	input,
+	select,
+	textarea {
+		font-size: 16px !important;
+	}
 }
 
 /* Checkbox row — >=44px tap area */

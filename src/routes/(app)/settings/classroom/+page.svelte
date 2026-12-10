@@ -239,22 +239,6 @@
 	<title>Google Classroom — Raven</title>
 </svelte:head>
 
-<nav aria-label="Breadcrumb" class="crumbs">
-	<ol>
-		<li><a href="/settings" class="link">Settings</a></li>
-		<li aria-current="page">Google Classroom</li>
-	</ol>
-</nav>
-
-<div class="page-header">
-	<div>
-		<h1 class="type-headline">Google Classroom</h1>
-		<p class="type-body page-sub">
-			Raven reads your classes, classwork and announcements from Classroom. It never turns work in for you.
-		</p>
-	</div>
-</div>
-
 <div class="wizard stack">
 	<p class="sr-only" role="status">{notice}</p>
 
@@ -269,31 +253,22 @@
 		</section>
 	{:else if connected}
 		<section class="card stack" aria-labelledby="connected-h">
-			<div class="row">
-				<h2 id="connected-h" class="type-title">Connected</h2>
-				<span class="badge badge-primary">Connected</span>
-			</div>
+			<h2 id="connected-h" class="type-title">Connected</h2>
 			{#if connectedCount !== null}
 				<p class="type-body" role="status">
 					Raven found <span class="tabular-nums">{connectedCount}</span>
-					{connectedCount === 1 ? 'class' : 'classes'} in Google Classroom.
+					{connectedCount === 1 ? 'class' : 'classes'}.
 				</p>
 			{:else}
 				<p class="type-body muted" role="status">
-					Raven is reading your Google Classroom through your own Apps Script. If your classes aren’t
-					listed yet, use <strong>Refresh classes</strong>.
+					Classes missing? Use <strong>Refresh classes</strong>.
 				</p>
 			{/if}
 			{#if refreshError}
 				<div class="alert-error" role="alert">{refreshError}</div>
 			{/if}
 			{#if status?.script_id_hint}
-				<dl class="summary">
-					<div>
-						<dt>Script</dt>
-						<dd class="type-mono">{status.script_id_hint}</dd>
-					</div>
-				</dl>
+				<p class="field-hint">Script <span class="type-mono">{status.script_id_hint}</span></p>
 			{/if}
 			<div class="actions">
 				<a href="/classes" class="btn btn-primary">Go to your classes</a>
@@ -311,8 +286,7 @@
 				<div class="confirm" role="group" aria-labelledby="disconnect-title">
 					<h3 id="disconnect-title" class="type-subtitle" tabindex="-1">Disconnect Google Classroom?</h3>
 					<p class="type-body muted">
-						Raven will forget your script link and stop reading Google Classroom. Your StudentVUE grades and
-						attendance aren't affected. You can connect again any time.
+						Raven will forget your script and stop reading Classroom. Grades and attendance aren't affected.
 					</p>
 					{#if disconnectError}
 						<div class="alert-error" role="alert">{disconnectError}</div>
@@ -329,9 +303,20 @@
 			{/if}
 		</section>
 	{:else}
+		<section class="card stack mobile-gate" aria-labelledby="desktop-only-h">
+			<h2 id="desktop-only-h" class="type-title">Set up Google Classroom on a computer</h2>
+			<p class="type-body muted">
+				Google Apps Script requires a desktop browser. Open Raven on a computer to connect Classroom.
+			</p>
+			<div class="actions">
+				<button type="button" class="btn btn-secondary" disabled>Set up Google Classroom</button>
+				<a href="/settings" class="btn btn-ghost">Back to settings</a>
+			</div>
+		</section>
+
+		<div class="desktop-wizard stack">
 		<p class="type-body muted intro">
-			Setup takes about two minutes and happens once. You’ll make a small script in your own Google account, so Raven
-			only ever sees what you allow.
+			About two minutes, once. Raven only reads Classroom; it never turns work in for you.
 		</p>
 
 		<ol class="steps">
@@ -360,12 +345,11 @@
 									>
 										Open script.new<span class="sr-only"> (opens in a new tab)</span>
 									</a>
-									<p class="field-hint">This makes a blank Apps Script project in your Google account.</p>
+									<p class="field-hint">Creates a blank script in your Google account.</p>
 								</li>
 								<li>
 									<p class="type-body">
-										In the script editor, click <strong>Share</strong> and add this address as an
-										<strong>Editor</strong>. This lets Raven put its code in your script.
+										Click <strong>Share</strong> and add this address as an <strong>Editor</strong>:
 									</p>
 									{#if email}
 										<div class="email-row">
@@ -385,7 +369,7 @@
 								<li>
 									<form class="stack" onsubmit={inspectScript}>
 										<div class="field">
-											<label class="field-label" for="script-link">Your script’s link or ID</label>
+											<label class="field-label" for="script-link">Paste your script’s link</label>
 											<input
 												id="script-link"
 												class="input"
@@ -394,17 +378,13 @@
 												autocomplete="off"
 												autocapitalize="off"
 												spellcheck="false"
-												placeholder="https://script.google.com/home/projects/…"
+												placeholder="https://script.google.com/…"
 												bind:value={scriptInput}
 												oninput={() => {
 													inspected = null;
 													inspectError = null;
 												}}
-												aria-describedby="script-link-hint"
 											/>
-											<p class="field-hint" id="script-link-hint">
-												Copy it from the address bar while your script is open.
-											</p>
 										</div>
 										{#if inspectError}
 											<div class="alert-error" role="alert">{inspectError}</div>
@@ -482,7 +462,7 @@
 						<div class="step-body stack">
 							<ol class="how">
 								<li>
-									<p class="type-body">Raven’s code is in your script. Open it to deploy.</p>
+									<p class="type-body">Open your script.</p>
 									{#if scriptEditorUrl}
 										<a
 											href={scriptEditorUrl}
@@ -495,13 +475,11 @@
 									{/if}
 								</li>
 								<li class="type-body">
-									Click <strong>Deploy</strong>, then <strong>New deployment</strong>. The settings are already filled in
-									(Web app, run as you, anyone can open it). Click <strong>Deploy</strong>.
+									Click <strong>Deploy → New deployment → Deploy</strong>. The settings are already filled in.
 								</li>
 								<li class="type-body">
-									Google asks you to allow access. Raven only asks to <strong>read</strong> your Classroom. If Google shows
-									a “hasn’t verified this app” warning, click <strong>Advanced</strong>, then <strong>Continue</strong>,
-									then allow.
+									Allow access (read-only). If Google says it “hasn’t verified this app”, click
+									<strong>Advanced → Continue</strong>.
 								</li>
 							</ol>
 							<div class="actions">
@@ -510,9 +488,7 @@
 						</div>
 					{:else if state === 'current' && s.n === 4}
 						<div class="step-body stack">
-							<p class="type-body">
-								Raven finds your deployment, checks that it’s running Raven’s code, and imports your classes.
-							</p>
+							<p class="type-body">Raven checks your deployment and imports your classes.</p>
 							{#if connectError}
 								<div class="alert-error" role="alert">{connectError}</div>
 								<p class="field-hint">
@@ -533,58 +509,16 @@
 				</li>
 			{/each}
 		</ol>
+		</div>
 	{/if}
 </div>
 
 <style>
-	.crumbs ol {
-		list-style: none;
-		margin: 0 0 var(--space-md);
-		padding: 0;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-sm);
-		font-size: 13px;
-	}
-
-	.crumbs {
-		display: none;
-	}
-
-	@media (min-width: 768px) {
-		.crumbs {
-			display: block;
-		}
-	}
-
-	.crumbs li + li::before {
-		content: '›';
-		margin-right: var(--space-sm);
-		color: var(--color-on-surface-variant);
-	}
-
-	.crumbs li[aria-current='page'] {
-		color: var(--color-on-surface-variant);
-	}
-
 	.wizard {
 		max-width: 720px;
 	}
 
 	.intro {
-		margin: 0;
-	}
-
-	.row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-sm);
-	}
-
-	.row h2 {
 		margin: 0;
 	}
 
@@ -655,6 +589,8 @@
 	.step-head h2 {
 		margin: 0;
 		flex: 1;
+		min-width: 0;
+		font-size: 16px;
 	}
 
 	.step-head h2:focus {
@@ -695,6 +631,10 @@
 		}
 	}
 
+	.how > li {
+		min-width: 0;
+	}
+
 	.how {
 		margin: 0;
 		padding-left: 1.2em;
@@ -719,6 +659,8 @@
 	}
 
 	.email {
+		min-width: 0;
+		max-width: 100%;
 		padding: 8px 10px;
 		border: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-md);
@@ -755,5 +697,18 @@
 	.inspect-card h3:focus-visible {
 		outline: 2px solid var(--color-primary);
 		outline-offset: 2px;
+	}
+	.desktop-wizard {
+		display: none;
+	}
+
+	@media (min-width: 768px) {
+		.mobile-gate {
+			display: none;
+		}
+
+		.desktop-wizard {
+			display: flex;
+		}
 	}
 </style>

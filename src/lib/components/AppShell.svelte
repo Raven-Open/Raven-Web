@@ -1,12 +1,11 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
-	import { formatDateTime } from '$lib/format';
+	import { formatSynced } from '$lib/format';
+	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import RavenMark from './RavenMark.svelte';
-	import ThemeSwitcher from './ThemeSwitcher.svelte';
 
 	interface Props {
-		userEmail: string;
 		lastSyncedAt?: string | null;
 		syncing?: boolean;
 		needsRelogin?: boolean;
@@ -16,7 +15,6 @@
 	}
 
 	let {
-		userEmail,
 		lastSyncedAt = null,
 		syncing = false,
 		needsRelogin = false,
@@ -27,12 +25,7 @@
 
 	type IconName = 'classes' | 'attendance' | 'settings';
 
-	const primaryNav: { href: string; label: string; icon: IconName }[] = [
-		{ href: '/classes', label: 'Classes', icon: 'classes' },
-		{ href: '/attendance', label: 'Attendance', icon: 'attendance' }
-	];
-
-	const mobileNav: { href: string; label: string; icon: IconName }[] = [
+	const nav: { href: string; label: string; icon: IconName }[] = [
 		{ href: '/classes', label: 'Classes', icon: 'classes' },
 		{ href: '/attendance', label: 'Attendance', icon: 'attendance' },
 		{ href: '/settings', label: 'Settings', icon: 'settings' }
@@ -44,27 +37,34 @@
 		return path === href || path.startsWith(href + '/');
 	}
 
-	const pageSection = $derived.by(() => {
-		if (path.startsWith('/classes/')) return 'Class';
-		if (path.startsWith('/classes')) return 'Classes';
-		if (path.startsWith('/attendance')) return 'Attendance';
-		if (path.startsWith('/settings/classroom')) return 'Google Classroom';
-		if (path.startsWith('/settings')) return 'Settings';
-		return 'Raven';
-	});
-
-	const backHref = $derived.by(() => {
+	/**
+	 * What the top bar shows. A `title` is the page's `<h1>`; pages without one (a class or an
+	 * assignment) have their own heading, so the bar only offers the way back.
+	 */
+	const bar = $derived.by<{ title?: string; back?: { href: string; label: string } }>(() => {
+		const id = page.params.id ?? '';
 		if (path.includes('/assignments/')) {
-			const id = page.params.id;
-			return id ? `/classes/${encodeURIComponent(id)}` : '/classes';
+			const name = studentVueStore.courses.find((c) => c.id === id)?.name ?? 'Class';
+			return { back: { href: `/classes/${encodeURIComponent(id)}`, label: name } };
 		}
-		if (path.startsWith('/classes/')) return '/classes';
-		if (path.startsWith('/settings/classroom')) return '/settings';
-		return null;
+		if (path.startsWith('/classes/')) return { back: { href: '/classes', label: 'Classes' } };
+		if (path.startsWith('/classes')) return { title: 'Classes' };
+		if (path.startsWith('/attendance')) return { title: 'Attendance' };
+		if (path.startsWith('/settings/classroom')) {
+			return { title: 'Google Classroom', back: { href: '/settings', label: 'Settings' } };
+		}
+		if (path.startsWith('/settings')) return { title: 'Settings' };
+		return { title: 'Raven' };
 	});
 
-	const initial = $derived(userEmail.trim().charAt(0).toUpperCase() || 'R');
-	const synced = $derived(formatDateTime(lastSyncedAt));
+	/** Sync time is shown once: in the top bar on phones, in the footer on desktop. */
+	const syncText = $derived.by(() => {
+		// StudentVUE freshness means nothing on settings or on a Classroom assignment.
+		if (path.startsWith('/settings') || path.includes('/assignments/')) return '';
+		if (syncing) return 'Syncing…';
+		const when = formatSynced(lastSyncedAt);
+		return when ? `Synced ${when}` : '';
+	});
 </script>
 
 {#snippet icon(name: IconName)}
@@ -82,6 +82,20 @@
 	</svg>
 {/snippet}
 
+{#snippet backArrow()}
+	<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		<path d="M19 12H5m6-6-6 6 6 6" />
+	</svg>
+{/snippet}
+
+{#snippet sidebarLink(item: (typeof nav)[number])}
+	{@const active = isActive(item.href)}
+	<a href={item.href} class="nav-link" class:active aria-current={active ? 'page' : undefined}>
+		<span class="nav-icon">{@render icon(item.icon)}</span>
+		<span>{item.label}</span>
+	</a>
+{/snippet}
+
 <div class="shell">
 	<aside class="sidebar" aria-label="Sidebar">
 		<div class="sidebar-top">
@@ -92,80 +106,47 @@
 
 			<nav aria-label="Primary">
 				<ul class="nav-list">
-					{#each primaryNav as item (item.href)}
-						{@const active = isActive(item.href)}
-						<li>
-							<a
-								href={item.href}
-								class="nav-link"
-								class:active
-								aria-current={active ? 'page' : undefined}
-							>
-								<span class="nav-icon">{@render icon(item.icon)}</span>
-								<span>{item.label}</span>
-							</a>
-						</li>
+					{#each nav.slice(0, 2) as item (item.href)}
+						<li>{@render sidebarLink(item)}</li>
 					{/each}
 				</ul>
 			</nav>
 		</div>
 
-		<div class="sidebar-bottom">
-			<a
-				href="/settings"
-				class="nav-link"
-				class:active={isActive('/settings')}
-				aria-current={isActive('/settings') ? 'page' : undefined}
-			>
-				<span class="nav-icon">{@render icon('settings')}</span>
-				<span>Settings</span>
-			</a>
-
-			<a href="/settings" class="profile-card" aria-label={`Account settings for ${userEmail}`}>
-				<span class="profile-avatar" aria-hidden="true">{initial}</span>
-				<span class="profile-meta">
-					<span class="profile-email">{userEmail}</span>
-					<span class="profile-sub">Account</span>
-				</span>
-			</a>
-		</div>
+		{@render sidebarLink(nav[2])}
 	</aside>
 
 	<div class="column">
 		<header class="topbar">
 			<div class="topbar-left">
-				{#if backHref}
-					<a href={backHref} class="back-btn mobile-only" aria-label="Go back">
-						<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-							<path d="M19 12H5m6-6-6 6 6 6" />
-						</svg>
+				{#if bar.back && bar.title}
+					<a href={bar.back.href} class="back-btn" aria-label={`Back to ${bar.back.label}`}>
+						{@render backArrow()}
+					</a>
+					<h1 class="topbar-title">{bar.title}</h1>
+				{:else if bar.back}
+					<a href={bar.back.href} class="back-link">
+						<span class="back-btn">{@render backArrow()}</span>
+						<span class="back-label"><span class="sr-only">Back to </span>{bar.back.label}</span>
 					</a>
 				{:else}
-					<a href="/classes" class="mobile-brand mobile-only" aria-label="Raven">
+					<a href="/classes" class="mobile-brand" aria-label="Raven, go to classes">
 						<RavenMark size={30} />
 					</a>
+					<h1 class="topbar-title">{bar.title}</h1>
 				{/if}
-				<span class="topbar-title">{pageSection}</span>
 			</div>
 
-			<div class="topbar-right">
-				<span class="sync-pill tabular-nums" role="status">
-					{#if syncing}
-						Syncing…
-					{:else if synced}
-						Synced {synced}
-					{/if}
-				</span>
-				<ThemeSwitcher />
-			</div>
+			{#if syncText}
+				<span class="sync-top tabular-nums" role="status">{syncText}</span>
+			{/if}
 		</header>
 
 		{#if needsRelogin}
 			<div class="banner alert-info">
 				<p>
-					<strong>Background syncing is paused.</strong>
-					If your StudentVUE password changed, <a href="/settings#studentvue" class="link">update it in Settings</a>.
-					Otherwise log in again to resume.
+					<strong>Sync is paused.</strong>
+					Log in again, or <a href="/settings#studentvue" class="link">update your StudentVUE password</a>.
 				</p>
 				<button type="button" class="btn btn-secondary btn-sm" disabled={relogging} onclick={() => onRelogin?.()}>
 					{relogging ? 'Logging out…' : 'Log in again'}
@@ -177,30 +158,19 @@
 			{@render children()}
 		</main>
 
-		<footer class="app-footer">
-			<span>Raven · {pageSection}</span>
-			<span class="type-mono tabular-nums">
-				{#if syncing}
-					Syncing…
-				{:else if synced}
-					Synced {synced}
-				{:else}
-					Automatic sync on
-				{/if}
-			</span>
-		</footer>
+		{#if syncText}
+			<footer class="app-footer">
+				<span class="type-mono tabular-nums" role="status">{syncText}</span>
+			</footer>
+		{/if}
 	</div>
 
 	<nav class="bottom-nav" aria-label="Primary mobile">
 		<ul>
-			{#each mobileNav as item (item.href)}
+			{#each nav as item (item.href)}
 				{@const active = isActive(item.href)}
 				<li>
-					<a
-						href={item.href}
-						class:active
-						aria-current={active ? 'page' : undefined}
-					>
+					<a href={item.href} class:active aria-current={active ? 'page' : undefined}>
 						{@render icon(item.icon)}
 						<span>{item.label}</span>
 					</a>
@@ -225,7 +195,7 @@
 		display: flex;
 		flex-direction: column;
 		min-height: 100dvh;
-		padding-bottom: calc(64px + env(safe-area-inset-bottom));
+		padding-bottom: calc(65px + env(safe-area-inset-bottom));
 	}
 
 	.topbar {
@@ -238,26 +208,13 @@
 		gap: var(--space-sm);
 		height: 56px;
 		padding: 0 var(--space-md);
-		background-color: var(--color-surface-container-lowest);
+		background-color: var(--color-card);
 		border-bottom: 1px solid var(--color-outline-variant);
-	}
-
-	:global(:root[data-theme='dark']) .topbar,
-	:global(:root[data-theme='dark']) .bottom-nav,
-	:global(:root[data-theme='dark']) .app-footer {
-		background-color: var(--color-surface-container-low);
-	}
-
-	@media (prefers-color-scheme: dark) {
-		:global(:root:not([data-theme='light'])) .topbar,
-		:global(:root:not([data-theme='light'])) .bottom-nav,
-		:global(:root:not([data-theme='light'])) .app-footer {
-			background-color: var(--color-surface-container-low);
-		}
 	}
 
 	.topbar-left {
 		display: flex;
+		flex: 1;
 		align-items: center;
 		gap: var(--space-sm);
 		min-width: 0;
@@ -272,30 +229,43 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 32px;
-		height: 32px;
+		width: 36px;
+		height: 36px;
 		border-radius: var(--radius-md);
 		border: 1px solid var(--color-outline-variant);
-		background-color: var(--color-surface-container-lowest);
 		color: var(--color-on-surface);
 		text-decoration: none;
 		flex-shrink: 0;
 	}
 
-	:global(:root[data-theme='dark']) .back-btn {
-		background-color: var(--color-surface-container);
+	.back-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		min-width: 0;
+		color: var(--color-on-surface-variant);
+		font-size: 14px;
+		font-weight: 600;
+		text-decoration: none;
 	}
 
-	@media (prefers-color-scheme: dark) {
-		:global(:root:not([data-theme='light'])) .back-btn {
-			background-color: var(--color-surface-container);
-		}
+	.back-link:hover {
+		color: var(--color-on-surface);
+	}
+
+	.back-label {
+		min-width: 0;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.topbar-title {
+		margin: 0;
+		min-width: 0;
 		font-family: var(--font-display);
-		font-size: 16px;
-		font-weight: 600;
+		font-size: 17px;
+		font-weight: 700;
 		line-height: 24px;
 		color: var(--color-on-surface);
 		white-space: nowrap;
@@ -303,16 +273,9 @@
 		text-overflow: ellipsis;
 	}
 
-	.topbar-right {
-		display: flex;
-		align-items: center;
-		gap: var(--space-sm);
+	.sync-top {
 		flex-shrink: 0;
-	}
-
-	.sync-pill {
-		font-family: var(--font-mono);
-		font-size: 12px;
+		font-size: 11px;
 		color: var(--color-on-surface-variant);
 		white-space: nowrap;
 	}
@@ -334,6 +297,7 @@
 	.content {
 		flex: 1;
 		width: 100%;
+		min-width: 0;
 		max-width: 1200px;
 		padding: var(--space-md);
 	}
@@ -346,13 +310,16 @@
 		display: none;
 	}
 
-	/* Mobile bottom navigation (Stitch exact 64px hairline bar) */
+	/* Pinned to the viewport. It stays put only while nothing on the page is wider than the screen. */
 	.bottom-nav {
 		position: fixed;
-		inset: auto 0 0 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		width: 100%;
 		z-index: 30;
 		padding-bottom: env(safe-area-inset-bottom);
-		background-color: var(--color-surface-container-lowest);
+		background-color: var(--color-card);
 		border-top: 1px solid var(--color-outline-variant);
 	}
 
@@ -361,7 +328,7 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 
 	.bottom-nav a {
@@ -385,31 +352,24 @@
 
 	/* Desktop: persistent 240px left sidebar + 64px top bar + status footer */
 	@media (min-width: 1024px) {
-		.mobile-only,
-		.bottom-nav {
+		.bottom-nav,
+		.mobile-brand,
+		.sync-top {
 			display: none;
 		}
 
 		.sidebar {
 			position: fixed;
-			inset: 0 auto 0 0;
+			top: 0;
+			bottom: 0;
+			left: 0;
 			width: 240px;
 			display: flex;
 			flex-direction: column;
 			justify-content: space-between;
 			padding: var(--space-md);
-			background-color: var(--color-surface-container-lowest);
+			background-color: var(--color-card);
 			border-right: 1px solid var(--color-outline-variant);
-		}
-
-		:global(:root[data-theme='dark']) .sidebar {
-			background-color: var(--color-surface-container-low);
-		}
-
-		@media (prefers-color-scheme: dark) {
-			:global(:root:not([data-theme='light'])) .sidebar {
-				background-color: var(--color-surface-container-low);
-			}
 		}
 
 		.sidebar-top {
@@ -477,73 +437,6 @@
 			color: var(--color-primary);
 		}
 
-		.sidebar-bottom {
-			display: flex;
-			flex-direction: column;
-			gap: var(--space-sm);
-		}
-
-		.profile-card {
-			display: flex;
-			align-items: center;
-			gap: var(--space-sm);
-			padding: var(--space-sm);
-			border-radius: var(--radius-md);
-			border: 1px solid var(--color-outline-variant);
-			background-color: var(--color-surface-container-lowest);
-			text-decoration: none;
-			color: var(--color-on-surface);
-			transition: border-color var(--duration-state) var(--ease-state);
-		}
-
-		:global(:root[data-theme='dark']) .profile-card {
-			background-color: var(--color-surface-container);
-		}
-
-		@media (prefers-color-scheme: dark) {
-			:global(:root:not([data-theme='light'])) .profile-card {
-				background-color: var(--color-surface-container);
-			}
-		}
-
-		.profile-card:hover {
-			border-color: var(--color-outline);
-		}
-
-		.profile-avatar {
-			width: 32px;
-			height: 32px;
-			border-radius: var(--radius-full);
-			background-color: color-mix(in srgb, var(--color-primary) 15%, transparent);
-			color: var(--color-primary);
-			font-family: var(--font-display);
-			font-weight: 700;
-			font-size: 14px;
-			display: inline-flex;
-			align-items: center;
-			justify-content: center;
-			flex-shrink: 0;
-		}
-
-		.profile-meta {
-			display: flex;
-			flex-direction: column;
-			min-width: 0;
-		}
-
-		.profile-email {
-			font-size: 13px;
-			font-weight: 600;
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-
-		.profile-sub {
-			font-size: 12px;
-			color: var(--color-on-surface-variant);
-		}
-
 		.column {
 			margin-left: 240px;
 			padding-bottom: 0;
@@ -556,11 +449,6 @@
 
 		.topbar-title {
 			font-size: 20px;
-			font-weight: 700;
-		}
-
-		.sync-pill {
-			display: none;
 		}
 
 		.banner {
@@ -573,20 +461,14 @@
 
 		.app-footer {
 			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			padding: 12px var(--space-lg);
-			background-color: var(--color-surface-container-lowest);
+			justify-content: flex-end;
+			padding: 10px var(--space-lg);
 			border-top: 1px solid var(--color-outline-variant);
-			font-size: 12px;
-			font-weight: 500;
 			color: var(--color-on-surface-variant);
 		}
-	}
 
-	@media (max-width: 440px) {
-		.sync-pill {
-			display: none;
+		.app-footer span {
+			font-size: 12px;
 		}
 	}
 </style>

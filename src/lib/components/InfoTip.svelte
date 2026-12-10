@@ -1,14 +1,15 @@
 <script lang="ts">
+	import { keepInViewport } from '$lib/actions/keepInViewport';
+
 	interface Props {
 		text: string;
 		label?: string;
-		align?: 'left' | 'right' | 'center';
 	}
 
-	let { text, label = 'More information', align = 'left' }: Props = $props();
+	let { text, label = 'More information' }: Props = $props();
 	let open = $state(false);
 	let rootEl = $state<HTMLSpanElement | null>(null);
-	const uid = `tip-${Math.random().toString(36).slice(2, 9)}`;
+	const uid = $props.id();
 
 	function onWindowClick(event: MouseEvent) {
 		if (!open) return;
@@ -46,7 +47,7 @@
 	</button>
 
 	{#if open}
-		<span id={uid} role="tooltip" class={['tip-pop', `align-${align}`]}>
+		<span id={uid} role="tooltip" class="tip-pop" use:keepInViewport>
 			{text}
 		</span>
 	{/if}
@@ -86,13 +87,14 @@
 	.tip-pop {
 		position: absolute;
 		top: calc(100% + 6px);
+		left: 0;
 		z-index: 40;
 		width: max-content;
-		max-width: min(260px, calc(100vw - 32px));
+		max-width: min(260px, calc(100vw - 16px));
 		padding: 8px 10px;
 		border-radius: var(--radius-md);
 		border: 1px solid var(--color-outline-variant);
-		background-color: var(--color-surface-container-lowest);
+		background-color: var(--color-popover);
 		color: var(--color-on-surface);
 		font-family: var(--font-sans);
 		font-size: 12px;
@@ -100,28 +102,5 @@
 		line-height: 17px;
 		white-space: normal;
 		text-align: left;
-	}
-
-	:global(:root[data-theme='dark']) .tip-pop {
-		background-color: var(--color-surface-container-high);
-	}
-
-	@media (prefers-color-scheme: dark) {
-		:global(:root:not([data-theme='light'])) .tip-pop {
-			background-color: var(--color-surface-container-high);
-		}
-	}
-
-	.align-left {
-		left: 0;
-	}
-
-	.align-right {
-		right: 0;
-	}
-
-	.align-center {
-		left: 50%;
-		transform: translateX(-50%);
 	}
 </style>

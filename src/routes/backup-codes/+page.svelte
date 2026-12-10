@@ -72,13 +72,14 @@
 	<title>Save your backup codes — Raven</title>
 </svelte:head>
 
-<AuthShell footerLabel="Backup codes" maxWidth="medium">
+<AuthShell maxWidth="medium">
 	{#if codes.length > 0}
 		<section class="card codes-card">
 			<header class="card-head">
 				<h1 class="type-headline">Save your backup codes</h1>
 				<p class="type-body muted">
-					Use a code to log in if you forget your password. Each code works once.
+					They’re shown only once, and they’re your only way back in if you forget your password.
+					Each works once.
 				</p>
 			</header>
 
@@ -115,30 +116,19 @@
 				<p class="field-hint status-note" role="status" aria-live="polite">{statusMessage}</p>
 			{/if}
 
-			<div class="warn-strip no-print">
-				<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-					<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0zM12 9v4M12 17h.01" />
-				</svg>
-				<p class="type-body-sm muted">
-					Shown once — only recovery method for now (email reset and passkeys coming soon).
-				</p>
-			</div>
-
 			<label class="check-row compact-check no-print">
 				<input type="checkbox" bind:checked={confirmedSaved} />
-				<span class="type-body">I’ve saved these codes somewhere safe</span>
+				<span>I’ve saved these codes</span>
 			</label>
 
-			<footer class="card-footer no-print">
-				<button
-					type="button"
-					class="btn btn-primary"
-					disabled={!confirmedSaved}
-					onclick={continueToApp}
-				>
-					Continue
-				</button>
-			</footer>
+			<button
+				type="button"
+				class="btn btn-primary btn-block no-print"
+				disabled={!confirmedSaved}
+				onclick={continueToApp}
+			>
+				Continue
+			</button>
 		</section>
 	{/if}
 </AuthShell>
@@ -177,40 +167,25 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: 1fr;
-		gap: var(--space-sm);
-	}
-
-	@media (min-width: 500px) {
-		.codes-grid {
-			grid-template-columns: repeat(2, 1fr);
-		}
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+		gap: 6px;
 	}
 
 	.code-item {
-		padding: 9px 10px;
+		min-width: 0;
+		padding: 7px 6px;
+		overflow-wrap: anywhere;
 		border-radius: var(--radius-md);
 		border: 1px solid var(--color-outline-variant);
 		background-color: var(--color-surface-container-low);
 		text-align: center;
-		font-size: 12px;
-		letter-spacing: 0.03em;
+		font-size: 13px;
 		user-select: all;
-	}
-
-	:global(:root[data-theme='dark']) .code-item {
-		background-color: var(--color-surface-container);
-	}
-
-	@media (prefers-color-scheme: dark) {
-		:global(:root:not([data-theme='light'])) .code-item {
-			background-color: var(--color-surface-container);
-		}
 	}
 
 	.code-actions {
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: var(--space-sm);
 	}
 
@@ -221,29 +196,18 @@
 		}
 	}
 
+	.code-actions .btn {
+		gap: 6px;
+		padding-inline: 8px;
+	}
+
+	.code-actions svg {
+		flex-shrink: 0;
+	}
+
 	.status-note {
 		color: var(--color-primary);
 		font-weight: 500;
-	}
-
-	.warn-strip {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-sm);
-		padding: 10px 12px;
-		border-radius: var(--radius-md);
-		border: 1px solid var(--color-outline-variant);
-		background-color: var(--color-surface-container-low);
-		color: var(--color-on-surface);
-	}
-
-	.warn-strip svg {
-		flex-shrink: 0;
-		margin-top: 1px;
-	}
-
-	.warn-strip p {
-		margin: 0;
 	}
 
 	.compact-check {
@@ -254,19 +218,6 @@
 
 	.compact-check input[type='checkbox'] {
 		margin: 0;
-	}
-
-	.card-footer {
-		display: flex;
-		justify-content: flex-end;
-		padding-top: var(--space-md);
-		border-top: 1px solid var(--color-outline-variant);
-	}
-
-	@media (max-width: 499px) {
-		.card-footer button {
-			width: 100%;
-		}
 	}
 
 	@media print {

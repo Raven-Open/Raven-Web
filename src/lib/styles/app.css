@@ -13,15 +13,11 @@
 	margin: 0;
 }
 
-.page-sub {
-	margin: 4px 0 0;
-	color: var(--color-on-surface-variant);
-}
-
 .stack {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-md);
+	min-width: 0;
 }
 
 .muted {
@@ -60,6 +56,8 @@
 /* Segmented filter matching Stitch: tight inline rounded pill bar */
 .segmented {
 	display: inline-flex;
+	flex-wrap: wrap;
+	max-width: 100%;
 	align-items: center;
 	padding: 3px;
 	gap: 3px;
