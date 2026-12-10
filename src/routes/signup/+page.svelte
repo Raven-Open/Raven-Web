@@ -200,6 +200,15 @@
 				<div class="alert-error" role="alert" aria-live="polite">{formError}</div>
 			{/if}
 
+			<div class="v1-note" role="note">
+				<span class="v1-tag">v1 only</span>
+				<span>
+					StudentVUE is currently required to verify your account (using your school email), because
+					Raven doesn’t send verification emails yet. StudentVUE will become optional once email
+					verification is added.
+				</span>
+			</div>
+
 			<div class="field">
 				<label for="signup-email" class="field-label">School email (your StudentVUE login)</label>
 				<input
@@ -254,6 +263,10 @@
 						<option value={district.id}>{district.name}</option>
 					{/each}
 				</select>
+				<p class="field-hint hint-inline">
+					<span class="v1-tag">v1 only</span>
+					<span>Pleasanton Unified is the only supported district right now. More districts will be added later.</span>
+				</p>
 			</div>
 
 			{#if !needsSeparateStudentvue}
@@ -273,8 +286,11 @@
 					<label class="check-row">
 						<input type="checkbox" bind:checked={trySameForMinga} disabled={submitting} />
 						<span>
-							<span class="check-title">Try my Raven email &amp; password on Minga</span>
-							<span class="field-hint">Saved only once Minga is available.</span>
+							<span class="check-title check-title-row">
+								Try my Raven email &amp; password on Minga
+								<span class="v1-tag">Coming later</span>
+							</span>
+							<span class="field-hint">Not active in v1 — Minga FlexTime auto-signup is planned for a later update.</span>
 						</span>
 					</label>
 				</div>
@@ -298,8 +314,12 @@
 							readonly
 							aria-describedby="sv-username-hint"
 						/>
-						<p id="sv-username-hint" class="field-hint">
-							Pleasanton StudentVUE uses your school email, so this matches the email above.
+						<p id="sv-username-hint" class="field-hint hint-inline">
+							<span class="v1-tag">v1 only</span>
+							<span>
+								Pleasanton StudentVUE uses your school email, so this must match the email above for
+								now. Separate usernames will work once email verification is added.
+							</span>
 						</p>
 					</div>
 
@@ -340,7 +360,7 @@
 				<input type="checkbox" bind:checked={keepLoggedIn} disabled={submitting} />
 				<span>
 					<span class="check-title">Keep me logged in on this device</span>
-					<span class="field-hint">Allows background sync and push notifications on this device.</span>
+					<span class="field-hint">Keeps your session active for background sync (push notifications are planned later).</span>
 				</span>
 			</label>
 
@@ -405,6 +425,19 @@
 		font-size: 14px;
 		font-weight: 500;
 		color: var(--color-on-surface);
+	}
+
+	.check-title-row {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.hint-inline {
+		display: flex;
+		align-items: flex-start;
+		gap: 6px;
 	}
 
 	.studentvue-panel {

@@ -541,7 +541,8 @@
 							<span class="field-label">Share this edit</span>
 						</label>
 						<p class="field-hint" id="edit-share-hint">
-							Classmates can get it as a suggestion. You can switch this on or off at any time,
+							<span class="v1-tag">v1</span> Saves your sharing preference for classmate suggestions when
+							they roll out. You can switch this on or off at any time,
 							{partial ? 'and it takes effect right away.' : 'even after you save.'}
 						</p>
 					</div>

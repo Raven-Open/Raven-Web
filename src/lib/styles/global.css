@@ -353,6 +353,39 @@ body {
 	line-height: 19px;
 }
 
+/* Explicit v1-only behavior markers */
+.v1-tag {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 7px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--color-outline-variant);
+	background-color: var(--color-secondary-container);
+	color: var(--color-on-secondary-container);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 16px;
+	letter-spacing: 0.02em;
+	vertical-align: middle;
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
+.v1-note {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-sm);
+	padding: 10px 12px;
+	border-radius: var(--radius-md);
+	background-color: var(--color-surface-container-low);
+	border: 1px solid var(--color-outline-variant);
+	color: var(--color-on-surface-variant);
+	font-size: 12px;
+	line-height: 18px;
+	margin: 0;
+}
+
 /* Links */
 a.link {
 	color: var(--color-primary);

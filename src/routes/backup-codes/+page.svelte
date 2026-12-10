@@ -97,6 +97,14 @@
 				<p class="field-hint status-note" role="status" aria-live="polite">{statusMessage}</p>
 			{/if}
 
+			<p class="v1-note no-print">
+				<span class="v1-tag">v1 only</span>
+				<span>
+					Backup codes are currently the only way to recover your account if you forget your
+					password. Email reset and passkeys will come later.
+				</span>
+			</p>
+
 			<div class="confirm-section no-print">
 				<label class="check-row">
 					<input type="checkbox" bind:checked={confirmedSaved} />

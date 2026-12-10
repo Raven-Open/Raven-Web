@@ -145,7 +145,7 @@
 			<input type="checkbox" bind:checked={keepLoggedIn} disabled={submitting} />
 			<span>
 				<span class="check-title">Keep me logged in on this device</span>
-				<span class="field-hint">Allows background sync and push notifications on this device.</span>
+				<span class="field-hint">Keeps your session active for background sync (push notifications are planned later).</span>
 			</span>
 		</label>
 
@@ -156,6 +156,14 @@
 		<button type="button" class="btn btn-ghost btn-block" onclick={toggleMode} disabled={submitting}>
 			{useBackupCode ? 'Use my password instead' : 'Use a backup code'}
 		</button>
+
+		<p class="v1-note">
+			<span class="v1-tag">v1 only</span>
+			<span>
+				Password reset and passkey login aren’t available yet — keep your backup codes safe to
+				recover your account.
+			</span>
+		</p>
 
 		<p class="type-body-sm footer-link">
 			New to Raven? <a href="/signup" class="link">Create account</a>

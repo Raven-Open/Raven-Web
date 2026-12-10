@@ -23,7 +23,7 @@
 			<h2 class="type-subtitle">Install Raven on your device</h2>
 			<p class="type-body-sm pwa-text">
 				Raven works as an installable web app. On iPhone, tap <strong>Share</strong> and choose
-				<strong>Add to Home Screen</strong> to install Raven and enable assignment notifications.
+				<strong>Add to Home Screen</strong> to install Raven (push notifications are planned later).
 			</p>
 		</section>
 	</div>

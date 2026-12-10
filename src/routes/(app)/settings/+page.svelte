@@ -175,7 +175,18 @@
 						<dt>Backup codes left</dt>
 						<dd class="tabular-nums">{authStore.user.remaining_backup_codes}</dd>
 					</div>
+					<div>
+						<dt>Privacy mode</dt>
+						<dd>Standard</dd>
+					</div>
 				</dl>
+				<p class="v1-note">
+					<span class="v1-tag">v1 only</span>
+					<span>
+						Standard mode is the only privacy tier right now (your grades, attendance, and school
+						credentials are encrypted at rest). Strict mode is planned later.
+					</span>
+				</p>
 			</section>
 
 			<section class="card stack" aria-labelledby="appearance-h">
@@ -404,7 +415,7 @@
 
 	@media (min-width: 640px) {
 		.summary {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 
 		.session {
