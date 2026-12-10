@@ -1408,43 +1408,6 @@
 		font-size: 12px;
 	}
 
-	.switch {
-		position: relative;
-		display: inline-flex;
-		align-items: center;
-		width: 40px;
-		height: 24px;
-		padding: 2px;
-		border-radius: var(--radius-full);
-		border: 1px solid var(--color-outline-variant);
-		background-color: var(--color-surface-container-high);
-		cursor: pointer;
-		transition:
-			background-color var(--duration-state) var(--ease-state),
-			border-color var(--duration-state) var(--ease-state);
-	}
-
-	.switch.on {
-		background-color: var(--color-primary);
-		border-color: var(--color-primary);
-	}
-
-	.switch-knob {
-		width: 18px;
-		height: 18px;
-		border-radius: var(--radius-full);
-		background-color: var(--color-on-surface-variant);
-		transform: translateX(0);
-		transition:
-			transform var(--duration-state) var(--ease-state),
-			background-color var(--duration-state) var(--ease-state);
-	}
-
-	.switch.on .switch-knob {
-		transform: translateX(16px);
-		background-color: var(--color-on-primary);
-	}
-
 	.switch-label {
 		font-size: 14px;
 		font-weight: 600;

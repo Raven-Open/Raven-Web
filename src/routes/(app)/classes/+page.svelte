@@ -319,8 +319,7 @@
 					<div class="card-menu">
 						<CardMenu
 							label={`Options for ${course.name}`}
-							action="Hide class"
-							onAction={() => setHidden(course, true)}
+							actions={[{ label: 'Hide class', onSelect: () => setHidden(course, true) }]}
 						/>
 					</div>
 				</li>

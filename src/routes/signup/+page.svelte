@@ -26,6 +26,7 @@
 	let districtId = $state('');
 
 	let trySameForStudentvue = $state(true);
+	let trySameForMinga = $state(true);
 	let keepLoggedIn = $state(true);
 
 	let needsSeparateStudentvue = $state(false);
@@ -135,7 +136,7 @@
 				try_same_for_studentvue: !separateStudentvue,
 				studentvue_username: separateStudentvue && studentvuePassword ? trimmedEmail : undefined,
 				studentvue_password: separateStudentvue && studentvuePassword ? studentvuePassword : undefined,
-				try_same_for_minga: false,
+				try_same_for_minga: trySameForMinga,
 				keep_logged_in: keepLoggedIn,
 				device_label: detectDeviceLabel()
 			});
@@ -303,8 +304,8 @@
 					</select>
 				</div>
 
-				{#if !needsSeparateStudentvue}
-					<div class="checks-group">
+				<div class="checks-group">
+					{#if !needsSeparateStudentvue}
 						<label class="check-row compact-check">
 							<input
 								type="checkbox"
@@ -313,16 +314,13 @@
 							/>
 							<span>Try this password on StudentVUE</span>
 						</label>
+					{/if}
 
-						<label class="check-row compact-check unavailable">
-							<input type="checkbox" disabled />
-							<span class="check-title-row">
-								Try it on Minga
-								<span class="coming-pill">Coming soon</span>
-							</span>
-						</label>
-					</div>
-				{/if}
+					<label class="check-row compact-check">
+						<input type="checkbox" bind:checked={trySameForMinga} disabled={submitting} />
+						<span>Try it on Minga</span>
+					</label>
+				</div>
 
 				{#if separateStudentvue}
 					<div class="field">
@@ -536,16 +534,4 @@
 		margin: 0;
 	}
 
-	.unavailable,
-	.unavailable input {
-		cursor: not-allowed;
-		color: var(--color-on-surface-variant);
-	}
-
-	.check-title-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 6px;
-	}
 </style>

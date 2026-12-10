@@ -2,11 +2,10 @@
 	interface Props {
 		/** Accessible name of the button, e.g. "Options for Biology". */
 		label: string;
-		action: string;
-		onAction: () => void;
+		actions: { label: string; onSelect: () => void }[];
 	}
 
-	let { label, action, onAction }: Props = $props();
+	let { label, actions }: Props = $props();
 
 	let open = $state(false);
 	let rootEl = $state<HTMLDivElement | null>(null);
@@ -21,6 +20,11 @@
 			open = false;
 			buttonEl?.focus();
 		}
+	}
+
+	/** Scrolls just enough to show a menu opened near the bottom of the screen. */
+	function reveal(node: HTMLElement) {
+		node.scrollIntoView({ block: 'nearest' });
 	}
 
 	function onFocusOut(event: FocusEvent) {
@@ -47,17 +51,21 @@
 		</svg>
 	</button>
 	{#if open}
-		<div class="pop">
-			<button
-				type="button"
-				class="item"
-				onclick={() => {
-					open = false;
-					onAction();
-				}}
-			>
-				{action}
-			</button>
+		<div class="pop" use:reveal>
+			{#each actions as action (action.label)}
+				<button
+					type="button"
+					class="item"
+					onclick={() => {
+						open = false;
+						// The item is about to disappear; keep keyboard focus on the menu's button.
+						buttonEl?.focus();
+						action.onSelect();
+					}}
+				>
+					{action.label}
+				</button>
+			{/each}
 		</div>
 	{/if}
 </div>
@@ -91,11 +99,14 @@
 		top: calc(100% + 4px);
 		right: 0;
 		z-index: 18;
+		display: flex;
+		flex-direction: column;
 		width: max-content;
 		padding: 4px;
 		border: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-md);
 		background-color: var(--color-popover);
+		scroll-margin-block: 56px 8px;
 	}
 
 	.item {
@@ -107,11 +118,19 @@
 		color: var(--color-on-surface);
 		font-family: var(--font-sans);
 		font-size: 14px;
+		text-align: left;
 		cursor: pointer;
 	}
 
 	.item:hover {
 		background-color: var(--color-surface-container-high);
+	}
+
+	/* Clear of the bottom nav. */
+	@media (max-width: 1023px) {
+		.pop {
+			scroll-margin-bottom: calc(72px + env(safe-area-inset-bottom));
+		}
 	}
 
 	@media (max-width: 767px) {

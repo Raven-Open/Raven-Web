@@ -1,0 +1,99 @@
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { ApiError } from '$lib/api/client';
+	import { connectMinga } from '$lib/api/minga';
+	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
+
+	interface Props {
+		initialEmail: string;
+		/** The saved login stopped working, as opposed to never having signed in. */
+		relogin: boolean;
+		onConnected: () => void;
+	}
+
+	let { initialEmail, relogin, onConnected }: Props = $props();
+
+	let email = $state(untrack(() => initialEmail));
+	let password = $state('');
+	let busy = $state(false);
+	let error = $state<string | null>(null);
+
+	async function submit(event: SubmitEvent) {
+		event.preventDefault();
+		if (busy) return;
+		if (!email.trim() || !password) {
+			error = 'Enter your Minga email and password.';
+			return;
+		}
+		busy = true;
+		error = null;
+		try {
+			await connectMinga(email.trim(), password);
+			password = '';
+			onConnected();
+		} catch (err) {
+			if (await redirectIfUnauthorized(err)) return;
+			error =
+				err instanceof ApiError && err.status === 429
+					? 'Too many sign-in attempts. Try again in a while.'
+					: errorMessage(err, 'Could not sign in to Minga. Try again.');
+		} finally {
+			busy = false;
+		}
+	}
+</script>
+
+<section class="card stack" aria-labelledby="minga-h">
+	<div>
+		<h2 id="minga-h" class="type-title">{relogin ? 'Sign in to Minga again' : 'Sign in to Minga'}</h2>
+		<p class="type-body muted intro">
+			{relogin
+				? 'Auto-signup is paused until you do.'
+				: 'Pick a class once and Raven signs you up every time it’s offered. Your Minga password is saved encrypted.'}
+		</p>
+	</div>
+	<form class="stack" onsubmit={submit} novalidate>
+		{#if error}
+			<div id="minga-error" class="alert-error" role="alert">{error}</div>
+		{/if}
+		<div class="field">
+			<label class="field-label" for="minga-email">Minga email</label>
+			<input
+				id="minga-email"
+				class="input"
+				type="email"
+				autocomplete="off"
+				bind:value={email}
+				disabled={busy}
+				aria-describedby={error ? 'minga-error' : undefined}
+				required
+			/>
+		</div>
+		<div class="field">
+			<label class="field-label" for="minga-password">Minga password</label>
+			<input
+				id="minga-password"
+				class="input"
+				type="password"
+				autocomplete="off"
+				bind:value={password}
+				disabled={busy}
+				aria-describedby={error ? 'minga-error' : undefined}
+				required
+			/>
+		</div>
+		<button type="submit" class="btn btn-primary" disabled={busy}>
+			{busy ? 'Signing in…' : 'Sign in'}
+		</button>
+	</form>
+</section>
+
+<style>
+	h2 {
+		margin: 0;
+	}
+
+	.intro {
+		margin: 4px 0 0;
+	}
+</style>

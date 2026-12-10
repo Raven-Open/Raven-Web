@@ -48,11 +48,11 @@
 		{ href: '/home', label: 'Home', icon: 'home', soon: true },
 		{ href: '/classes', label: 'Classes', icon: 'classes' },
 		{ href: '/attendance', label: 'Attendance', icon: 'attendance' },
-		{ href: '/flextime', label: 'FlexTime', icon: 'flextime', soon: true }
+		{ href: '/flextime', label: 'FlexTime', icon: 'flextime' }
 	];
 	const settingsItem: NavItem = { href: '/settings', label: 'Settings', icon: 'settings' };
 	// Phones only have room for what works today.
-	const mobileNav: NavItem[] = [mainNav[1], mainNav[2], settingsItem];
+	const mobileNav: NavItem[] = [mainNav[1], mainNav[2], mainNav[3], settingsItem];
 
 	const path = $derived(page.url.pathname);
 	const collapsed = $derived(uiStore.sidebarCollapsed);
@@ -343,6 +343,9 @@
 						<RavenMark size={26} />
 					</a>
 					<h1 class="topbar-title">{trail[0].label}</h1>
+					{#if path.startsWith('/flextime')}
+						<span class="topbar-pill">Minga auto-signup</span>
+					{/if}
 				{:else}
 					<nav class="crumbs" aria-label="Breadcrumb">
 						<ol>
@@ -675,6 +678,18 @@
 		text-overflow: ellipsis;
 	}
 
+	.topbar-pill {
+		flex-shrink: 0;
+		padding: 2px 8px;
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-full);
+		color: var(--color-on-surface-variant);
+		font-size: 12px;
+		font-weight: 500;
+		line-height: 16px;
+		white-space: nowrap;
+	}
+
 	.sync-btn {
 		flex-shrink: 0;
 		padding: 6px 2px;
@@ -751,7 +766,7 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: repeat(4, minmax(0, 1fr));
 	}
 
 	.bottom-nav a {
