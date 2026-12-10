@@ -21,6 +21,8 @@
 		type SvAssignment
 	} from '$lib/api/studentvue';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
+	import { authStore } from '$lib/stores/auth.svelte';
+	import { runDevManualAudit } from '$lib/api/classroom';
 	import AnnouncementsPanel from '$lib/components/classroom/AnnouncementsPanel.svelte';
 	import ClassroomUnlinked from '$lib/components/classroom/ClassroomUnlinked.svelte';
 	import ClassworkPanel from '$lib/components/classroom/ClassworkPanel.svelte';
@@ -83,6 +85,9 @@
 	/** Which paired Classroom class is showing, when there are several. */
 	let gcPick = $state<string | null>(null);
 
+	let devBusy = $state(false);
+	let devStatus = $state('');
+
 	let hypoOn = $state(false);
 	let edits = $state<Record<string, HypotheticalEdit>>({});
 	let additions = $state<HypotheticalAddition[]>([]);
@@ -135,6 +140,7 @@
 		announcementsSeen = false;
 		matching = null;
 		gcPick = null;
+		devStatus = '';
 		untrack(() => void start(id));
 	});
 
@@ -283,6 +289,45 @@
 			document.getElementById(focusId)?.focus();
 		}
 	}
+
+	// ---- Dev tools ----
+
+	/** Runs one call and reports it in a line with its latency. */
+	async function runDev(label: string, task: () => Promise<string>) {
+		if (devBusy) return;
+		devBusy = true;
+		const id = courseId;
+		devStatus = `${label}: running…`;
+		const started = performance.now();
+		const took = () => `${Math.round(performance.now() - started)} ms`;
+		try {
+			const result = await task();
+			if (id === courseId) devStatus = `${label}: ${result} (${took()})`;
+		} catch (err) {
+			if (id === courseId) devStatus = `${label}: failed, ${errorMessage(err, 'unknown error')} (${took()})`;
+			await redirectIfUnauthorized(err);
+		} finally {
+			devBusy = false;
+		}
+	}
+
+	const runAssignmentMatch = () =>
+		runDev('Assignment match', async () => {
+			const id = courseId;
+			const mine = ++matchToken;
+			const res = await getAssignmentMatching(id, matchPeriod ?? null);
+			if (mine === matchToken) matching = res;
+			return `${res.linked_courses.length} linked classes, ${res.links.length} links, ${res.suggestions.length} suggestions`;
+		});
+
+	const runAudit = () =>
+		runDev('Manual audit', async () => {
+			const r = await runDevManualAudit();
+			const detail = `version ${r.version_number ?? 'none'}, approved ${r.approved_version ?? 'none'}, ${r.deployments_seen} deployments, ${r.skipped_deployments.length} skipped`;
+			return r.ok ? `ok, ${detail}` : `not ok, ${r.error ?? 'no error given'}, ${detail}`;
+		});
+
+	const syncSv = () => runDev('Sync SV', async () => `${await studentVueStore.sync()} classes`);
 
 	// ---- Calculations ----
 
@@ -607,6 +652,23 @@
 	</div>
 {/snippet}
 
+{#snippet devBar()}
+	{#if authStore.user?.is_dev === true}
+		<div class="dev-tools">
+			<div class="dev-row" role="group" aria-label="Dev tools">
+				<button type="button" class="btn btn-dev btn-sm" disabled={devBusy} onclick={runAssignmentMatch}>
+					Run assignment match
+				</button>
+				<button type="button" class="btn btn-dev btn-sm" disabled={devBusy} onclick={runAudit}>
+					Manual audit
+				</button>
+				<button type="button" class="btn btn-dev btn-sm" disabled={devBusy} onclick={syncSv}>Sync SV</button>
+			</div>
+			<p class="dev-status" role="status">{devStatus}</p>
+		</div>
+	{/if}
+{/snippet}
+
 {#snippet classroomSwitch()}
 	{#if linkedGcIds.length > 1}
 		<select
@@ -707,6 +769,7 @@
 		<p class="type-body-sm muted meta-line">{meta}</p>
 	{/if}
 
+	{@render devBar()}
 	{@render tabList(accentVar(gcCourse.name))}
 	{@render classroomPanels()}
 {:else if data}
@@ -748,6 +811,7 @@
 		<p class="type-body-sm muted meta-line">{meta}</p>
 	{/if}
 
+	{@render devBar()}
 	{@render tabList(accentVar(data.class_name))}
 
 	{@render classroomPanels()}
@@ -1120,6 +1184,13 @@
 
 	.meta-line {
 		margin: 0 0 var(--space-sm);
+	}
+
+	.dev-tools {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-xs);
+		margin-bottom: var(--space-sm);
 	}
 
 	.overall-inline {

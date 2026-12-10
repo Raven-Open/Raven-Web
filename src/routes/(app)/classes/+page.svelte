@@ -5,6 +5,8 @@
 	import { accentVar, classAccent, type ClassAccent } from '$lib/classes/accent';
 	import { formatPercent } from '$lib/format';
 	import type { CourseListItem } from '$lib/api/studentvue';
+	import { refreshClassroomCourses } from '$lib/api/classroom';
+	import { getCourseMatching } from '$lib/api/matching';
 	import FilterMenu from '$lib/components/FilterMenu.svelte';
 
 	type Source = 'all' | 'gc' | 'sv';
@@ -12,6 +14,8 @@
 	let query = $state('');
 	let source = $state<Source>('all');
 	let loadError = $state<string | null>(null);
+	let devBusy = $state(false);
+	let devStatus = $state('');
 
 	const filters: { value: Source; label: string }[] = [
 		{ value: 'all', label: 'All' },
@@ -52,6 +56,40 @@
 	$effect(() => {
 		if (!store.loaded && !store.loading && !loadError) void reload();
 	});
+
+	/** Dev accounts: run one call and report it in a line with its latency. */
+	async function runDev(label: string, task: () => Promise<string>) {
+		if (devBusy) return;
+		devBusy = true;
+		devStatus = `${label}: running…`;
+		const started = performance.now();
+		const took = () => `${Math.round(performance.now() - started)} ms`;
+		try {
+			const result = await task();
+			devStatus = `${label}: ${result} (${took()})`;
+		} catch (err) {
+			devStatus = `${label}: failed, ${errorMessage(err, 'unknown error')} (${took()})`;
+			await redirectIfUnauthorized(err);
+		} finally {
+			devBusy = false;
+		}
+	}
+
+	const syncSv = () => runDev('Sync SV', async () => `${await store.sync()} classes`);
+
+	const refreshGc = () =>
+		runDev('Refresh GC', async () => {
+			const res = await refreshClassroomCourses();
+			await store.refresh();
+			return `${res.courses_count} classes`;
+		});
+
+	const runCourseMatch = () =>
+		runDev('Course match', async () => {
+			const res = await getCourseMatching();
+			await store.refresh();
+			return `${res.links.length} links, ${res.suggestions.length} suggestions, ${res.rejections.length} rejected`;
+		});
 
 	// A source label only tells you something when the list mixes both sources.
 	const mixedSources = $derived(new Set(store.courses.map((c) => c.source)).size > 1);
@@ -116,6 +154,20 @@
 			<button type="button" class="btn btn-secondary btn-sm" onclick={() => authStore.dismissNotice()}>
 				Dismiss
 			</button>
+		</div>
+	{/if}
+
+	{#if authStore.user?.is_dev === true}
+		<div class="dev-tools">
+			<div class="dev-row" role="group" aria-label="Dev tools">
+				<button type="button" class="btn btn-dev btn-sm" disabled={devBusy} onclick={syncSv}>Sync SV</button>
+				<button type="button" class="btn btn-dev btn-sm" disabled={devBusy} onclick={refreshGc}>Refresh GC</button>
+				<button type="button" class="btn btn-dev btn-sm" disabled={devBusy} onclick={runCourseMatch}>
+					Run course match
+				</button>
+				<a href="/settings/classroom" class="btn btn-dev btn-sm">Classroom debug</a>
+			</div>
+			<p class="dev-status" role="status">{devStatus}</p>
 		</div>
 	{/if}
 
@@ -234,6 +286,12 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-md);
+	}
+
+	.dev-tools {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-xs);
 	}
 
 	.controls {

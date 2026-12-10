@@ -155,10 +155,41 @@ export function syncStudentVue(): Promise<SyncResponse> {
 	return apiRequest<SyncResponse>('/api/v1/sync/studentvue', { method: 'POST' });
 }
 
-/** `PUT /api/v1/studentvue/credentials`: replaces the saved StudentVUE password after verifying it. */
-export function updateStudentVuePassword(password: string): Promise<{ studentvue_connected: boolean }> {
-	return apiRequest<{ studentvue_connected: boolean }>('/api/v1/studentvue/credentials', {
+/** `GET /api/v1/studentvue/credentials`: the saved login, never the password. */
+export interface StudentVueCredentialInfo {
+	connected: boolean;
+	district_id: string | null;
+	username: string | null;
+}
+
+export interface StudentVueCredentialsUpdate {
+	password: string;
+	username?: string;
+	district_id?: string;
+	/** Dev accounts only: save without trying the login on the portal. */
+	skip_verify?: boolean;
+}
+
+export interface StudentVueCredentialsUpdateResponse {
+	updated: boolean;
+	username?: string;
+	district_id?: string;
+}
+
+export function getStudentVueCredentials(signal?: AbortSignal): Promise<StudentVueCredentialInfo> {
+	return apiRequest<StudentVueCredentialInfo>('/api/v1/studentvue/credentials', { signal });
+}
+
+/** `PUT /api/v1/studentvue/credentials`: replaces the saved StudentVUE login after verifying it. */
+export function updateStudentVueCredentials(
+	payload: StudentVueCredentialsUpdate
+): Promise<StudentVueCredentialsUpdateResponse> {
+	return apiRequest<StudentVueCredentialsUpdateResponse>('/api/v1/studentvue/credentials', {
 		method: 'PUT',
-		body: { password }
+		body: payload
 	});
+}
+
+export function updateStudentVuePassword(password: string): Promise<StudentVueCredentialsUpdateResponse> {
+	return updateStudentVueCredentials({ password });
 }

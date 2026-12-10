@@ -108,7 +108,8 @@
 			formError = 'Complete the verification check before continuing.';
 			return;
 		}
-		if (separateStudentvue && !studentvuePassword) {
+		// With the box simply unchecked, the server decides whether StudentVUE is required.
+		if (needsSeparateStudentvue && !studentvuePassword) {
 			formError = 'Enter your StudentVUE password to connect your account.';
 			return;
 		}
@@ -122,8 +123,8 @@
 				nonce,
 				recaptcha_token: recaptchaToken,
 				try_same_for_studentvue: !separateStudentvue,
-				studentvue_username: separateStudentvue ? trimmedEmail : undefined,
-				studentvue_password: separateStudentvue ? studentvuePassword : undefined,
+				studentvue_username: separateStudentvue && studentvuePassword ? trimmedEmail : undefined,
+				studentvue_password: separateStudentvue && studentvuePassword ? studentvuePassword : undefined,
 				try_same_for_minga: false,
 				keep_logged_in: keepLoggedIn,
 				device_label: detectDeviceLabel()
@@ -142,12 +143,14 @@
 					err.message ||
 					'Your Raven password did not work on StudentVUE. Enter your StudentVUE login below.';
 				recaptchaRef?.reset();
+				submitting = false; // A disabled input can't take focus.
 				await tick();
 				studentvuePasswordInput?.focus();
 			} else if (err instanceof ApiError) {
 				formError = err.message;
 				if (err.code === 'studentvue_required') {
 					trySameForStudentvue = false;
+					submitting = false; // A disabled input can't take focus.
 					await tick();
 					studentvuePasswordInput?.focus();
 				}

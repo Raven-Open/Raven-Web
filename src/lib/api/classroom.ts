@@ -5,7 +5,34 @@ export interface ClassroomStatus {
 	connected: boolean;
 	service_account_email: string | null;
 	script_id_hint: string | null;
+	/** A script that was filled but not yet connected. */
+	pending_script_id?: string | null;
 }
+
+/** `POST /api/v1/classroom/dev/audit`. */
+export interface ManualAuditReport {
+	ok: boolean;
+	script_id_hint: string | null;
+	deployments_seen: number;
+	deployment_id_hint: string | null;
+	version_number: number | null;
+	approved_version: string | null;
+	update_time: string | null;
+	error: string | null;
+	skipped_deployments: string[];
+	elapsed_ms: number;
+}
+
+/** `POST /api/v1/classroom/dev/exec-test`. */
+export interface DevExecTestResult {
+	ok: boolean;
+	action: string;
+	elapsed_ms: number;
+	courses_count: number | null;
+	error: string | null;
+}
+
+export type DevExecAction = 'listCourses' | 'installPushTrigger';
 
 export interface ClassroomInspectResponse {
 	script_id: string;
@@ -160,6 +187,22 @@ export function refreshClassroomCourses(): Promise<ClassroomRefreshResponse> {
 
 export function disconnectClassroom(): Promise<void> {
 	return apiRequest<void>('/api/v1/classroom/connection', { method: 'DELETE' });
+}
+
+/** Dev accounts only: runs the deployment audit on demand. */
+export function runDevManualAudit(scriptUrlOrId?: string): Promise<ManualAuditReport> {
+	return apiRequest<ManualAuditReport>('/api/v1/classroom/dev/audit', {
+		method: 'POST',
+		body: scriptUrlOrId ? { script_url_or_id: scriptUrlOrId } : {}
+	});
+}
+
+/** Dev accounts only: calls one action on the student's `/exec` through the server. */
+export function runDevExecTest(action?: DevExecAction): Promise<DevExecTestResult> {
+	return apiRequest<DevExecTestResult>('/api/v1/classroom/dev/exec-test', {
+		method: 'POST',
+		body: { action }
+	});
 }
 
 export function getClasswork(courseId: string, signal?: AbortSignal): Promise<ClassworkResponse> {

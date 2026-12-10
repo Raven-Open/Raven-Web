@@ -7,11 +7,14 @@
 		getClassroomStatus,
 		inspectClassroomScript,
 		refreshClassroomCourses,
+		runDevExecTest,
+		runDevManualAudit,
 		type ClassroomInspectResponse,
 		type ClassroomStatus
 	} from '$lib/api/classroom';
 	import { ApiError } from '$lib/api/client';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
+	import { authStore } from '$lib/stores/auth.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 
 	type Step = 1 | 2 | 3 | 4;
@@ -48,6 +51,11 @@
 	let disconnectError = $state<string | null>(null);
 	let notice = $state('');
 
+	const isDev = $derived(authStore.user?.is_dev === true);
+	let devBusy = $state(false);
+	let devSummary = $state('');
+	let devLog = $state<string[]>([]);
+
 	const email = $derived(status?.service_account_email ?? null);
 	const connected = $derived(status?.connected === true);
 	const scriptEditorUrl = $derived(
@@ -59,6 +67,11 @@
 		loadError = null;
 		try {
 			status = await getClassroomStatus();
+			const pending = isDev ? status.pending_script_id : null;
+			if (pending) {
+				scriptInput ||= pending;
+				scriptId ??= pending;
+			}
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
 			loadError = errorMessage(err, 'Could not check your Google Classroom connection.');
@@ -233,6 +246,121 @@
 		await tick();
 		document.getElementById('disconnect-open')?.focus();
 	}
+
+	// ---- Dev step-by-step: each call runs on its own and shows its raw result ----
+
+	/** The link or ID in the box, falling back to the script the wizard already knows. */
+	function devScriptValue(): string {
+		return scriptInput.trim() || (scriptId ?? '');
+	}
+
+	/** `/connect` takes a bare ID, so pull it out of a pasted link. */
+	function toScriptId(value: string): string {
+		return /\/(?:d|projects)\/([A-Za-z0-9_-]+)/.exec(value)?.[1] ?? value;
+	}
+
+	function requireScript(): string {
+		const value = devScriptValue();
+		if (!value) throw new Error('Enter a script link or ID first.');
+		return value;
+	}
+
+	async function runDev(label: string, task: () => Promise<unknown>) {
+		if (devBusy) return;
+		devBusy = true;
+		devSummary = `${label}: running…`;
+		const started = performance.now();
+		let ok = true;
+		let body: string;
+		let failure: unknown = null;
+		try {
+			const result = await task();
+			// The audit and /exec test report their own failures in a successful response.
+			ok = (result as { ok?: boolean } | null)?.ok !== false;
+			body = JSON.stringify(result ?? null, null, 2);
+		} catch (err) {
+			ok = false;
+			failure = err;
+			body =
+				err instanceof ApiError
+					? JSON.stringify({ status: err.status, code: err.code, message: err.message }, null, 2)
+					: errorMessage(err, 'Unknown error');
+		}
+		devSummary = `${label}: ${ok ? 'ok' : 'failed'} in ${Math.round(performance.now() - started)} ms`;
+		devLog = [`${devSummary}\n${body}`, ...devLog].slice(0, 20);
+		devBusy = false;
+		if (failure) await redirectIfUnauthorized(failure);
+	}
+
+	/** After a step that changes the connection: reload status and the class list. */
+	function syncAfterDevChange() {
+		void studentVueStore.refresh().catch(() => {});
+		void loadStatus();
+	}
+
+	const devSteps: { label: string; task: () => Promise<unknown> }[] = [
+		{
+			label: '1. Inspect',
+			task: async () => {
+				const res = await inspectClassroomScript(requireScript());
+				scriptId = res.script_id;
+				return res;
+			}
+		},
+		{
+			label: '2. Fill script',
+			task: async () => {
+				const res = await fillClassroomScript(requireScript());
+				scriptId = res.script_id;
+				fillError = null;
+				return res;
+			}
+		},
+		{
+			label: '3. Connect (no audit)',
+			task: async () => {
+				const res = await connectClassroom(toScriptId(requireScript()));
+				if (res.connected) {
+					connectedCount = res.courses_count;
+					syncAfterDevChange();
+				}
+				return res;
+			}
+		},
+		{ label: 'Manual audit', task: () => runDevManualAudit(devScriptValue() || undefined) },
+		{ label: 'Test /exec (listCourses)', task: () => runDevExecTest('listCourses') },
+		{ label: 'Test trigger', task: () => runDevExecTest('installPushTrigger') },
+		{
+			label: 'Refresh classes',
+			task: async () => {
+				const res = await refreshClassroomCourses();
+				connectedCount = res.courses_count;
+				void studentVueStore.refresh().catch(() => {});
+				return res;
+			}
+		},
+		{
+			label: 'Disconnect',
+			task: async () => {
+				await disconnectClassroom();
+				// The link stays in the box so the steps can be run again.
+				confirmingDisconnect = false;
+				connectedCount = null;
+				inspected = null;
+				step = 1;
+				syncAfterDevChange();
+				return { disconnected: true };
+			}
+		}
+	];
+
+	function jumpToStep(n: Step) {
+		const value = devScriptValue();
+		if (value) scriptId = toScriptId(value);
+		fillError = null;
+		connectError = null;
+		void goTo(n);
+	}
 </script>
 
 <svelte:head>
@@ -303,21 +431,38 @@
 			{/if}
 		</section>
 	{:else}
-		<section class="card stack mobile-gate" aria-labelledby="desktop-only-h">
-			<h2 id="desktop-only-h" class="type-title">Set up Google Classroom on a computer</h2>
-			<p class="type-body muted">
-				Google Apps Script requires a desktop browser. Open Raven on a computer to connect Classroom.
-			</p>
-			<div class="actions">
-				<button type="button" class="btn btn-secondary" disabled>Set up Google Classroom</button>
-				<a href="/settings" class="btn btn-ghost">Back to settings</a>
-			</div>
-		</section>
+		{#if !isDev}
+			<section class="card stack mobile-gate" aria-labelledby="desktop-only-h">
+				<h2 id="desktop-only-h" class="type-title">Set up Google Classroom on a computer</h2>
+				<p class="type-body muted">
+					Google Apps Script requires a desktop browser. Open Raven on a computer to connect Classroom.
+				</p>
+				<div class="actions">
+					<button type="button" class="btn btn-secondary" disabled>Set up Google Classroom</button>
+					<a href="/settings" class="btn btn-ghost">Back to settings</a>
+				</div>
+			</section>
+		{/if}
 
-		<div class="desktop-wizard stack">
+		<div class="desktop-wizard stack" class:any-screen={isDev}>
 		<p class="type-body muted intro">
 			About two minutes, once. Raven only reads Classroom; it never turns work in for you.
 		</p>
+
+		{#if isDev}
+			<div class="dev-row" role="group" aria-label="Jump to step (dev)">
+				{#each steps as s (s.n)}
+					<button
+						type="button"
+						class="btn btn-dev btn-sm"
+						aria-pressed={step === s.n}
+						onclick={() => jumpToStep(s.n)}
+					>
+						Step {s.n}
+					</button>
+				{/each}
+			</div>
+		{/if}
 
 		<ol class="steps">
 			{#each steps as s (s.n)}
@@ -330,6 +475,15 @@
 						</h2>
 						{#if state === 'done'}
 							<span class="badge">Done</span>
+							{#if s.n !== 2 && !filling && !connecting}
+								<button
+									type="button"
+									class="btn btn-ghost btn-sm step-back"
+									onclick={() => goTo(s.n)}
+								>
+									Back
+								</button>
+							{/if}
 						{/if}
 					</div>
 
@@ -394,6 +548,11 @@
 												<button type="submit" class="btn btn-primary" disabled={!email || !scriptInput.trim() || inspecting || filling}>
 													{inspecting ? 'Checking script…' : 'Check script'}
 												</button>
+												{#if scriptId}
+													<button type="button" class="btn btn-secondary" onclick={() => goTo(3)}>
+														Continue to step 3
+													</button>
+												{/if}
 											</div>
 										{/if}
 									</form>
@@ -454,6 +613,11 @@
 								<div class="actions">
 									<button type="button" class="btn btn-primary" onclick={() => goTo(1)}>Back to step 1</button>
 								</div>
+							{:else if isDev && !filling}
+								<p class="type-body muted">Nothing is running. Use “2. Fill script” below.</p>
+								<div class="actions">
+									<button type="button" class="btn btn-secondary" onclick={() => goTo(1)}>Back to step 1</button>
+								</div>
 							{:else}
 								<p class="type-body muted" role="status">Raven is adding its code to your script…</p>
 							{/if}
@@ -484,6 +648,7 @@
 							</ol>
 							<div class="actions">
 								<button type="button" class="btn btn-primary" onclick={() => goTo(4)}>I’ve deployed it</button>
+								<button type="button" class="btn btn-secondary" onclick={() => goTo(1)}>Back to step 1</button>
 							</div>
 						</div>
 					{:else if state === 'current' && s.n === 4}
@@ -510,6 +675,41 @@
 			{/each}
 		</ol>
 		</div>
+	{/if}
+
+	{#if isDev && !(loading && !status)}
+		<section class="card dev-card stack" aria-labelledby="dev-steps-h">
+			<h2 id="dev-steps-h" class="type-subtitle">Dev step-by-step</h2>
+			<div class="field">
+				<label class="field-label" for="dev-script">Script link or ID</label>
+				<input
+					id="dev-script"
+					class="input"
+					type="text"
+					inputmode="url"
+					autocomplete="off"
+					autocapitalize="off"
+					spellcheck="false"
+					bind:value={scriptInput}
+					oninput={() => {
+						inspected = null;
+						inspectError = null;
+					}}
+				/>
+			</div>
+			<div class="dev-row">
+				{#each devSteps as s (s.label)}
+					<button type="button" class="btn btn-dev" disabled={devBusy} onclick={() => runDev(s.label, s.task)}>
+						{s.label}
+					</button>
+				{/each}
+			</div>
+			<p class="dev-status" role="status">{devSummary}</p>
+			{#if devLog.length > 0}
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard users need to scroll it) -->
+				<pre class="dev-log" role="region" aria-label="Dev step log, newest first" tabindex="0">{devLog.join('\n\n')}</pre>
+			{/if}
+		</section>
 	{/if}
 </div>
 
@@ -700,6 +900,16 @@
 	}
 	.desktop-wizard {
 		display: none;
+	}
+
+	.desktop-wizard.any-screen {
+		display: flex;
+	}
+
+	/* The current step is outlined, not just announced. */
+	[aria-pressed='true'].btn-dev {
+		outline: 2px solid var(--color-on-surface);
+		outline-offset: 1px;
 	}
 
 	@media (min-width: 768px) {

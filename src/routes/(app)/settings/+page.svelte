@@ -1,11 +1,18 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { getSessions, revokeSession, type SessionInfo } from '$lib/api/auth';
+	import { getMe, getSessions, revokeSession, type SessionInfo } from '$lib/api/auth';
 	import { ApiError } from '$lib/api/client';
+	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { authStore } from '$lib/stores/auth.svelte';
-	import { getClassroomStatus, type ClassroomStatus } from '$lib/api/classroom';
-	import { updateStudentVuePassword } from '$lib/api/studentvue';
+	import { getClassroomStatus, refreshClassroomCourses, type ClassroomStatus } from '$lib/api/classroom';
+	import { getCourseMatching } from '$lib/api/matching';
+	import {
+		getStudentVueCredentials,
+		updateStudentVueCredentials,
+		updateStudentVuePassword
+	} from '$lib/api/studentvue';
+	import { VERSION_STORAGE_KEY } from '$lib/pwa/updater';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { themeStore } from '$lib/stores/theme.svelte';
 	import InfoTip from '$lib/components/InfoTip.svelte';
@@ -23,6 +30,15 @@
 	let svStatus = $state('');
 	let classroom = $state<ClassroomStatus | null>(null);
 	let classroomChecked = $state(false);
+
+	const isDev = $derived(authStore.user?.is_dev === true);
+	let svUsername = $state('');
+	let svSkipVerify = $state(false);
+	let svSyncing = $state(false);
+	let svSyncResult = $state('');
+	let devBusy = $state(false);
+	let devSummary = $state('');
+	let devOutput = $state('');
 
 	const dateFormat = new Intl.DateTimeFormat(undefined, {
 		dateStyle: 'medium',
@@ -49,6 +65,7 @@
 				await goto('/login', { replaceState: true });
 				return;
 			}
+			if (user.is_dev === true) void loadStudentVueLogin();
 			await loadSessions();
 		} catch (err) {
 			if (err instanceof ApiError && err.status === 401) {
@@ -90,22 +107,122 @@
 		}
 	}
 
+	async function loadStudentVueLogin() {
+		try {
+			const info = await getStudentVueCredentials();
+			if (!svUsername) svUsername = info.username ?? '';
+		} catch (err) {
+			if (await redirectIfUnauthorized(err)) return;
+			svError = `Couldn't load the saved StudentVUE login. ${describeError(err)}`;
+		}
+	}
+
+	function describeError(err: unknown): string {
+		if (err instanceof ApiError) return `${err.status} ${err.code}: ${err.message}`;
+		return errorMessage(err, 'Unknown error');
+	}
+
+	function elapsed(since: number): number {
+		return Math.round(performance.now() - since);
+	}
+
+	async function syncStudentVueNow() {
+		if (svSyncing) return;
+		svSyncing = true;
+		svSyncResult = 'Syncing…';
+		const started = performance.now();
+		try {
+			const count = await studentVueStore.sync();
+			svSyncResult = `Synced ${count} classes in ${elapsed(started)} ms`;
+		} catch (err) {
+			svSyncResult = `Sync failed in ${elapsed(started)} ms. ${describeError(err)}`;
+			await redirectIfUnauthorized(err);
+		} finally {
+			svSyncing = false;
+		}
+	}
+
+	async function runDev(label: string, task: () => Promise<unknown>) {
+		if (devBusy) return;
+		devBusy = true;
+		devSummary = `${label}: running…`;
+		devOutput = '';
+		const started = performance.now();
+		try {
+			const result = await task();
+			devSummary = `${label}: ok in ${elapsed(started)} ms`;
+			devOutput = JSON.stringify(result, null, 2);
+		} catch (err) {
+			devSummary = `${label}: failed in ${elapsed(started)} ms`;
+			devOutput = describeError(err);
+			await redirectIfUnauthorized(err);
+		} finally {
+			devBusy = false;
+		}
+	}
+
+	const devSteps: { label: string; task: () => Promise<unknown> }[] = [
+		{ label: 'Check /auth/me', task: () => getMe() },
+		{
+			label: 'Sync StudentVUE',
+			task: async () => {
+				const courses_count = await studentVueStore.sync();
+				return { courses_count, last_synced_at: studentVueStore.lastSyncedAt };
+			}
+		},
+		{
+			label: 'Refresh Classroom',
+			task: async () => {
+				const res = await refreshClassroomCourses();
+				void studentVueStore.refresh().catch(() => {});
+				return res;
+			}
+		},
+		{ label: 'Run course matching', task: () => getCourseMatching() },
+		{
+			label: 'Clear PWA version key',
+			task: async () => {
+				localStorage.removeItem(VERSION_STORAGE_KEY);
+				return { removed: VERSION_STORAGE_KEY };
+			}
+		}
+	];
+
 	async function saveStudentVuePassword(event: SubmitEvent) {
 		event.preventDefault();
 		if (!svPassword || svSaving) return;
 		svSaving = true;
 		svError = null;
 		svStatus = '';
+		const started = performance.now();
+		// An unverified save says nothing about whether the worker can log in.
+		const skipped = isDev && svSkipVerify;
 		try {
-			await updateStudentVuePassword(svPassword);
+			if (isDev) {
+				await updateStudentVueCredentials({
+					username: svUsername.trim() || undefined,
+					password: svPassword,
+					district_id: 'ca-pleas',
+					skip_verify: svSkipVerify
+				});
+				svStatus = skipped
+					? `StudentVUE login saved without a portal check (${elapsed(started)} ms).`
+					: `StudentVUE login updated (${elapsed(started)} ms). Background sync is resuming.`;
+			} else {
+				await updateStudentVuePassword(svPassword);
+				svStatus = 'StudentVUE password updated. Background sync is resuming.';
+			}
 			svPassword = '';
-			svStatus = 'StudentVUE password updated. Background sync is resuming.';
 			// The worker clears the banner flag once its own login succeeds.
-			studentVueStore.workerNeedsRelogin = false;
+			if (!skipped) studentVueStore.workerNeedsRelogin = false;
 		} catch (err) {
 			if (err instanceof ApiError && err.status === 401) {
 				authStore.setUser(null);
 				await goto('/login', { replaceState: true });
+				return;
+			}
+			if (isDev) {
+				svError = `${describeError(err)} (${elapsed(started)} ms)`;
 				return;
 			}
 			svError =
@@ -203,6 +320,8 @@
 						Checking…
 					{:else if classroom?.connected}
 						Connected
+					{:else if classroom && isDev}
+						Not connected
 					{:else if classroom}
 						<span class="desktop-only">Not connected</span>
 						<span class="mobile-only">Set up Google Classroom on a computer</span>
@@ -214,6 +333,10 @@
 			{#if classroom?.connected}
 				<a href="/settings/classroom" class="btn btn-secondary btn-sm">
 					Manage<span class="sr-only"> Google Classroom</span>
+				</a>
+			{:else if isDev}
+				<a href="/settings/classroom" class="btn btn-dev btn-sm">
+					Set up<span class="sr-only"> Google Classroom</span>
 				</a>
 			{:else}
 				<a href="/settings/classroom" class="btn btn-secondary btn-sm desktop-only">
@@ -227,14 +350,29 @@
 
 		<section id="studentvue" class="card stack" aria-labelledby="studentvue-h">
 			<div class="title-tip">
-				<h2 id="studentvue-h" class="type-subtitle">StudentVUE password</h2>
+				<h2 id="studentvue-h" class="type-subtitle">{isDev ? 'StudentVUE login' : 'StudentVUE password'}</h2>
 				<InfoTip
 					label="About updating your StudentVUE password"
 					text="Use this if your school reset it. Raven saves it only if StudentVUE accepts it. Your Raven password doesn't change."
 				/>
 			</div>
 			<form class="stack" onsubmit={saveStudentVuePassword}>
-				<div class="password-row">
+				{#if isDev}
+					<div class="field">
+						<label class="field-label" for="sv-username">StudentVUE email / username</label>
+						<input
+							id="sv-username"
+							class="input"
+							type="text"
+							autocomplete="off"
+							autocapitalize="off"
+							spellcheck="false"
+							bind:value={svUsername}
+							disabled={svSaving}
+						/>
+					</div>
+				{/if}
+				<div class="password-row" class:dev-password-row={isDev}>
 					<input
 						id="sv-password"
 						class="input"
@@ -248,10 +386,22 @@
 						aria-describedby={svError ? 'sv-error' : undefined}
 						required
 					/>
-					<button type="submit" class="btn btn-primary" disabled={svSaving || !svPassword}>
-						{svSaving ? 'Checking…' : 'Update'}
-					</button>
+					{#if isDev}
+						<button type="submit" class="btn btn-dev" disabled={svSaving || !svPassword}>
+							{svSaving ? 'Saving…' : 'Update StudentVUE login'}
+						</button>
+					{:else}
+						<button type="submit" class="btn btn-primary" disabled={svSaving || !svPassword}>
+							{svSaving ? 'Checking…' : 'Update'}
+						</button>
+					{/if}
 				</div>
+				{#if isDev}
+					<label class="check-row">
+						<input type="checkbox" bind:checked={svSkipVerify} disabled={svSaving} />
+						<span>Skip portal check (dev)</span>
+					</label>
+				{/if}
 				{#if svError}
 					<div id="sv-error" class="alert-error" role="alert">{svError}</div>
 				{/if}
@@ -259,6 +409,14 @@
 					<p class="field-hint status-note" role="status">{svStatus}</p>
 				{/if}
 			</form>
+			{#if isDev}
+				<div class="dev-row">
+					<button type="button" class="btn btn-dev" disabled={svSyncing} onclick={syncStudentVueNow}>
+						Sync StudentVUE now
+					</button>
+					<p class="dev-status" role="status">{svSyncResult}</p>
+				</div>
+			{/if}
 		</section>
 
 		<section class="card stack" aria-labelledby="sessions-h">
@@ -300,6 +458,24 @@
 				</button>
 			</div>
 		</section>
+
+		{#if isDev}
+			<section class="card dev-card stack" aria-labelledby="dev-h">
+				<h2 id="dev-h" class="type-subtitle">Dev tools</h2>
+				<div class="dev-row">
+					{#each devSteps as s (s.label)}
+						<button type="button" class="btn btn-dev" disabled={devBusy} onclick={() => runDev(s.label, s.task)}>
+							{s.label}
+						</button>
+					{/each}
+				</div>
+				<p class="dev-status" role="status">{devSummary}</p>
+				{#if devOutput}
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard users need to scroll it) -->
+					<pre class="dev-log" role="region" aria-label="Dev tool output" tabindex="0">{devOutput}</pre>
+				{/if}
+			</section>
+		{/if}
 	{/if}
 </div>
 
@@ -377,6 +553,18 @@
 
 	.password-row .input {
 		flex: 1;
+		min-width: 0;
+	}
+
+	/* The dev button's longer label goes under the field on phones. */
+	@media (max-width: 479px) {
+		.dev-password-row {
+			flex-direction: column;
+		}
+
+		.dev-password-row .input {
+			flex: none;
+		}
 	}
 
 	.sessions {

@@ -17,6 +17,8 @@ export interface UserSummary {
 	/** `studentvue` or `email`; null if the account was never verified. */
 	verified_via: string | null;
 	privacy_mode: string;
+	/** Set by the server for developer accounts; gates the debugging controls. */
+	is_dev?: boolean;
 }
 
 /** `GET /api/v1/auth/me` (a flat object, not wrapped in `user`). */
