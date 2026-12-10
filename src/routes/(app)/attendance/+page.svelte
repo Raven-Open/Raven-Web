@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { getAttendance, type AttendanceResponse } from '$lib/api/studentvue';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
@@ -28,6 +29,15 @@
 			if (mine === token) loading = false;
 		}
 	}
+
+	let lastSyncVersion = studentVueStore.syncVersion;
+	$effect(() => {
+		const ver = studentVueStore.syncVersion;
+		if (ver !== lastSyncVersion) {
+			lastSyncVersion = ver;
+			untrack(() => void load(termChoice));
+		}
+	});
 
 	$effect(() => {
 		void load(null);

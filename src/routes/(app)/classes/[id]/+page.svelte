@@ -144,6 +144,17 @@
 		await load(id, null);
 	}
 
+	let lastSyncVersion = studentVueStore.syncVersion;
+	$effect(() => {
+		const ver = studentVueStore.syncVersion;
+		if (ver !== lastSyncVersion) {
+			lastSyncVersion = ver;
+			if (!gcCourse && courseId) {
+				untrack(() => void load(courseId, periodChoice));
+			}
+		}
+	});
+
 	function changePeriod(value: string) {
 		periodChoice = value;
 		resetHypothetical(false);
@@ -528,25 +539,22 @@
 				<span class="title-dot" aria-hidden="true"></span>
 				<h1 class="type-headline">{gcCourse.name}</h1>
 			</div>
-			{#if meta}
-				<p class="type-body-sm muted meta-line">{meta}</p>
-			{/if}
 		</div>
 	</div>
+	{#if meta}
+		<p class="type-body-sm muted meta-line">{meta}</p>
+	{/if}
 
 	{@render tabList(accentVar(gcCourse.name))}
 	{@render classroomPanels()}
 {:else if data}
 	{@const meta = [data.teacher, data.room ? `Room ${data.room}` : null].filter(Boolean).join(' · ')}
-	<div class="class-head" style:--accent={accentVar(data.class_name)}>
+	<div class="class-head" class:hypo-active={showHypo} style:--accent={accentVar(data.class_name)}>
 		<div class="title-block">
 			<div class="title-line">
 				<span class="title-dot" aria-hidden="true"></span>
 				<h1 class="type-headline">{data.class_name}</h1>
 			</div>
-			{#if meta}
-				<p class="type-body-sm muted meta-line">{meta}</p>
-			{/if}
 		</div>
 
 		<div class="overall-inline">
@@ -574,6 +582,9 @@
 			{/if}
 		</div>
 	</div>
+	{#if meta}
+		<p class="type-body-sm muted meta-line">{meta}</p>
+	{/if}
 
 	{@render tabList(accentVar(data.class_name))}
 
@@ -874,54 +885,71 @@
 {/if}
 
 <style>
+	/* Mobile & tablet: pin title + live grade directly beneath the sticky topbar
+	   so hypothetical edits stay visible without scrolling back up. */
 	.class-head {
+		position: sticky;
+		top: 56px;
+		z-index: 15;
 		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
+		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-sm) var(--space-md);
-		margin-bottom: var(--space-md);
+		gap: var(--space-sm);
+		margin: calc(var(--space-md) * -1) calc(var(--space-md) * -1) var(--space-sm);
+		padding: 10px var(--space-md);
+		background-color: var(--color-background);
+		border-bottom: 1px solid var(--color-outline-variant);
+	}
+
+	.class-head.hypo-active {
+		border-bottom-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-outline-variant));
 	}
 
 	.title-block {
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
+		flex: 1 1 auto;
 		min-width: 0;
 	}
 
 	.title-line {
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		gap: 8px;
+		min-width: 0;
 	}
 
 	.title-line h1 {
 		min-width: 0;
-		overflow-wrap: anywhere;
+		font-size: 17px;
+		line-height: 22px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.title-dot {
-		width: 10px;
-		height: 10px;
-		margin-top: 11px;
+		width: 9px;
+		height: 9px;
 		border-radius: var(--radius-full);
 		background-color: var(--accent);
 		flex-shrink: 0;
 	}
 
 	.meta-line {
-		margin: 0;
+		margin: 0 0 var(--space-sm);
 	}
 
 	.overall-inline {
 		display: flex;
 		align-items: baseline;
-		gap: 8px;
+		gap: 6px;
 		flex-shrink: 0;
 	}
 
 	.overall-label {
+		display: none;
 		font-size: 12px;
 		font-weight: 500;
 		color: var(--color-on-surface-variant);
@@ -929,13 +957,62 @@
 
 	.overall-val {
 		font-family: var(--font-display);
-		font-size: 20px;
+		font-size: 17px;
 		font-weight: 700;
-		line-height: 26px;
+		line-height: 22px;
 		letter-spacing: -0.2px;
+		white-space: nowrap;
 	}
 
 	@media (min-width: 768px) {
+		.overall-label {
+			display: inline;
+		}
+
+		.overall-val {
+			font-size: 22px;
+			line-height: 28px;
+		}
+	}
+
+	@media (min-width: 1024px) {
+		.class-head {
+			position: static;
+			flex-wrap: wrap;
+			align-items: baseline;
+			gap: var(--space-sm) var(--space-md);
+			margin: 0 0 4px;
+			padding: 0;
+			background-color: transparent;
+			border-bottom: none;
+		}
+
+		.title-line {
+			align-items: flex-start;
+		}
+
+		.title-line h1 {
+			font-size: 24px;
+			line-height: 32px;
+			white-space: normal;
+			overflow: visible;
+			overflow-wrap: anywhere;
+		}
+
+		.title-dot {
+			width: 10px;
+			height: 10px;
+			margin-top: 11px;
+		}
+
+		.meta-line {
+			margin: 0 0 var(--space-md);
+		}
+
+		.overall-inline {
+			gap: 8px;
+		}
+
 		.overall-val {
 			font-size: 24px;
 			line-height: 32px;

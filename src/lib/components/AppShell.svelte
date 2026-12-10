@@ -8,18 +8,24 @@
 	interface Props {
 		lastSyncedAt?: string | null;
 		syncing?: boolean;
+		syncCooling?: boolean;
+		coursesLoaded?: boolean;
 		needsRelogin?: boolean;
 		relogging?: boolean;
 		onRelogin?: () => void;
+		onSync?: () => void;
 		children: Snippet;
 	}
 
 	let {
 		lastSyncedAt = null,
 		syncing = false,
+		syncCooling = false,
+		coursesLoaded = false,
 		needsRelogin = false,
 		relogging = false,
 		onRelogin,
+		onSync,
 		children
 	}: Props = $props();
 
@@ -63,8 +69,11 @@
 		if (path.startsWith('/settings') || path.includes('/assignments/')) return '';
 		if (syncing) return 'Syncing…';
 		const when = formatSynced(lastSyncedAt);
-		return when ? `Synced ${when}` : '';
+		if (when) return `Synced ${when}`;
+		return coursesLoaded ? 'Sync now' : '';
 	});
+
+	const canManualSync = $derived(Boolean(onSync) && !syncing && !syncCooling && !needsRelogin);
 </script>
 
 {#snippet icon(name: IconName)}
@@ -138,7 +147,16 @@
 			</div>
 
 			{#if syncText}
-				<span class="sync-top tabular-nums" role="status">{syncText}</span>
+				<button
+					type="button"
+					class="sync-btn sync-top tabular-nums"
+					disabled={!canManualSync}
+					title={syncing ? 'Syncing StudentVUE…' : syncCooling ? 'Recently synced' : 'Sync StudentVUE now'}
+					aria-label={syncing ? 'Syncing StudentVUE' : `${syncText}. Tap to sync StudentVUE now`}
+					onclick={() => onSync?.()}
+				>
+					{syncText}
+				</button>
 			{/if}
 		</header>
 
@@ -160,7 +178,16 @@
 
 		{#if syncText}
 			<footer class="app-footer">
-				<span class="type-mono tabular-nums" role="status">{syncText}</span>
+				<button
+					type="button"
+					class="sync-btn type-mono tabular-nums"
+					disabled={!canManualSync}
+					title={syncing ? 'Syncing StudentVUE…' : syncCooling ? 'Recently synced' : 'Sync StudentVUE now'}
+					aria-label={syncing ? 'Syncing StudentVUE' : `${syncText}. Click to sync StudentVUE now`}
+					onclick={() => onSync?.()}
+				>
+					{syncText}
+				</button>
 			</footer>
 		{/if}
 	</div>
@@ -273,11 +300,33 @@
 		text-overflow: ellipsis;
 	}
 
-	.sync-top {
+	.sync-btn {
 		flex-shrink: 0;
-		font-size: 11px;
+		padding: 6px 2px;
+		border: none;
+		background: transparent;
+		font-family: inherit;
 		color: var(--color-on-surface-variant);
 		white-space: nowrap;
+		cursor: pointer;
+		text-decoration: underline;
+		text-underline-offset: 3px;
+		text-decoration-thickness: 1px;
+		transition: color var(--duration-state) var(--ease-state);
+	}
+
+	.sync-btn:hover:not(:disabled) {
+		color: var(--color-on-surface);
+	}
+
+	.sync-btn:disabled {
+		cursor: default;
+		text-decoration: none;
+		opacity: 0.75;
+	}
+
+	.sync-top {
+		font-size: 11px;
 	}
 
 	.banner {
@@ -467,8 +516,9 @@
 			color: var(--color-on-surface-variant);
 		}
 
-		.app-footer span {
+		.app-footer .sync-btn {
 			font-size: 12px;
+			padding: 2px 0;
 		}
 	}
 </style>

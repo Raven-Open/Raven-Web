@@ -44,7 +44,15 @@
 			}
 		};
 		document.addEventListener('visibilitychange', onVisible);
-		return () => document.removeEventListener('visibilitychange', onVisible);
+		const timer = setInterval(() => {
+			if (document.visibilityState === 'visible' && ready) {
+				void studentVueStore.autoSyncIfStale();
+			}
+		}, 60_000);
+		return () => {
+			document.removeEventListener('visibilitychange', onVisible);
+			clearInterval(timer);
+		};
 	});
 
 	async function reloginNow() {
@@ -63,9 +71,12 @@
 	<AppShell
 		lastSyncedAt={studentVueStore.lastSyncedAt}
 		syncing={studentVueStore.syncing}
+		syncCooling={studentVueStore.cooling}
+		coursesLoaded={studentVueStore.loaded}
 		needsRelogin={studentVueStore.workerNeedsRelogin}
 		{relogging}
 		onRelogin={reloginNow}
+		onSync={() => void studentVueStore.manualSync()}
 	>
 		{@render children()}
 	</AppShell>

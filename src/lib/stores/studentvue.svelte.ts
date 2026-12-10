@@ -20,6 +20,7 @@ class StudentVueStore {
 	loading = $state(false);
 	syncing = $state(false);
 	cooling = $state(false);
+	syncVersion = $state(0);
 	private coolTimer: ReturnType<typeof setTimeout> | null = null;
 	private inflightSync: Promise<number> | null = null;
 
@@ -55,8 +56,10 @@ class StudentVueStore {
 		this.inflightSync = (async () => {
 			try {
 				const res = await syncStudentVue();
+				if (res.synced_at) this.lastSyncedAt = res.synced_at;
 				this.startCooldown();
 				await this.refresh();
+				this.syncVersion += 1;
 				return res.courses_count;
 			} catch (err) {
 				if (err instanceof ApiError && err.status === 429) this.startCooldown();
@@ -67,6 +70,16 @@ class StudentVueStore {
 			}
 		})();
 		return this.inflightSync;
+	}
+
+	/** Triggers a manual StudentVUE sync (honoring the 1-minute cooldown). */
+	async manualSync(): Promise<void> {
+		if (this.syncing || this.cooling || this.workerNeedsRelogin) return;
+		try {
+			await this.sync();
+		} catch {
+			// Cooldown / transient portal errors keep cached data visible.
+		}
 	}
 
 	/** Automatically triggers a background sync if never synced or stale (> 5 min). */
@@ -88,6 +101,7 @@ class StudentVueStore {
 		this.workerNeedsRelogin = false;
 		this.loaded = false;
 		this.cooling = false;
+		this.syncVersion = 0;
 		this.inflightSync = null;
 		if (this.coolTimer !== null) clearTimeout(this.coolTimer);
 		this.coolTimer = null;
