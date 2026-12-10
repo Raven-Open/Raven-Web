@@ -19,12 +19,22 @@
 		{ value: 'sv', label: 'StudentVUE' }
 	];
 
+	const byId = $derived(new Map(store.courses.map((c) => [c.id, c])));
+
+	/** A Classroom class paired with a StudentVUE class in this list shows up as that one card. */
+	function isMerged(course: CourseListItem): boolean {
+		return course.source === 'gc' && (course.linked_course_ids ?? []).some((id) => byId.get(id)?.source === 'sv');
+	}
+
 	const visible = $derived.by(() => {
 		const q = query.trim().toLowerCase();
 		return store.courses.filter((c) => {
 			if (source !== 'all' && c.source !== source) return false;
+			if (source === 'all' && isMerged(c)) return false;
 			if (!q) return true;
-			return [c.name, c.teacher, c.room, c.period].some((v) => v?.toLowerCase().includes(q));
+			// A merged card is also findable by its Classroom name.
+			const paired = c.source === 'sv' ? (c.linked_course_ids ?? []).map((id) => byId.get(id)?.name) : [];
+			return [c.name, c.teacher, c.room, c.period, ...paired].some((v) => v?.toLowerCase().includes(q));
 		});
 	});
 
@@ -45,6 +55,12 @@
 
 	// A source label only tells you something when the list mixes both sources.
 	const mixedSources = $derived(new Set(store.courses.map((c) => c.source)).size > 1);
+	const canPair = $derived(mixedSources || store.courseSuggestionsCount > 0);
+
+	function sourceLabel(course: CourseListItem): string {
+		if (course.source === 'gc') return 'Classroom';
+		return (course.linked_course_ids?.length ?? 0) > 0 ? 'Linked' : 'StudentVUE';
+	}
 
 	function statusLine(course: CourseListItem): { text: string; error?: boolean } | null {
 		if (course.missing_count > 0) return { text: `${course.missing_count} missing`, error: true };
@@ -123,6 +139,17 @@
 		</label>
 
 		<FilterMenu label="Filter classes" group="Source" options={filters} bind:value={source} />
+
+		{#if canPair}
+			<a href="/classes/pair" class="btn btn-secondary pair-btn">
+				<span>Pair <span class="pair-long">classes</span></span>
+				{#if store.courseSuggestionsCount > 0}
+					<span class="pair-count tabular-nums">
+						{store.courseSuggestionsCount}<span class="sr-only"> suggested</span>
+					</span>
+				{/if}
+			</a>
+		{/if}
 	</div>
 
 	<p class="sr-only" role="status">
@@ -177,7 +204,7 @@
 						</div>
 						{#if mixedSources}
 							<span class={['pill', course.source === 'sv' ? 'pill-outline' : 'pill-filled']}>
-								{course.source === 'sv' ? 'StudentVUE' : 'Classroom'}
+								{sourceLabel(course)}
 							</span>
 						{/if}
 						{#if st || grade}
@@ -225,6 +252,56 @@
 		min-height: 40px;
 		padding-top: 8px;
 		padding-bottom: 8px;
+	}
+
+	.pair-btn {
+		flex-shrink: 0;
+		gap: 6px;
+		padding: 8px 12px;
+		white-space: nowrap;
+	}
+
+	/* Phones say just "Pair"; the full name stays available to screen readers. */
+	@media (max-width: 479px) {
+		.pair-btn {
+			padding-inline: 10px;
+		}
+
+		/* Together these leave room for the whole placeholder at 360px. */
+		.controls {
+			gap: 6px;
+		}
+
+		.controls .search-input {
+			padding-left: 34px;
+			padding-right: 0;
+		}
+
+		.pair-long {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+	}
+
+	@media (min-width: 768px) {
+		.pair-btn {
+			min-height: 40px;
+		}
+	}
+
+	.pair-count {
+		min-width: 18px;
+		padding: 0 5px;
+		border-radius: var(--radius-full);
+		background-color: var(--color-primary);
+		color: var(--color-on-primary);
+		font-size: 11px;
+		line-height: 18px;
+		text-align: center;
 	}
 
 	.grid {

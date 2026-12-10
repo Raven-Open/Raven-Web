@@ -1,7 +1,19 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { ApiError } from '$lib/api/client';
+	import {
+		assignmentPair,
+		getAssignmentMatching,
+		updateAssignmentMatch,
+		withAssignmentLinked,
+		withoutAssignmentPair,
+		type AssignmentLinkDto,
+		type AssignmentMatchingResponse,
+		type AssignmentSuggestionDto,
+		type SvAssignmentSummary
+	} from '$lib/api/matching';
+	import AssignmentSuggestionsBar from '$lib/components/matching/AssignmentSuggestionsBar.svelte';
 	import {
 		getCourseGrades,
 		type CourseGradesResponse,
@@ -66,6 +78,11 @@
 	const svCourseRow = $derived(studentVueStore.courses.find((c) => c.id === courseId) ?? null);
 	let filter = $state<Filter>('all');
 
+	/** Assignment matching is an extra on top of grades and classwork; `null` hides all of it. */
+	let matching = $state<AssignmentMatchingResponse | null>(null);
+	/** Which paired Classroom class is showing, when there are several. */
+	let gcPick = $state<string | null>(null);
+
 	let hypoOn = $state(false);
 	let edits = $state<Record<string, HypotheticalEdit>>({});
 	let additions = $state<HypotheticalAddition[]>([]);
@@ -116,6 +133,8 @@
 		gcCourse = null;
 		classworkSeen = false;
 		announcementsSeen = false;
+		matching = null;
+		gcPick = null;
 		untrack(() => void start(id));
 	});
 
@@ -157,8 +176,112 @@
 
 	function changePeriod(value: string) {
 		periodChoice = value;
+		matching = null;
 		resetHypothetical(false);
 		void load(courseId, value);
+	}
+
+	// ---- Matching with Classroom ----
+
+	const hasCourseLinks = $derived((svCourseRow?.linked_course_ids?.length ?? 0) > 0);
+	/** `undefined` until it's known what to ask for. Classroom classes have no grading period. */
+	const matchPeriod = $derived(gcCourse ? null : data ? periodChoice : undefined);
+
+	let matchToken = 0;
+
+	async function loadMatching(id: string, period: string | null) {
+		const mine = ++matchToken;
+		try {
+			const res = await getAssignmentMatching(id, period);
+			if (mine === matchToken) matching = res;
+		} catch {
+			// Stay quiet: grades and classwork never depend on matching.
+		}
+	}
+
+	$effect(() => {
+		const id = courseId;
+		const period = matchPeriod;
+		const linked = hasCourseLinks;
+		void studentVueStore.syncVersion;
+		untrack(() => {
+			if (id && linked && period !== undefined) void loadMatching(id, period);
+			else {
+				++matchToken;
+				matching = null;
+			}
+		});
+	});
+
+	/** Classroom classes paired with this StudentVUE class. */
+	const linkedGcIds = $derived.by(() => {
+		if (gcCourse) return [];
+		const ids = new Set(svCourseRow?.linked_course_ids ?? []);
+		for (const l of matching?.linked_courses ?? []) {
+			if (l.sv_course_id === courseId) ids.add(l.gc_course_id);
+		}
+		return [...ids];
+	});
+	/** The Classroom class behind the Classwork and Announcements tabs, if any. */
+	const classroomId = $derived(
+		gcCourse ? courseId : gcPick && linkedGcIds.includes(gcPick) ? gcPick : (linkedGcIds[0] ?? null)
+	);
+
+	function classroomName(id: string): string {
+		return (
+			studentVueStore.courses.find((c) => c.id === id)?.name ??
+			matching?.linked_courses.find((l) => l.gc_course_id === id)?.gc_course_name ??
+			'Classroom class'
+		);
+	}
+
+	const linkedScores = $derived.by(() => {
+		const scores: Record<string, SvAssignmentSummary> = {};
+		for (const l of matching?.links ?? []) {
+			if (l.gc_course_id === classroomId && l.sv_summary) scores[l.gc_coursework_id] ??= l.sv_summary;
+		}
+		return scores;
+	});
+	const classworkSuggestions = $derived(
+		matching?.suggestions.filter((s) => s.gc_course_id === classroomId) ?? []
+	);
+	/** Paired Classroom items per StudentVUE assignment id. */
+	const classroomLinks = $derived.by(() => {
+		const map = new Map<string, AssignmentLinkDto[]>();
+		for (const l of matching?.links ?? []) {
+			if (l.sv_course_id !== courseId) continue;
+			map.set(l.sv_assignment_id, [...(map.get(l.sv_assignment_id) ?? []), l]);
+		}
+		return map;
+	});
+
+	function summaryFor(assignmentId: string): SvAssignmentSummary | null {
+		const a = svById.get(assignmentId);
+		if (!a) return null;
+		const { name, due_date, score, points_earned, points_possible, percent, is_missing, is_late, is_excused } = a;
+		return { name, due_date, score, points_earned, points_possible, percent, is_missing, is_late, is_excused };
+	}
+
+	/** Throws on failure so the suggestions bar can show the error next to the pair. */
+	async function resolveSuggestion(s: AssignmentSuggestionDto, action: 'confirm' | 'reject', focusId: string) {
+		try {
+			await updateAssignmentMatch({ action, ...assignmentPair(s) });
+		} catch (err) {
+			if (await redirectIfUnauthorized(err)) return;
+			throw new Error(errorMessage(err, 'Couldn’t save that. Try again.'));
+		}
+		if (!matching) return;
+		++matchToken; // A response already on its way would bring the suggestion back.
+		const summary = gcCourse ? null : summaryFor(s.sv_assignment_id);
+		matching =
+			action === 'confirm' ? withAssignmentLinked(matching, s, summary) : withoutAssignmentPair(matching, s);
+		// A Classroom class has no grades loaded here, so the new link's score comes from the server.
+		if (action === 'confirm' && gcCourse) void loadMatching(courseId, null);
+		const left = focusId === 'asg-h' ? matching.suggestions : classworkSuggestions;
+		if (left.length === 0) {
+			await tick();
+			document.getElementById(focusId)?.focus();
+		}
 	}
 
 	// ---- Calculations ----
@@ -484,13 +607,49 @@
 	</div>
 {/snippet}
 
+{#snippet classroomSwitch()}
+	{#if linkedGcIds.length > 1}
+		<select
+			class="select gc-switch"
+			aria-label="Classroom class"
+			value={classroomId}
+			onchange={(e) => (gcPick = e.currentTarget.value)}
+		>
+			{#each linkedGcIds as id (id)}
+				<option value={id}>{classroomName(id)}</option>
+			{/each}
+		</select>
+	{/if}
+{/snippet}
+
+{#snippet unlinked(section: 'Classwork' | 'Announcements')}
+	<ClassroomUnlinked
+		{section}
+		classroomUrl={svCourseRow?.google_classroom_url}
+		hasClassroomCourses={studentVueStore.courses.some((c) => c.source === 'gc')}
+	/>
+{/snippet}
+
 {#snippet classroomPanels()}
 	<div role="tabpanel" id="panel-classwork" aria-labelledby="tab-classwork" hidden={tab !== 'classwork'} class="panel">
 		{#if classworkSeen}
-			{#if gcCourse}
-				<ClassworkPanel {courseId} />
+			{#if classroomId}
+				{@render classroomSwitch()}
+				{#if matching}
+					<div class="suggest-slot">
+						<AssignmentSuggestionsBar
+							context="gc"
+							suggestions={classworkSuggestions}
+							onConfirm={(s) => resolveSuggestion(s, 'confirm', 'tab-classwork')}
+							onReject={(s) => resolveSuggestion(s, 'reject', 'tab-classwork')}
+						/>
+					</div>
+				{/if}
+				{#key classroomId}
+					<ClassworkPanel courseId={classroomId} {linkedScores} />
+				{/key}
 			{:else}
-				<ClassroomUnlinked section="Classwork" classroomUrl={svCourseRow?.google_classroom_url} />
+				{@render unlinked('Classwork')}
 			{/if}
 		{/if}
 	</div>
@@ -502,10 +661,13 @@
 		class="panel"
 	>
 		{#if announcementsSeen}
-			{#if gcCourse}
-				<AnnouncementsPanel {courseId} />
+			{#if classroomId}
+				{@render classroomSwitch()}
+				{#key classroomId}
+					<AnnouncementsPanel courseId={classroomId} />
+				{/key}
 			{:else}
-				<ClassroomUnlinked section="Announcements" classroomUrl={svCourseRow?.google_classroom_url} />
+				{@render unlinked('Announcements')}
 			{/if}
 		{/if}
 	</div>
@@ -767,10 +929,21 @@
 			</form>
 		{/if}
 
+		{#if matching}
+			<!-- Stays mounted when empty so the last "Matched …" is still announced. -->
+			<div class="grade-suggestions">
+				<AssignmentSuggestionsBar
+					suggestions={matching.suggestions}
+					onConfirm={(s) => resolveSuggestion(s, 'confirm', 'asg-h')}
+					onReject={(s) => resolveSuggestion(s, 'reject', 'asg-h')}
+				/>
+			</div>
+		{/if}
+
 		<!-- Assignments -->
 		<section class="card list-section" aria-labelledby="asg-h">
 			<header class="list-section-head">
-				<h2 id="asg-h" class="type-subtitle">Assignments</h2>
+				<h2 id="asg-h" class="type-subtitle" tabindex="-1">Assignments</h2>
 				{#if filter !== 'all'}
 					<span class="type-label-md muted tabular-nums" role="status">
 						{visibleRows.length} of {rows.length}
@@ -805,6 +978,14 @@
 									{#if r.calc.isExtraCredit}<span class="badge">Extra credit</span>{/if}
 									{#if !r.calc.isForGrading}<span class="badge">Not for grading</span>{/if}
 								</div>
+								{#each classroomLinks.get(r.id) ?? [] as link (`${link.gc_course_id}/${link.gc_coursework_id}`)}
+									<a
+										class="classroom-link"
+										href={`/classes/${encodeURIComponent(link.gc_course_id)}/assignments/${encodeURIComponent(link.gc_coursework_id)}`}
+									>
+										<span class="badge">Classroom<span class="sr-only">: {r.name}</span></span>
+									</a>
+								{/each}
 								{#if r.sv?.notes}
 									<p class="note type-body-sm"><span class="muted">Teacher note:</span> {r.sv.notes}</p>
 								{/if}
@@ -1079,6 +1260,49 @@
 		display: none;
 	}
 
+	.gc-switch {
+		display: block;
+		max-width: 360px;
+		margin-bottom: var(--space-md);
+		text-overflow: ellipsis;
+	}
+
+	.suggest-slot :global(section) {
+		margin-bottom: var(--space-md);
+	}
+
+	/* No box of its own, so an empty bar adds no extra gap to the stack. */
+	.grade-suggestions {
+		display: contents;
+	}
+
+	/* A small pill with a full-height tap area; the negative margin keeps the row compact. */
+	.classroom-link {
+		display: inline-flex;
+		align-items: center;
+		min-width: 44px;
+		min-height: 44px;
+		margin-block: -8px;
+		margin-right: var(--space-sm);
+		text-decoration: none;
+	}
+
+	.classroom-link .badge {
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+
+	.classroom-link:hover .badge {
+		border-color: var(--color-outline);
+	}
+
+	@media (min-width: 768px) {
+		.classroom-link {
+			min-height: 32px;
+			margin-block: 0 -6px;
+		}
+	}
+
 	.grades-toolbar {
 		display: flex;
 		flex-wrap: wrap;
@@ -1216,6 +1440,10 @@
 		flex-wrap: wrap;
 		gap: 6px;
 		margin-top: 6px;
+	}
+
+	.badges:empty {
+		display: none;
 	}
 
 	.section-title {

@@ -4,6 +4,8 @@
 	import { getClasswork, type ClassworkResponse, type GcClassworkItemWithPartial } from '$lib/api/classroom';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import FilterMenu from '$lib/components/FilterMenu.svelte';
+	import LinkedScoreBadge from '$lib/components/matching/LinkedScoreBadge.svelte';
+	import type { SvAssignmentSummary } from '$lib/api/matching';
 	import { formatDateTime, formatPoints } from '$lib/format';
 	import {
 		filterItems,
@@ -16,8 +18,15 @@
 		type TypeFilter
 	} from './helpers';
 
-	/** Raven's course id: the API maps it to the Classroom course, and links use it too. */
-	let { courseId }: { courseId: string } = $props();
+	let {
+		courseId,
+		linkedScores = {}
+	}: {
+		/** Raven's course id: the API maps it to the Classroom course, and links use it too. */
+		courseId: string;
+		/** StudentVUE scores of matched items, keyed by Classroom coursework id. */
+		linkedScores?: Record<string, SvAssignmentSummary>;
+	} = $props();
 
 	const filters: { value: TypeFilter; label: string }[] = [
 		{ value: 'all', label: 'All' },
@@ -88,6 +97,9 @@
 		</span>
 	</span>
 	<span class="item-badges">
+		{#if linkedScores[item.id]}
+			<LinkedScoreBadge summary={linkedScores[item.id]} compact />
+		{/if}
 		{#if item.has_partial}
 			<span class="badge badge-primary">Edited</span>
 		{/if}
@@ -290,5 +302,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-xs);
+		min-width: 0;
+		max-width: 100%;
 	}
 </style>

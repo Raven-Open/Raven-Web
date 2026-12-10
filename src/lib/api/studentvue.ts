@@ -14,12 +14,16 @@ export interface CourseListItem {
 	missing_count: number;
 	upcoming_count: number;
 	google_classroom_url: string | null;
+	/** Raven ids of the courses on the other side (SV ↔ Classroom) paired with this one. */
+	linked_course_ids?: string[];
 }
 
 export interface CoursesResponse {
 	courses: CourseListItem[];
 	last_synced_at: string | null;
 	worker_needs_relogin: boolean;
+	/** Suggested class pairs waiting for the student to confirm. */
+	course_suggestions_count?: number;
 }
 
 export interface GradingPeriodSummary {

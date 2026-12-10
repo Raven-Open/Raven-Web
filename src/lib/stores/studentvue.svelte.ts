@@ -5,6 +5,7 @@ import {
 	type CourseListItem,
 	type CoursesResponse
 } from '$lib/api/studentvue';
+import { onCourseMatchChange } from '$lib/api/matching';
 
 /** The server allows one on-demand sync a minute per student. */
 const SYNC_COOLDOWN_MS = 60_000;
@@ -16,6 +17,7 @@ class StudentVueStore {
 	courses = $state<CourseListItem[]>([]);
 	lastSyncedAt = $state<string | null>(null);
 	workerNeedsRelogin = $state(false);
+	courseSuggestionsCount = $state(0);
 	loaded = $state(false);
 	loading = $state(false);
 	syncing = $state(false);
@@ -37,6 +39,7 @@ class StudentVueStore {
 		this.courses = res.courses;
 		this.lastSyncedAt = res.last_synced_at;
 		this.workerNeedsRelogin = res.worker_needs_relogin;
+		this.courseSuggestionsCount = res.course_suggestions_count ?? 0;
 		this.loaded = true;
 	}
 
@@ -99,6 +102,7 @@ class StudentVueStore {
 		this.courses = [];
 		this.lastSyncedAt = null;
 		this.workerNeedsRelogin = false;
+		this.courseSuggestionsCount = 0;
 		this.loaded = false;
 		this.cooling = false;
 		this.syncVersion = 0;
@@ -109,3 +113,8 @@ class StudentVueStore {
 }
 
 export const studentVueStore = new StudentVueStore();
+
+// Pairing or unpairing classes changes `linked_course_ids`, so the cached list is out of date.
+onCourseMatchChange(() => {
+	if (studentVueStore.loaded) void studentVueStore.refresh().catch(() => {});
+});

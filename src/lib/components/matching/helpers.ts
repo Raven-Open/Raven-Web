@@ -1,0 +1,131 @@
+/**
+ * Pure helpers for the matching UI. Only type imports from `$lib`-adjacent modules, so
+ * `node --test` can run them directly.
+ */
+import type {
+	AssignmentSuggestionDto,
+	CourseMatchingResponse,
+	CourseSuggestionDto,
+	MatchGcCourse,
+	MatchSource,
+	MatchSvCourse,
+	SvAssignmentSummary
+} from '../../api/matching.ts';
+
+/** Stable identity of a suggested or linked course pair. */
+export function coursePairKey(p: { sv_course_id: string; gc_course_id: string }): string {
+	return JSON.stringify([p.sv_course_id, p.gc_course_id]);
+}
+
+/** Stable identity of an assignment pair; `AssignmentSuggestionsBar`'s `busyKey` uses it. */
+export function assignmentPairKey(p: {
+	sv_course_id: string;
+	sv_assignment_id: string;
+	gc_course_id: string;
+	gc_coursework_id: string;
+}): string {
+	return JSON.stringify([p.sv_course_id, p.sv_assignment_id, p.gc_course_id, p.gc_coursework_id]);
+}
+
+export interface SvCourseGroup {
+	course: MatchSvCourse;
+	linked: { course: MatchGcCourse; source: MatchSource }[];
+	/** Classroom courses not yet linked to this class (they may be linked to another one). */
+	available: MatchGcCourse[];
+}
+
+export interface GroupedCourses {
+	groups: SvCourseGroup[];
+	classroomOnly: MatchGcCourse[];
+	suggestions: { dto: CourseSuggestionDto; sv: MatchSvCourse; gc: MatchGcCourse }[];
+}
+
+/** Arranges the matching response by StudentVUE class. Pairs naming an unknown course are dropped. */
+export function groupCourses(data: CourseMatchingResponse): GroupedCourses {
+	const svById = new Map(data.sv_courses.map((c) => [c.id, c]));
+	const gcById = new Map(data.gc_courses.map((c) => [c.id, c]));
+	const linkedGc = new Set<string>();
+
+	const groups = data.sv_courses.map((course): SvCourseGroup => {
+		const linked: SvCourseGroup['linked'] = [];
+		for (const link of data.links) {
+			if (link.sv_course_id !== course.id) continue;
+			const gc = gcById.get(link.gc_course_id);
+			if (!gc) continue;
+			linked.push({ course: gc, source: link.source });
+			linkedGc.add(gc.id);
+		}
+		const taken = new Set(linked.map((l) => l.course.id));
+		return { course, linked, available: data.gc_courses.filter((g) => !taken.has(g.id)) };
+	});
+
+	const suggestions: GroupedCourses['suggestions'] = [];
+	for (const dto of data.suggestions) {
+		const sv = svById.get(dto.sv_course_id);
+		const gc = gcById.get(dto.gc_course_id);
+		if (sv && gc) suggestions.push({ dto, sv, gc });
+	}
+
+	return { groups, classroomOnly: data.gc_courses.filter((g) => !linkedGc.has(g.id)), suggestions };
+}
+
+/** "Period 3 · Ms. Lee"; empty when neither is known. */
+export function svCourseMeta(course: { period: string | null; teacher: string | null }): string {
+	return [course.period ? `Period ${course.period}` : null, course.teacher].filter(Boolean).join(' · ');
+}
+
+/** Turns a reason into a tag label; accepts both prose ("Similar name") and slugs ("similar_name"). */
+export function reasonLabel(reason: string): string {
+	const text = reason.replace(/[_-]+/g, ' ').trim();
+	return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function num(value: number): string {
+	return String(Number(value.toFixed(2)));
+}
+
+function finite(value: number | null | undefined): value is number {
+	return typeof value === 'number' && Number.isFinite(value);
+}
+
+/** "20 pts" / "1 pt"; empty when unknown. */
+export function pointsLabel(points: number | null | undefined): string {
+	if (!finite(points)) return '';
+	return `${num(points)} ${points === 1 ? 'pt' : 'pts'}`;
+}
+
+export interface ScoreParts {
+	/** "18 / 20", the portal's own score text, or "Not graded". */
+	points: string;
+	/** "90%", or empty when the portal gives none. */
+	percent: string;
+	graded: boolean;
+}
+
+export function scoreParts(s: SvAssignmentSummary): ScoreParts {
+	const percent = finite(s.percent) ? `${Number(s.percent.toFixed(1))}%` : '';
+	if (finite(s.points_earned)) {
+		const points = finite(s.points_possible)
+			? `${num(s.points_earned)} / ${num(s.points_possible)}`
+			: pointsLabel(s.points_earned);
+		return { points, percent, graded: true };
+	}
+	const raw = s.score?.trim();
+	if (raw) return { points: raw, percent, graded: true };
+	if (percent) return { points: '', percent, graded: true };
+	return { points: 'Not graded', percent: '', graded: false };
+}
+
+/** Status flags worth showing next to a score. Excused work is never also called missing. */
+export function scoreFlags(s: SvAssignmentSummary): { label: string; error: boolean }[] {
+	const flags: { label: string; error: boolean }[] = [];
+	if (s.is_excused) flags.push({ label: 'Excused', error: false });
+	else if (s.is_missing) flags.push({ label: 'Missing', error: true });
+	if (s.is_late) flags.push({ label: 'Late', error: false });
+	return flags;
+}
+
+/** Both sides of a suggestion, for button names that make sense out of context. */
+export function suggestionName(s: AssignmentSuggestionDto): string {
+	return `${s.sv_name} with ${s.gc_title}`;
+}

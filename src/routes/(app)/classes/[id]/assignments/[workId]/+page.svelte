@@ -3,6 +3,20 @@
 	import { page } from '$app/state';
 	import { ApiError } from '$lib/api/client';
 	import {
+		assignmentPair,
+		getAssignmentMatching,
+		updateAssignmentMatch,
+		withAssignmentLinked,
+		withoutAssignmentPair,
+		type AssignmentLinkDto,
+		type AssignmentMatchingResponse,
+		type AssignmentSuggestionDto
+	} from '$lib/api/matching';
+	import AssignmentSuggestionsBar from '$lib/components/matching/AssignmentSuggestionsBar.svelte';
+	import LinkedScoreBadge from '$lib/components/matching/LinkedScoreBadge.svelte';
+	import ManualAssignmentLink from '$lib/components/matching/ManualAssignmentLink.svelte';
+	import { assignmentPairKey, pointsLabel } from '$lib/components/matching/helpers';
+	import {
 		deletePartial,
 		getAssignment,
 		savePartial,
@@ -25,7 +39,7 @@
 		safeHttpUrl,
 		submissionInfo
 	} from '$lib/components/classroom/helpers';
-	import { formatDateTime, formatPoints } from '$lib/format';
+	import { formatDate, formatDateTime, formatPoints } from '$lib/format';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import InfoTip from '$lib/components/InfoTip.svelte';
 
@@ -45,6 +59,11 @@
 	let data = $state<AssignmentResponse | null>(null);
 	let partial = $state<PartialDto | null>(null);
 	let courseName = $state('Class');
+	/** StudentVUE matching; `null` (not paired, or it failed) just hides that part of the page. */
+	let matching = $state<AssignmentMatchingResponse | null>(null);
+	let unlinkingKey = $state<string | null>(null);
+	let unlinkError = $state<string | null>(null);
+	let matchStatus = $state('');
 
 	// Edit form
 	let descDraft = $state('');
@@ -114,6 +133,11 @@
 		partial = null;
 		status = '';
 		showOriginal = false;
+		++matchToken;
+		matching = null;
+		unlinkingKey = null;
+		unlinkError = null;
+		matchStatus = '';
 		try {
 			if (!studentVueStore.loaded) {
 				try {
@@ -130,6 +154,8 @@
 				else notFound = true;
 				return;
 			}
+			// Not awaited: the assignment never waits on matching.
+			if ((row.linked_course_ids?.length ?? 0) > 0) void loadMatching(course);
 			const res = await getAssignment(course, work);
 			if (mine !== token) return;
 			data = res;
@@ -151,6 +177,99 @@
 		if (!c || !w) return;
 		void load(c, w);
 	});
+
+	// ---- StudentVUE match ----
+
+	let matchToken = 0;
+
+	async function loadMatching(course: string) {
+		const mine = ++matchToken;
+		try {
+			const res = await getAssignmentMatching(course);
+			if (mine === matchToken) matching = res;
+		} catch {
+			// Stay quiet: the assignment works without it.
+		}
+	}
+
+	const isThisWork = (p: { gc_course_id: string; gc_coursework_id: string }) =>
+		p.gc_course_id === courseId && p.gc_coursework_id === workId;
+	const workLinks = $derived(matching?.links.filter(isThisWork) ?? []);
+	const workSuggestions = $derived(workLinks.length > 0 ? [] : (matching?.suggestions.filter(isThisWork) ?? []));
+	/** StudentVUE assignments not yet linked to anything, offered for linking by hand. */
+	const candidates = $derived.by(() => {
+		if (!matching || matching.linked_courses.length === 0) return [];
+		const taken = new Set(matching.links.map((l) => JSON.stringify([l.sv_course_id, l.sv_assignment_id])));
+		return (matching.sv_candidates ?? []).flatMap((c) => {
+			const id = JSON.stringify([c.sv_course_id, c.sv_assignment_id]);
+			if (taken.has(id)) return [];
+			const meta = [pointsLabel(c.points_possible), c.due_date ? `Due ${formatDate(c.due_date)}` : '']
+				.filter(Boolean)
+				.join(' · ');
+			return [{ id, label: c.name, meta }];
+		});
+	});
+
+	async function focusMatch() {
+		await tick();
+		(document.getElementById('sv-grade-h') ?? document.querySelector<HTMLElement>('.manual-link select'))?.focus();
+	}
+
+	/** Throws on failure so the suggestions bar can show the error next to the pair. */
+	async function resolveSuggestion(s: AssignmentSuggestionDto, action: 'confirm' | 'reject') {
+		const course = courseId;
+		try {
+			await updateAssignmentMatch({ action, ...assignmentPair(s) });
+		} catch (err) {
+			if (await redirectIfUnauthorized(err)) return;
+			throw new Error(errorMessage(err, 'Couldn’t save that. Try again.'));
+		}
+		if (!matching || course !== courseId) return;
+		matching =
+			action === 'confirm' ? withAssignmentLinked(matching, s, null) : withoutAssignmentPair(matching, s);
+		// Fetches the new link's score, or the candidates left after a rejection.
+		await loadMatching(course);
+		if (workSuggestions.length === 0) await focusMatch();
+	}
+
+	async function linkManually(candidateId: string) {
+		const course = courseId;
+		const work = workId;
+		const [sv_course_id, sv_assignment_id] = JSON.parse(candidateId) as [string, string];
+		const pair = { sv_course_id, sv_assignment_id, gc_course_id: course, gc_coursework_id: work };
+		try {
+			await updateAssignmentMatch({ action: 'confirm', ...pair });
+		} catch (err) {
+			if (await redirectIfUnauthorized(err)) return;
+			throw new Error(errorMessage(err, 'Couldn’t link that. Try again.'));
+		}
+		if (!matching || course !== courseId || work !== workId) return;
+		matching = withAssignmentLinked(matching, pair, null);
+		matchStatus = 'Linked to StudentVUE.';
+		await focusMatch();
+		await loadMatching(course);
+	}
+
+	async function unlink(link: AssignmentLinkDto) {
+		if (unlinkingKey !== null) return;
+		const course = courseId;
+		unlinkingKey = assignmentPairKey(link);
+		unlinkError = null;
+		matchStatus = '';
+		try {
+			await updateAssignmentMatch({ action: 'unlink', ...assignmentPair(link) });
+			if (!matching || course !== courseId) return;
+			matching = withoutAssignmentPair(matching, link);
+			matchStatus = 'Unlinked from StudentVUE.';
+			await loadMatching(course);
+			await focusMatch();
+		} catch (err) {
+			if (await redirectIfUnauthorized(err)) return;
+			unlinkError = errorMessage(err, 'Couldn’t unlink that. Try again.');
+		} finally {
+			unlinkingKey = null;
+		}
+	}
 
 	// ---- Links ----
 
@@ -347,6 +466,49 @@
 
 	<div class="layout">
 		<div class="stack main-col">
+			<p class="sr-only" role="status">{matchStatus}</p>
+			{#if matching}
+				{#if workLinks.length > 0}
+					<section class="sv-grade" aria-labelledby="sv-grade-h">
+						<h2 id="sv-grade-h" class="type-subtitle" tabindex="-1">StudentVUE grade</h2>
+						{#each workLinks as link (assignmentPairKey(link))}
+							{@const unlinking = unlinkingKey === assignmentPairKey(link)}
+							{#if link.sv_summary}
+								<LinkedScoreBadge summary={link.sv_summary} {unlinking} onUnlink={() => unlink(link)} />
+							{:else}
+								<div class="bare-link">
+									<p class="type-body-sm muted">Linked to StudentVUE</p>
+									<button
+										type="button"
+										class="btn btn-ghost btn-sm"
+										disabled={unlinkingKey !== null}
+										onclick={() => unlink(link)}
+									>
+										{unlinking ? 'Unlinking…' : 'Unlink'}
+									</button>
+								</div>
+							{/if}
+						{/each}
+						{#if unlinkError}
+							<div class="alert-error" role="alert">{unlinkError}</div>
+						{/if}
+					</section>
+				{/if}
+				<div class="bar-slot">
+					<AssignmentSuggestionsBar
+						context="gc"
+						suggestions={workSuggestions}
+						onConfirm={(s) => resolveSuggestion(s, 'confirm')}
+						onReject={(s) => resolveSuggestion(s, 'reject')}
+					/>
+				</div>
+				{#if workLinks.length === 0 && workSuggestions.length === 0 && candidates.length > 0}
+					<div class="manual-link">
+						<ManualAssignmentLink {candidates} placeholder="Link a StudentVUE assignment…" onLink={linkManually} />
+					</div>
+				{/if}
+			{/if}
+
 			<section class="card stack" aria-labelledby="instructions-h">
 				<div class="section-head">
 					<h2 id="instructions-h" class="type-title">Instructions</h2>
@@ -657,6 +819,34 @@
 		min-width: 0;
 	}
 
+	.sv-grade {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-sm);
+		min-width: 0;
+	}
+
+	.sv-grade h2,
+	.bare-link p {
+		margin: 0;
+	}
+
+	.bare-link {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-sm);
+		padding: 4px 4px 4px 14px;
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-lg);
+		background-color: var(--color-card);
+	}
+
+	/* No box of its own, so an empty bar adds no extra gap to the stack. */
+	.bar-slot {
+		display: contents;
+	}
+
 	.section-head {
 		display: flex;
 		flex-wrap: wrap;
@@ -798,11 +988,13 @@
 		margin: 0;
 	}
 
+	#sv-grade-h:focus,
 	#edit-h:focus,
 	#remove-h:focus {
 		outline: none;
 	}
 
+	#sv-grade-h:focus-visible,
 	#edit-h:focus-visible,
 	#remove-h:focus-visible {
 		outline: 2px solid var(--color-primary);

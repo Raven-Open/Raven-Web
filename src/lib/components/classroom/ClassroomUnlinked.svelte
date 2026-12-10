@@ -5,13 +5,20 @@
 
 	let {
 		section,
-		classroomUrl = null
-	}: { section: 'Classwork' | 'Announcements'; classroomUrl?: string | null } = $props();
+		classroomUrl = null,
+		hasClassroomCourses = false
+	}: {
+		section: 'Classwork' | 'Announcements';
+		classroomUrl?: string | null;
+		/** Classroom is already connected; this class just isn't paired yet. */
+		hasClassroomCourses?: boolean;
+	} = $props();
 
 	/** `null` while loading (or when the status can't be read). */
 	let connected = $state<boolean | null>(null);
 
 	onMount(async () => {
+		if (hasClassroomCourses) return;
 		try {
 			connected = (await getClassroomStatus()).connected;
 		} catch {
@@ -24,8 +31,10 @@
 
 <section class="card empty">
 	<h2 class="type-title">Not linked to Classroom</h2>
-	{#if connected === true}
-		<p class="type-body muted">Automatic class matching is coming soon.</p>
+	{#if hasClassroomCourses}
+		<a href="/classes/pair" class="btn btn-primary">Pair with Classroom</a>
+	{:else if connected === true}
+		<a href="/settings/classroom" class="btn btn-secondary">Refresh in Classroom settings</a>
 	{:else}
 		<p class="type-body muted desktop-only">Connect Google Classroom to see {section.toLowerCase()} here.</p>
 		<a href="/settings/classroom" class="btn btn-secondary desktop-only">Set up Google Classroom</a>
