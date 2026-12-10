@@ -16,6 +16,7 @@
 		syncCooling?: boolean;
 		coursesLoaded?: boolean;
 		needsRelogin?: boolean;
+		classroomNeedsSetup?: boolean;
 		relogging?: boolean;
 		onRelogin?: () => void;
 		onSync?: () => void;
@@ -28,6 +29,7 @@
 		syncCooling = false,
 		coursesLoaded = false,
 		needsRelogin = false,
+		classroomNeedsSetup = false,
 		relogging = false,
 		onRelogin,
 		onSync,
@@ -411,6 +413,16 @@
 				<button type="button" class="btn btn-secondary btn-sm" disabled={relogging} onclick={() => onRelogin?.()}>
 					{relogging ? 'Logging out…' : 'Log in again'}
 				</button>
+			</div>
+		{/if}
+
+		{#if classroomNeedsSetup && path !== '/settings/classroom'}
+			<div class="banner alert-info">
+				<p>
+					<strong>Google Classroom is paused.</strong>
+					Raven's script was updated. Redeploy it to keep syncing.
+				</p>
+				<a href="/settings/classroom" class="btn btn-secondary btn-sm">Redeploy</a>
 			</div>
 		{/if}
 

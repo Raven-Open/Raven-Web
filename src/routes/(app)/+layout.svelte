@@ -6,6 +6,7 @@
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { uiStore } from '$lib/stores/ui.svelte';
+	import { getClassroomStatus } from '$lib/api/classroom';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import PairClassesModal from '$lib/components/matching/PairClassesModal.svelte';
 	import '$lib/styles/app.css';
@@ -15,6 +16,15 @@
 	let ready = $state(false);
 	let loadError = $state<string | null>(null);
 	let relogging = $state(false);
+	let classroomNeedsSetup = $state(false);
+
+	async function checkClassroom() {
+		try {
+			classroomNeedsSetup = (await getClassroomStatus()).needs_setup === true;
+		} catch {
+			// Only decides whether to show a notice; the Classroom pages report their own errors.
+		}
+	}
 
 	async function boot() {
 		loadError = null;
@@ -29,6 +39,7 @@
 			loadError = errorMessage(err, 'Unable to reach the Raven server.');
 			return;
 		}
+		void checkClassroom();
 		try {
 			await studentVueStore.refresh();
 			// Automatically pull fresh StudentVUE data when never synced or stale.
@@ -57,8 +68,12 @@
 		};
 	});
 
-	// A link inside the modal leaves the page, so the modal goes with it.
-	afterNavigate(() => (uiStore.pairOpen = false));
+	afterNavigate(() => {
+		// A link inside the modal leaves the page, so the modal goes with it.
+		uiStore.pairOpen = false;
+		// Drop the notice once the student has set Classroom up again.
+		if (classroomNeedsSetup) void checkClassroom();
+	});
 
 	async function reloginNow() {
 		relogging = true;
@@ -79,6 +94,7 @@
 		syncCooling={studentVueStore.cooling}
 		coursesLoaded={studentVueStore.loaded}
 		needsRelogin={studentVueStore.workerNeedsRelogin}
+		{classroomNeedsSetup}
 		{relogging}
 		onRelogin={reloginNow}
 		onSync={() => void studentVueStore.manualSync()}

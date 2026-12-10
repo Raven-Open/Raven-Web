@@ -66,7 +66,9 @@
 	let devLog = $state<string[]>([]);
 
 	const email = $derived(status?.service_account_email ?? null);
-	const connected = $derived(status?.connected === true);
+	// An out-of-date connection only needs a redeploy: Raven refills the script itself.
+	const needsSetup = $derived(status?.needs_setup === true);
+	const connected = $derived(status?.connected === true && !needsSetup);
 	const current = $derived(steps[step - 1]);
 
 	function stepState(n: Step): 'done' | 'current' | 'todo' {
@@ -94,7 +96,26 @@
 		}
 	}
 
-	onMount(loadStatus);
+	/** Writes the current code into the script the student already has. */
+	async function updateScript() {
+		const id = status?.update_script_id;
+		if (!id || filling) return;
+		fillError = null;
+		filling = true;
+		try {
+			scriptId = (await fillClassroomScript(id)).script_id;
+		} catch (err) {
+			if (await redirectIfUnauthorized(err)) return;
+			fillError = errorMessage(err, 'Raven couldn’t update your script.');
+		} finally {
+			filling = false;
+		}
+	}
+
+	onMount(async () => {
+		await loadStatus();
+		await updateScript();
+	});
 
 	async function goTo(next: Step) {
 		step = next;
@@ -388,6 +409,50 @@
 			<div class="actions">
 				<button type="button" class="btn btn-primary" onclick={loadStatus} disabled={loading}>Try again</button>
 			</div>
+		</section>
+	{:else if needsSetup}
+		<section class="card stack" aria-labelledby="update-h">
+			<h2 id="update-h" class="type-title">Redeploy your script</h2>
+			<p class="type-body muted">
+				Raven's script now asks to read your Google Docs and Sheets. Redeploy it on a computer to keep Classroom
+				working.
+			</p>
+			{#if fillError}
+				<div class="alert-error" role="alert">{fillError}</div>
+				{#if disconnectError}
+					<div class="alert-error" role="alert">{disconnectError}</div>
+				{/if}
+				<div class="actions">
+					<button type="button" class="btn btn-primary" onclick={updateScript} disabled={filling}>Try again</button>
+					<button type="button" class="btn btn-secondary" onclick={disconnect} disabled={disconnecting}>
+						Start over with a new script
+					</button>
+				</div>
+			{:else if filling || !scriptEditorUrl}
+				<p class="type-body" role="status">Updating your script…</p>
+			{:else}
+				<ol class="how">
+					<li>
+						<p class="type-body">Open your script. Raven has already updated the code.</p>
+						<a href={scriptEditorUrl} class="btn btn-secondary" target="_blank" rel="noopener noreferrer">
+							Open your script<span class="sr-only"> (opens in a new tab)</span>
+						</a>
+					</li>
+					<li class="type-body">Click <strong>Deploy → New deployment → Deploy</strong>.</li>
+					<li class="type-body">
+						Allow access (read-only). If Google says it “hasn’t verified this app”, click
+						<strong>Advanced → Continue</strong>.
+					</li>
+				</ol>
+				{#if connectError}
+					<div class="alert-error" role="alert">{connectError}</div>
+				{/if}
+				<div class="actions">
+					<button type="button" class="btn btn-primary" onclick={connect} disabled={connecting}>
+						{connecting ? 'Checking…' : 'I’ve redeployed'}
+					</button>
+				</div>
+			{/if}
 		</section>
 	{:else if connected}
 		<section class="card stack" aria-labelledby="connected-h">

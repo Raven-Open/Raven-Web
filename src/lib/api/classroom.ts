@@ -3,6 +3,10 @@ import { apiRequest } from './client';
 /** `GET /api/v1/classroom/status`. */
 export interface ClassroomStatus {
 	connected: boolean;
+	/** Connected, but the script's permissions changed since: it has to be redeployed. */
+	needs_setup?: boolean;
+	/** The script to refill, when `needs_setup`. */
+	update_script_id?: string | null;
 	service_account_email: string | null;
 	script_id_hint: string | null;
 	/** A script that was filled but not yet connected. */
