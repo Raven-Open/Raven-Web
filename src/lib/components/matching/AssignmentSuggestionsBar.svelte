@@ -2,7 +2,8 @@
 	import { tick } from 'svelte';
 	import type { AssignmentSuggestionDto } from '$lib/api/matching';
 	import { formatDate, formatDateTime } from '$lib/format';
-	import { assignmentPairKey, pointsLabel, reasonLabel, suggestionName } from './helpers';
+	import { assignmentPairKey, pointsLabel, suggestionName } from './helpers';
+	import MatchReasonsTip from './MatchReasonsTip.svelte';
 
 	interface Props {
 		suggestions: AssignmentSuggestionDto[];
@@ -92,11 +93,10 @@
 					</div>
 					<div class="foot">
 						{#if s.reasons.length > 0}
-							<ul class="reasons" aria-label="Why these match">
-								{#each s.reasons as reason (reason)}
-									<li class="badge">{reasonLabel(reason)}</li>
-								{/each}
-							</ul>
+							<MatchReasonsTip
+								reasons={s.reasons}
+								label={`Why ${suggestionName(s)} was suggested`}
+							/>
 						{/if}
 						<div class="actions">
 							<button
@@ -203,19 +203,6 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-sm);
-	}
-
-	.reasons {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		min-width: 0;
-	}
-
-	.reasons .badge {
-		white-space: normal;
-		overflow-wrap: anywhere;
-		font-weight: 500;
 	}
 
 	.actions {

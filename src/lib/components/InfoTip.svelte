@@ -1,12 +1,14 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { keepInViewport } from '$lib/actions/keepInViewport';
 
 	interface Props {
-		text: string;
+		text?: string;
 		label?: string;
+		children?: Snippet;
 	}
 
-	let { text, label = 'More information' }: Props = $props();
+	let { text = '', label = 'More information', children }: Props = $props();
 	let open = $state(false);
 	let rootEl = $state<HTMLSpanElement | null>(null);
 	const uid = $props.id();
@@ -48,7 +50,11 @@
 
 	{#if open}
 		<span id={uid} role="tooltip" class="tip-pop" use:keepInViewport>
-			{text}
+			{#if children}
+				{@render children()}
+			{:else}
+				{text}
+			{/if}
 		</span>
 	{/if}
 </span>

@@ -14,9 +14,9 @@
 	import {
 		coursePairKey,
 		groupCourses,
-		reasonLabel,
 		svCourseMeta
 	} from '$lib/components/matching/helpers';
+	import MatchReasonsTip from '$lib/components/matching/MatchReasonsTip.svelte';
 
 	let data = $state<CourseMatchingResponse | null>(null);
 	let loadError = $state<string | null>(null);
@@ -189,11 +189,10 @@
 							</div>
 							<div class="suggestion-foot">
 								{#if dto.reasons.length > 0}
-									<ul class="reasons" aria-label="Why these match">
-										{#each dto.reasons as reason (reason)}
-											<li class="badge">{reasonLabel(reason)}</li>
-										{/each}
-									</ul>
+									<MatchReasonsTip
+										reasons={dto.reasons}
+										label={`Why ${sv.name} and ${gc.name} were suggested`}
+									/>
 								{/if}
 								<div class="actions">
 									<button
@@ -424,19 +423,6 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-sm);
-	}
-
-	.reasons {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		min-width: 0;
-	}
-
-	.reasons .badge {
-		white-space: normal;
-		overflow-wrap: anywhere;
-		font-weight: 500;
 	}
 
 	.actions {

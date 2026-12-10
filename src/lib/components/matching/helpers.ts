@@ -80,6 +80,27 @@ export function reasonLabel(reason: string): string {
 	return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+function isNegativeReason(label: string): boolean {
+	const lower = label.toLowerCase();
+	if (lower.startsWith('different ') || lower.startsWith('mismatch')) return true;
+	const apart = /^due dates (\d+) days? apart$/.exec(lower);
+	if (apart && Number(apart[1]) > 14) return true;
+	return false;
+}
+
+/** Splits match reasons into supporting (+) and penalizing (−) rationales. */
+export function splitReasons(reasons: string[]): { pros: string[]; cons: string[] } {
+	const pros: string[] = [];
+	const cons: string[] = [];
+	for (const raw of reasons) {
+		const label = reasonLabel(raw);
+		if (!label) continue;
+		if (isNegativeReason(label)) cons.push(label);
+		else pros.push(label);
+	}
+	return { pros, cons };
+}
+
 function num(value: number): string {
 	return String(Number(value.toFixed(2)));
 }

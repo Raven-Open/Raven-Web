@@ -8,6 +8,7 @@ import {
 	reasonLabel,
 	scoreFlags,
 	scoreParts,
+	splitReasons,
 	svCourseMeta
 } from './helpers.ts';
 import type { CourseMatchingResponse, SvAssignmentSummary } from '../../api/matching.ts';
@@ -77,6 +78,25 @@ test('svCourseMeta, reasonLabel and pointsLabel', () => {
 	assert.equal(pointsLabel(1), '1 pt');
 	assert.equal(pointsLabel(0), '0 pts');
 	assert.equal(pointsLabel(null), '');
+});
+
+test('splitReasons separates positive and negative rationales', () => {
+	assert.deepEqual(
+		splitReasons([
+			'Titles match',
+			'Same number',
+			'Due dates 2 days apart',
+			'Due dates 20 days apart',
+			'Different points',
+			'Different period',
+			'Different course level',
+			'Teacher name match'
+		]),
+		{
+			pros: ['Titles match', 'Same number', 'Due dates 2 days apart', 'Teacher name match'],
+			cons: ['Due dates 20 days apart', 'Different points', 'Different period', 'Different course level']
+		}
+	);
 });
 
 const summary: SvAssignmentSummary = {
