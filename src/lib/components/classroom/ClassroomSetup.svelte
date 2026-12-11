@@ -16,6 +16,7 @@
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
 
 	/** `onboarding` is the setup right after signup; otherwise it's the Settings page. */
 	let { onboarding = false }: { onboarding?: boolean } = $props();
@@ -72,6 +73,11 @@
 	const needsSetup = $derived(status?.needs_setup === true);
 	const connected = $derived(status?.connected === true && !needsSetup);
 	const current = $derived(steps[step - 1]);
+
+	// Onboarding ends by pairing the classes just imported.
+	$effect(() => {
+		if (onboarding && connected) uiStore.pairNext = true;
+	});
 
 	function stepState(n: Step): 'done' | 'current' | 'todo' {
 		return n < step ? 'done' : n === step ? 'current' : 'todo';

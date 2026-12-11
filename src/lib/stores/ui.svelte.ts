@@ -38,6 +38,8 @@ class UiStore {
 	/** The width the student dragged the sidebar to; `null` sizes it to the window. */
 	sidebarWidth = $state<number | null>(readWidth());
 	pairOpen = $state(false);
+	/** Opens the pair modal on the next app page: set once Classroom is connected in onboarding. */
+	pairNext = $state(false);
 	/** Last breadcrumb on pages whose title only the page itself knows (an assignment). */
 	crumbLeaf = $state<string | null>(null);
 	installed = $state(isStandalone());
