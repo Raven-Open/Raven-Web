@@ -544,6 +544,7 @@
 							{s.label}
 						</button>
 					{/each}
+					<a href="/onboarding/classroom?restart" class="btn btn-dev">Restart onboarding</a>
 				</div>
 				<p class="dev-status" role="status">{devSummary}</p>
 				{#if devOutput}

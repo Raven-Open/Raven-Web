@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import {
 		connectClassroom,
 		disconnectClassroom,
@@ -18,8 +18,13 @@
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 
-	/** `onboarding` is the setup right after signup; otherwise it's the Settings page. */
-	let { onboarding = false }: { onboarding?: boolean } = $props();
+	/**
+	 * `onboarding` is the setup right after signup; otherwise it's the Settings page.
+	 * `restart` (a dev tool) walks through it again even when already connected, without
+	 * disconnecting anything.
+	 */
+	let { onboarding = false, restart = false }: { onboarding?: boolean; restart?: boolean } = $props();
+	let restarting = $state(untrack(() => restart));
 
 	const later = $derived(
 		onboarding
@@ -70,8 +75,8 @@
 
 	const email = $derived(status?.service_account_email ?? null);
 	// An out-of-date connection only needs a redeploy: Raven refills the script itself.
-	const needsSetup = $derived(status?.needs_setup === true);
-	const connected = $derived(status?.connected === true && !needsSetup);
+	const needsSetup = $derived(status?.needs_setup === true && !restarting);
+	const connected = $derived(status?.connected === true && !needsSetup && !restarting);
 	const current = $derived(steps[step - 1]);
 
 	// Onboarding ends by pairing the classes just imported.
@@ -130,6 +135,7 @@
 	onMount(() => {
 		void (async () => {
 			await loadStatus();
+			if (restarting) return;
 			// Raven writes new code once. After that, only the button does it again.
 			if (status?.script_updated) scriptId = status.update_script_id ?? null;
 			else await updateScript();
@@ -222,6 +228,7 @@
 				return;
 			}
 			connectedCount = res.courses_count;
+			restarting = false;
 			status = {
 				connected: true,
 				service_account_email: status?.service_account_email ?? null,

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { errorMessage } from '$lib/auth/guard';
 	import AuthShell from '$lib/components/AuthShell.svelte';
@@ -45,7 +46,7 @@
 		<button type="button" class="btn btn-primary" onclick={load}>Try again</button>
 	{:else if ready}
 		<div class="setup">
-			<ClassroomSetup onboarding />
+			<ClassroomSetup onboarding restart={page.url.searchParams.has('restart')} />
 		</div>
 	{/if}
 </AuthShell>
