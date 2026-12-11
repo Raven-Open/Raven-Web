@@ -31,7 +31,7 @@
 	const latest = isoDate(new Date(), PREREG_DAYS);
 
 	let date = $state('');
-	let values = $state(['', '', '']);
+	let values = $state(['', '']);
 	/** The date of the saved one being edited. */
 	let editing = $state<string | null>(null);
 	let saving = $state(false);
@@ -46,7 +46,7 @@
 	function reset() {
 		editing = null;
 		date = '';
-		values = ['', '', ''];
+		values = ['', ''];
 		error = null;
 	}
 
@@ -85,7 +85,7 @@
 		note = '';
 		editing = item.date;
 		date = item.date;
-		values = menuValues(item.picks, 3);
+		values = menuValues(item.picks, 2);
 		await tick();
 		document.getElementById('prereg-0')?.focus();
 	}
@@ -138,7 +138,7 @@
 		</div>
 		<ChoiceFields
 			idPrefix="prereg"
-			labels={['First choice', 'Backup 1 (optional)', 'Backup 2 (optional)']}
+			labels={['First choice', 'Backup (optional)']}
 			bind:values
 			{options}
 			{placeholder}
@@ -186,10 +186,7 @@
 							{/if}
 							{#if item.picks.length > 1}
 								<span class="type-body-sm muted">
-									Backups: {item.picks
-										.slice(1)
-										.map((p) => p.name)
-										.join(', ')}
+									Backup: {item.picks[1].name}
 								</span>
 							{/if}
 							<span class={['status', `status-${item.status}`]}>{preregStatusText(item)}</span>

@@ -15,14 +15,14 @@
 
 	let { saved, activities, options, placeholder, explain, onSaved }: Props = $props();
 
-	let values = $state(['', '']);
+	let values = $state(['', '', '']);
 	let enabled = $state(true);
 	let saving = $state(false);
 	let note = $state('');
 	let error = $state<string | null>(null);
 
 	$effect(() => {
-		values = menuValues(saved.picks, 2);
+		values = menuValues(saved.picks, 3);
 		// Nothing saved yet: start with the switch on.
 		enabled = saved.picks.length === 0 || saved.enabled;
 	});
@@ -69,7 +69,7 @@
 	<form class="stack" onsubmit={submit}>
 		<ChoiceFields
 			idPrefix="default"
-			labels={['First choice', 'Backup (optional)']}
+			labels={['First choice', 'Backup 1 (optional)', 'Backup 2 (optional)']}
 			bind:values
 			{options}
 			{placeholder}

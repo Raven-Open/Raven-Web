@@ -35,7 +35,7 @@ export interface MingaActivity extends MingaPick, MingaCrowding {
 /** What Raven signs the student up for whenever registration opens. */
 export interface MingaDefault {
 	enabled: boolean;
-	/** First choice, then at most one backup. */
+	/** First choice, then at most two backups. */
 	picks: (MingaPick & MingaCrowding)[];
 }
 
@@ -50,7 +50,7 @@ export type MingaPreregistrationStatus =
 export interface MingaPreregistration {
 	/** `YYYY-MM-DD` */
 	date: string;
-	/** First choice, then at most two backups. */
+	/** First choice, then at most one backup. */
 	picks: MingaPick[];
 	status: MingaPreregistrationStatus;
 	signed_up_name: string | null;
