@@ -515,12 +515,35 @@ a.link:hover {
 			appearance: base-select;
 		}
 
-		.select {
-			padding-inline-end: 36px;
+		/* One line of text as tall as the box (pages shorter than 44px set
+		 * `--select-height`), with the arrow pinned to the far end. A long label wraps
+		 * out of sight: the browser's own text box can't be given an ellipsis.
+		 * `:root` outranks the pages' room for the browser's own arrow. */
+		:root select.select {
+			display: inline-block;
+			vertical-align: middle;
+			position: relative;
+			height: var(--select-height, 44px);
+			min-height: 0;
+			padding: 0 34px 0 12px;
+			line-height: calc(var(--select-height, 44px) - 2px);
+			white-space: normal;
+			overflow-wrap: anywhere;
+			overflow: hidden;
+			cursor: pointer;
 		}
 
+		/* Material Icons "expand_more", centred in a square box so it spins in place. */
 		select::picker-icon {
-			color: var(--color-on-surface-variant);
+			content: '';
+			position: absolute;
+			top: calc(50% - 10px);
+			right: 8px;
+			width: 20px;
+			height: 20px;
+			background-color: var(--color-on-surface-variant);
+			mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 .3 24 24'%3E%3Cpath d='M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z'/%3E%3C/svg%3E")
+				center / contain no-repeat;
 			transition: rotate var(--duration-state) var(--ease-state);
 		}
 
@@ -529,6 +552,8 @@ a.link:hover {
 		}
 
 		select::picker(select) {
+			line-height: 20px;
+			white-space: normal;
 			margin-block: 6px;
 			padding: 4px;
 			border: 1px solid var(--color-outline-variant);
@@ -542,6 +567,11 @@ a.link:hover {
 			padding: 8px 12px;
 			border-radius: var(--radius-md);
 			cursor: pointer;
+		}
+
+		/* The highlight already marks the selected one. */
+		select option::checkmark {
+			display: none;
 		}
 
 		select option:hover,

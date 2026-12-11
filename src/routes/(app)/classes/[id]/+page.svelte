@@ -1391,6 +1391,7 @@
 	.period-select {
 		width: auto;
 		max-width: 13rem;
+		--select-height: 40px;
 		min-height: 40px;
 		padding: 4px 28px 4px 10px;
 		font-size: 13px;

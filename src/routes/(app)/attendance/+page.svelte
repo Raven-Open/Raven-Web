@@ -213,6 +213,7 @@
 
 	.term-select {
 		width: auto;
+		--select-height: 34px;
 		min-height: 34px;
 		padding: 4px 28px 4px 10px;
 		font-size: 13px;
