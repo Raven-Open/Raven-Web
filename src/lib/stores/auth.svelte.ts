@@ -6,6 +6,7 @@ import {
 	type AuthUser
 } from '$lib/api/auth';
 import { ApiError } from '$lib/api/client';
+import { removePush } from '$lib/push/subscription';
 import { studentVueStore } from '$lib/stores/studentvue.svelte';
 
 class AuthStore {
@@ -73,17 +74,21 @@ class AuthStore {
 		studentVueStore.reset();
 	}
 
+	/** This browser stops getting the account's notifications, while it can still say so. */
 	async logout(): Promise<void> {
+		await removePush();
 		await this.endSession(apiLogout);
 	}
 
 	async logoutAll(): Promise<void> {
+		await removePush();
 		await this.endSession(apiLogoutAll);
 	}
 
 	/** Unlike logging out, a 401 here means nothing was deleted, so it is passed on. */
 	async deleteAccount(password: string): Promise<void> {
 		await apiDeleteAccount(password);
+		await removePush();
 		await this.endSession(async () => {});
 	}
 }

@@ -8,10 +8,12 @@
 		initialEmail: string;
 		/** The saved login stopped working, as opposed to never having signed in. */
 		relogin: boolean;
+		/** Off only because Raven wasn't opened for a while; opening Raven turns it back on. */
+		inactiveOff?: boolean;
 		onConnected: () => void;
 	}
 
-	let { initialEmail, relogin, onConnected }: Props = $props();
+	let { initialEmail, relogin, inactiveOff = false, onConnected }: Props = $props();
 
 	let email = $state(untrack(() => initialEmail));
 	let password = $state('');
@@ -45,11 +47,13 @@
 
 <section class="card stack" aria-labelledby="minga-h">
 	<div>
-		<h2 id="minga-h" class="type-title">{relogin ? 'Sign in to Minga again' : 'Sign in to Minga'}</h2>
+		<h2 id="minga-h" class="type-title">{relogin ? 'Auto-signup is off' : 'Sign in to Minga'}</h2>
 		<p class="type-body muted intro">
-			{relogin
-				? 'Auto-signup is paused until you do.'
-				: 'Pick a class once and Raven signs you up every time it’s offered. Your Minga password is saved encrypted.'}
+			{relogin && inactiveOff
+				? "You hadn't opened Raven in a while. Open Raven to turn it back on: it comes back by itself within a minute (reload this page), or sign in to Minga again below. Your saved choices are kept."
+				: relogin
+				? 'Sign in to Minga again to turn it back on. Your saved choices are kept.'
+				: 'Raven signs you up for FlexTime as soon as registration opens. Your Minga password is saved encrypted.'}
 		</p>
 	</div>
 	<form class="stack" onsubmit={submit} novalidate>

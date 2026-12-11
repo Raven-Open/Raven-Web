@@ -1,62 +1,53 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount } from 'svelte';
 	import { ApiError } from '$lib/api/client';
 	import {
-		MAX_PICKS,
 		disconnectMinga,
 		getMingaActivities,
-		getMingaPicks,
+		getMingaDefault,
+		getMingaPreregistrations,
 		getMingaStatus,
 		getMingaUpcoming,
-		saveMingaPicks,
 		type MingaActivity,
+		type MingaDefault,
 		type MingaPeriod,
-		type MingaPick,
+		type MingaPreregistration,
 		type MingaStatus
 	} from '$lib/api/minga';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { accentVar } from '$lib/classes/accent';
-	import CardMenu from '$lib/components/CardMenu.svelte';
 	import Modal from '$lib/components/Modal.svelte';
+	import NotificationsControl from '$lib/components/NotificationsControl.svelte';
+	import DefaultSignup from '$lib/components/flextime/DefaultSignup.svelte';
 	import MingaSignIn from '$lib/components/flextime/MingaSignIn.svelte';
-	import { formatTimeRange, moveItem } from '$lib/flextime/helpers';
+	import Preregistrations from '$lib/components/flextime/Preregistrations.svelte';
+	import { classOptions, formatTimeRange } from '$lib/flextime/helpers';
 	import { formatDate } from '$lib/format';
 	import { authStore } from '$lib/stores/auth.svelte';
 
 	let status = $state<MingaStatus | null>(null);
 	let statusError = $state<string | null>(null);
-	let picks = $state<MingaPick[] | null>(null);
-	let picksError = $state<string | null>(null);
+	let defaultSignup = $state<MingaDefault | null>(null);
+	let defaultError = $state<string | null>(null);
+	let preregs = $state<MingaPreregistration[] | null>(null);
+	let preregsError = $state<string | null>(null);
 	let activities = $state<MingaActivity[] | null>(null);
 	let activitiesError = $state<string | null>(null);
 	let periods = $state<MingaPeriod[] | null>(null);
 	let periodsError = $state<string | null>(null);
 
-	let chosen = $state('');
-	let autoOn = $state(true);
-	let saving = $state(false);
-	let formNote = $state('');
-	let formError = $state<string | null>(null);
-	let listNote = $state('');
-	let listError = $state<string | null>(null);
-	let picksHeading = $state<HTMLHeadingElement | null>(null);
-
-	const available = $derived(
-		(activities ?? []).filter((a) => !picks?.some((p) => p.activity_id === a.activity_id))
+	const options = $derived(
+		classOptions(activities ?? [], defaultSignup?.picks ?? [], ...(preregs ?? []).map((p) => p.picks))
 	);
-	const selected = $derived(available.find((a) => String(a.activity_id) === chosen));
-	const full = $derived((picks?.length ?? 0) >= MAX_PICKS);
-	const activeCount = $derived(picks?.filter((p) => p.enabled).length ?? 0);
-
-	const classHint = $derived.by(() => {
-		if (full) return `You can have ${MAX_PICKS} auto-signups. Remove one to add another.`;
-		if (selected) {
-			return [`Next offered ${formatDate(selected.next_date)}`, selected.location].filter(Boolean).join(' · ');
-		}
-		if (activities?.length === 0) return 'No classes are open for sign-up in the next two weeks.';
-		if (activities && available.length === 0) return 'You’ve picked every class offered in the next two weeks.';
-		return 'Raven signs you up every time it’s offered.';
-	});
+	const placeholder = $derived(
+		options.length > 0
+			? 'Select a class'
+			: activities
+				? 'No classes listed yet'
+				: activitiesError
+					? 'Classes unavailable'
+					: 'Loading classes…'
+	);
 
 	/**
 	 * The message to show for a failed request, or null when the error instead changes what the
@@ -70,19 +61,28 @@
 				return null;
 			}
 			if (err.code === 'minga_bad_credentials') {
-				status = { ...status, needs_relogin: true };
+				status = { ...status, needs_relogin: true, inactive_off: false };
 				return null;
 			}
 		}
 		return errorMessage(err, fallback);
 	}
 
-	async function loadPicks() {
-		picksError = null;
+	async function loadDefault() {
+		defaultError = null;
 		try {
-			picks = (await getMingaPicks()).picks;
+			defaultSignup = await getMingaDefault();
 		} catch (err) {
-			picksError = await explain(err, 'Could not load your auto-signups.');
+			defaultError = await explain(err, 'Could not load your default sign-up.');
+		}
+	}
+
+	async function loadPreregs() {
+		preregsError = null;
+		try {
+			preregs = (await getMingaPreregistrations()).preregistrations;
+		} catch (err) {
+			preregsError = await explain(err, 'Could not load your pre-registrations.');
 		}
 	}
 
@@ -112,96 +112,23 @@
 			statusError = await explain(err, 'Could not check your Minga connection.');
 			return;
 		}
-		if (!status.connected) return;
-		void loadPicks();
-		if (!status.needs_relogin) {
-			void loadActivities();
-			void loadPeriods();
-		}
+		if (!status.connected || status.needs_relogin) return;
+		void loadDefault();
+		void loadPreregs();
+		void loadActivities();
+		void loadPeriods();
 	}
 
 	onMount(() => void load());
 
+	function forget() {
+		defaultSignup = preregs = activities = periods = null;
+	}
+
 	function connected() {
 		status = null;
-		activities = null;
-		periods = null;
+		forget();
 		void load();
-	}
-
-	/** Saves the whole list. Resolves to false, with the reason in `onError`, if it didn't stick. */
-	async function save(next: MingaPick[], onError: (message: string | null) => void): Promise<boolean> {
-		saving = true;
-		formNote = listNote = '';
-		formError = listError = null;
-		try {
-			picks = (await saveMingaPicks(next)).picks;
-			return true;
-		} catch (err) {
-			onError(await explain(err, 'Could not save your auto-signups. Try again.'));
-			return false;
-		} finally {
-			saving = false;
-		}
-	}
-
-	async function addPick(event: SubmitEvent) {
-		event.preventDefault();
-		if (!selected || !picks || full || saving) return;
-		const { activity_id, name, teacher, location } = selected;
-		const enabled = autoOn;
-		const ok = await save(
-			[...picks, { activity_id, name, teacher, location, enabled }],
-			(message) => (formError = message)
-		);
-		if (!ok) return;
-		chosen = '';
-		autoOn = true;
-		formNote = enabled ? `Saved ${name}.` : `Saved ${name} as paused.`;
-	}
-
-	async function changeList(next: MingaPick[], note: string): Promise<boolean> {
-		if (saving) return false;
-		const ok = await save(next, (message) => (listError = message));
-		if (ok) listNote = note;
-		return ok;
-	}
-
-	function togglePick(pick: MingaPick) {
-		if (!picks) return;
-		const enabled = !pick.enabled;
-		void changeList(
-			picks.map((p) => (p.activity_id === pick.activity_id ? { ...p, enabled } : p)),
-			`${enabled ? 'Resumed' : 'Paused'} ${pick.name}.`
-		);
-	}
-
-	async function movePick(pick: MingaPick, index: number, by: -1 | 1) {
-		if (!picks) return;
-		const ok = await changeList(moveItem(picks, index, by), `Moved ${pick.name} ${by < 0 ? 'up' : 'down'}.`);
-		if (!ok) return;
-		await tick();
-		// Reordering moves the row in the page, which drops keyboard focus.
-		document.querySelector<HTMLButtonElement>(`#pick-${pick.activity_id} button`)?.focus();
-	}
-
-	async function removePick(pick: MingaPick) {
-		if (!picks) return;
-		const ok = await changeList(
-			picks.filter((p) => p.activity_id !== pick.activity_id),
-			`Removed ${pick.name}.`
-		);
-		if (ok) picksHeading?.focus();
-	}
-
-	function actionsFor(pick: MingaPick, index: number) {
-		const last = (picks?.length ?? 0) - 1;
-		return [
-			{ label: pick.enabled ? 'Pause' : 'Resume', onSelect: () => togglePick(pick) },
-			...(index > 0 ? [{ label: 'Move up', onSelect: () => void movePick(pick, index, -1) }] : []),
-			...(index < last ? [{ label: 'Move down', onSelect: () => void movePick(pick, index, 1) }] : []),
-			{ label: 'Remove', onSelect: () => void removePick(pick) }
-		];
 	}
 
 	let disconnectOpen = $state(false);
@@ -220,10 +147,8 @@
 		try {
 			await disconnectMinga();
 			disconnectOpen = false;
-			status = { connected: false, email: null, needs_relogin: false };
-			picks = activities = periods = null;
-			formNote = listNote = '';
-			chosen = '';
+			status = { connected: false, email: null, needs_relogin: false, inactive_off: false };
+			forget();
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
 			disconnectError = errorMessage(err, 'Could not disconnect Minga. Try again.');
@@ -249,117 +174,58 @@
 		<div class="card">{@render failed(statusError, () => void load())}</div>
 	{:else if !status}
 		<p class="type-body muted" role="status">Loading FlexTime…</p>
-	{:else if !status.connected}
-		<div class="solo">
-			<MingaSignIn
-				initialEmail={status.email ?? authStore.user?.email ?? ''}
-				relogin={status.needs_relogin}
-				onConnected={connected}
-			/>
-		</div>
 	{:else}
-		<div class="columns">
-			{#if status.needs_relogin}
-				<MingaSignIn initialEmail={status.email ?? authStore.user?.email ?? ''} relogin onConnected={connected} />
-			{:else}
-				<section class="card picker" aria-labelledby="pick-h">
-					<h2 id="pick-h" class="type-title">Pick a class once</h2>
-					{#if activitiesError}
-						{@render failed(activitiesError, () => void loadActivities())}
-					{/if}
-					<form class="picker-form" onsubmit={addPick}>
-						<div class="field">
-							<label class="field-label" for="flex-class">1. Choose a class</label>
-							<select
-								id="flex-class"
-								class="select"
-								bind:value={chosen}
-								disabled={!activities || full}
-								aria-describedby="flex-class-hint"
-							>
-								<option value="">
-									{activities ? 'Select a class' : activitiesError ? 'Classes unavailable' : 'Loading classes…'}
-								</option>
-								{#each available as a (a.activity_id)}
-									<option value={String(a.activity_id)}>{a.name}{a.teacher ? ` · ${a.teacher}` : ''}</option>
-								{/each}
-							</select>
-							<p id="flex-class-hint" class="field-hint">{classHint}</p>
-						</div>
+		{#if !status.connected || status.needs_relogin}
+			<div class="solo">
+				<MingaSignIn
+					initialEmail={status.email ?? authStore.user?.email ?? ''}
+					relogin={status.needs_relogin}
+					inactiveOff={status.inactive_off}
+					onConnected={connected}
+				/>
+			</div>
+		{:else}
+			<NotificationsControl variant="prompt" />
 
-						<div class="auto-row">
-							<label for="flex-auto" class="field-label">2. Sign me up automatically</label>
-							<button
-								id="flex-auto"
-								type="button"
-								role="switch"
-								aria-checked={autoOn}
-								aria-label="Sign me up automatically"
-								class="switch"
-								class:on={autoOn}
-								onclick={() => (autoOn = !autoOn)}
-							>
-								<span class="switch-knob" aria-hidden="true"></span>
-							</button>
-						</div>
-
-						{#if formError}
-							<div class="alert-error" role="alert">{formError}</div>
-						{/if}
-
-						<div class="save-row">
-							<p class="field-hint note" role="status">{formNote}</p>
-							<button type="submit" class="btn btn-primary" disabled={!selected || !picks || full || saving}>
-								Save auto-signup
-							</button>
-						</div>
-					</form>
-				</section>
+			{#if activitiesError}
+				<div class="card">{@render failed(activitiesError, () => void loadActivities())}</div>
+			{:else if activities && options.length === 0}
+				<p class="type-body-sm muted note">
+					No FlexTime classes to pick yet. They show up here once Minga lists them.
+				</p>
 			{/if}
 
-			<section class="card picks" aria-labelledby="picks-h">
-				<header class="picks-head">
-					<h2 id="picks-h" class="type-subtitle" tabindex="-1" bind:this={picksHeading}>Your auto-signups</h2>
-					{#if picks && picks.length > 0}
-						<span class="type-label-md muted tabular-nums">{activeCount} active</span>
-					{/if}
-				</header>
-				{#if listError}
-					<div class="alert-error" role="alert">{listError}</div>
-				{/if}
-				{#if picksError}
-					{@render failed(picksError, () => void loadPicks())}
-				{:else if !picks}
-					<p class="type-body-sm muted empty-note" role="status">Loading…</p>
-				{:else if picks.length === 0}
-					<p class="type-body-sm muted empty-note">None yet. Classes you save show up here.</p>
+			<div class="columns">
+				{#if defaultSignup}
+					<DefaultSignup
+						saved={defaultSignup}
+						activities={activities ?? []}
+						{options}
+						{placeholder}
+						{explain}
+						onSaved={(value) => (defaultSignup = value)}
+					/>
 				{:else}
-					<ol class="pick-list">
-						{#each picks as pick, i (pick.activity_id)}
-							<li id={`pick-${pick.activity_id}`} class="pick">
-								<div class="pick-text">
-									<span class="pick-name">
-										<span class="class-dot" style:background-color={accentVar(pick.name)} aria-hidden="true"></span>
-										<span>{pick.name}</span>
-									</span>
-									{#if pick.teacher || pick.location}
-										<span class="type-body-sm muted">{[pick.teacher, pick.location].filter(Boolean).join(' · ')}</span>
-									{/if}
-								</div>
-								<span class={['state', pick.enabled && 'state-on']}>{pick.enabled ? 'Active' : 'Paused'}</span>
-								<CardMenu label={`Options for ${pick.name}`} actions={actionsFor(pick, i)} />
-							</li>
-						{/each}
-					</ol>
-					{#if picks.length > 1}
-						<p class="field-hint note">If two are offered at the same time, Raven takes the higher one.</p>
-					{/if}
+					<section class="card stack" aria-labelledby="default-h">
+						<h2 id="default-h" class="type-title">Default sign-up</h2>
+						{#if defaultError}
+							{@render failed(defaultError, () => void loadDefault())}
+						{:else}
+							<p class="type-body-sm muted note" role="status">Loading…</p>
+						{/if}
+					</section>
 				{/if}
-				<p class="sr-only" role="status">{listNote}</p>
-			</section>
-		</div>
+				<Preregistrations
+					items={preregs}
+					loadError={preregsError}
+					onRetry={() => void loadPreregs()}
+					{options}
+					{placeholder}
+					{explain}
+					onChanged={(items) => (preregs = items)}
+				/>
+			</div>
 
-		{#if !status.needs_relogin}
 			<section class="card upcoming" aria-labelledby="upcoming-h">
 				<header class="upcoming-head">
 					<h2 id="upcoming-h" class="type-subtitle">Upcoming FlexTime</h2>
@@ -390,7 +256,7 @@
 											{/if}
 										</span>
 										{#if p.registration.locked}
-											<span class="state">Locked</span>
+											<span class="state-pill">Locked</span>
 										{/if}
 									</div>
 								{:else}
@@ -403,14 +269,16 @@
 			</section>
 		{/if}
 
-		<div class="account">
-			<p class="field-hint note">
-				{status.email ? `Minga account: ${status.email}` : 'Minga is connected.'}
-			</p>
-			<button type="button" class="btn btn-secondary btn-sm" aria-haspopup="dialog" onclick={() => (disconnectOpen = true)}>
-				Disconnect Minga
-			</button>
-		</div>
+		{#if status.connected}
+			<div class="account">
+				<p class="field-hint note">
+					{status.email ? `Minga account: ${status.email}` : 'Minga is connected.'}
+				</p>
+				<button type="button" class="btn btn-secondary btn-sm" aria-haspopup="dialog" onclick={() => (disconnectOpen = true)}>
+					Disconnect Minga
+				</button>
+			</div>
+		{/if}
 	{/if}
 </div>
 
@@ -418,8 +286,8 @@
 	<Modal title="Disconnect Minga?" width="narrow" onClose={closeDisconnect}>
 		<div class="stack">
 			<p class="type-body note">
-				Raven deletes your saved Minga login and your auto-signups, and stops signing you up. Classes
-				you’re already signed up for stay that way.
+				Raven deletes your saved Minga login, your default and your pre-registrations, and stops signing
+				you up. Classes you’re already signed up for stay that way.
 			</p>
 			{#if disconnectError}
 				<div class="alert-error" role="alert">{disconnectError}</div>
@@ -467,109 +335,10 @@
 		align-items: start;
 	}
 
-	.picker,
-	.picker-form {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-md);
-	}
-
-	.auto-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-md);
-		padding: 12px var(--space-md);
-		border: 1px solid var(--color-outline-variant);
-		border-radius: var(--radius-md);
-	}
-
-	.auto-row label {
-		cursor: pointer;
-	}
-
-	.auto-row .switch {
-		flex-shrink: 0;
-	}
-
-	.save-row {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-sm);
-		padding-top: var(--space-md);
-		border-top: 1px solid var(--color-outline-variant);
-	}
-
-	.save-row .note:empty {
-		display: none;
-	}
-
-	.picks {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-sm);
-	}
-
-	.picks-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-sm);
-	}
-
-	.empty-note {
-		margin: 0;
-	}
-
-	.pick-list,
 	.periods {
 		list-style: none;
 		margin: 0;
 		padding: 0;
-	}
-
-	.pick {
-		display: flex;
-		align-items: center;
-		gap: var(--space-sm);
-		padding: 10px 0;
-		border-top: 1px solid var(--color-outline-variant);
-	}
-
-	.pick:first-child {
-		border-top: none;
-	}
-
-	.pick-text {
-		display: flex;
-		flex: 1;
-		flex-direction: column;
-		min-width: 0;
-		overflow-wrap: anywhere;
-	}
-
-	.pick-name {
-		display: flex;
-		align-items: baseline;
-		gap: 6px;
-		font-weight: 600;
-	}
-
-	.state {
-		flex-shrink: 0;
-		padding: 2px 8px;
-		border: 1px solid var(--color-outline-variant);
-		border-radius: var(--radius-full);
-		color: var(--color-on-surface-variant);
-		font-size: 12px;
-		font-weight: 500;
-		line-height: 16px;
-	}
-
-	.state-on {
-		border-color: transparent;
-		background-color: color-mix(in srgb, var(--color-primary) 14%, transparent);
-		color: var(--color-primary);
 	}
 
 	.upcoming {
@@ -634,16 +403,6 @@
 	}
 
 	@media (min-width: 640px) {
-		.save-row {
-			flex-direction: row;
-			align-items: center;
-			justify-content: flex-end;
-		}
-
-		.save-row .note {
-			margin-right: auto;
-		}
-
 		.period {
 			display: grid;
 			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -652,10 +411,9 @@
 		}
 	}
 
-	/* Stitch: the picker takes two thirds, your auto-signups the rest. */
 	@media (min-width: 960px) {
 		.columns {
-			grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 			gap: var(--space-lg);
 		}
 

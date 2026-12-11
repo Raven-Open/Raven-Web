@@ -50,9 +50,11 @@
 	let fillError = $state<string | null>(null);
 	let connecting = $state(false);
 	let connectError = $state<string | null>(null);
+	let connectMissingPermissions = $state(false);
 	let connectedCount = $state<number | null>(null);
 	let refreshing = $state(false);
 	let refreshError = $state<string | null>(null);
+	let refreshMissingPermissions = $state(false);
 
 	let copied = $state('');
 	let confirmingDisconnect = $state(false);
@@ -193,6 +195,7 @@
 	async function connect() {
 		if (!scriptId || connecting) return;
 		connectError = null;
+		connectMissingPermissions = false;
 		connecting = true;
 		try {
 			const res = await connectClassroom(scriptId);
@@ -217,6 +220,9 @@
 				// Retriable: nothing was changed, the same click works a few seconds later.
 				connectError =
 					'Your new deployment was created moments ago — wait a few seconds and click Connect again.';
+			} else if (err instanceof ApiError && err.code === 'classroom_missing_permissions') {
+				connectMissingPermissions = true;
+				connectError = err.message;
 			} else {
 				connectError = errorMessage(err, 'Raven couldn’t connect to your script.');
 			}
@@ -229,6 +235,7 @@
 		if (refreshing) return;
 		refreshing = true;
 		refreshError = null;
+		refreshMissingPermissions = false;
 		try {
 			const res = await refreshClassroomCourses();
 			connectedCount = res.courses_count;
@@ -238,6 +245,9 @@
 			if (await redirectIfUnauthorized(err)) return;
 			if (err instanceof ApiError && err.status === 429) {
 				refreshError = 'Classes were just refreshed. Wait a minute, then try again.';
+			} else if (err instanceof ApiError && err.code === 'classroom_missing_permissions') {
+				refreshMissingPermissions = true;
+				refreshError = err.message;
 			} else {
 				refreshError = errorMessage(err, 'Could not refresh your classes. Try again.');
 			}
@@ -254,6 +264,8 @@
 			confirmingDisconnect = false;
 			connectedCount = null;
 			refreshError = null;
+			refreshMissingPermissions = false;
+			connectMissingPermissions = false;
 			scriptId = null;
 			scriptInput = '';
 			inspected = null;
@@ -394,9 +406,25 @@
 		if (value) scriptId = toScriptId(value);
 		fillError = null;
 		connectError = null;
+		connectMissingPermissions = false;
 		void goTo(n);
 	}
 </script>
+
+{#snippet missingPermissionsSteps()}
+	<ol class="checks">
+		<li>
+			{#if scriptEditorUrl}
+				<a href={scriptEditorUrl} target="_blank" rel="noopener noreferrer">Open your script</a> in Google Apps Script.
+			{:else}
+				Open your script in <a href="https://script.google.com" target="_blank" rel="noopener noreferrer">Google Apps Script</a>.
+			{/if}
+		</li>
+		<li>Pick <code class="type-mono">grantPermissions</code> in the toolbar and click <strong>Run</strong>.</li>
+		<li>Review the permissions, tick <strong>everything</strong>, and allow access.</li>
+		<li>Come back here and try again.</li>
+	</ol>
+{/snippet}
 
 <div class="wizard stack">
 	<p class="sr-only" role="status">{notice}</p>
@@ -414,8 +442,7 @@
 		<section class="card stack" aria-labelledby="update-h">
 			<h2 id="update-h" class="type-title">Redeploy your script</h2>
 			<p class="type-body muted">
-				Raven's script now asks to read your Google Docs and Sheets. Redeploy it on a computer to keep Classroom
-				working.
+				Raven’s script was updated. Redeploy it on a computer to keep Classroom working.
 			</p>
 			{#if fillError}
 				<div class="alert-error" role="alert">{fillError}</div>
@@ -446,6 +473,9 @@
 				</ol>
 				{#if connectError}
 					<div class="alert-error" role="alert">{connectError}</div>
+					{#if connectMissingPermissions}
+						{@render missingPermissionsSteps()}
+					{/if}
 				{/if}
 				<div class="actions">
 					<button type="button" class="btn btn-primary" onclick={connect} disabled={connecting}>
@@ -469,6 +499,9 @@
 			{/if}
 			{#if refreshError}
 				<div class="alert-error" role="alert">{refreshError}</div>
+				{#if refreshMissingPermissions}
+					{@render missingPermissionsSteps()}
+				{/if}
 			{/if}
 			{#if status?.script_id_hint}
 				<p class="field-hint">Script <span class="type-mono">{status.script_id_hint}</span></p>
@@ -719,10 +752,14 @@
 						<p class="type-body">Raven checks your deployment and imports your classes.</p>
 						{#if connectError}
 							<div class="alert-error" role="alert">{connectError}</div>
-							<p class="field-hint">
-								If Raven can’t find it, make sure you finished <strong>Deploy → New deployment</strong> and allowed access
-								in step 3.
-							</p>
+							{#if connectMissingPermissions}
+								{@render missingPermissionsSteps()}
+							{:else}
+								<p class="field-hint">
+									If Raven can’t find it, make sure you finished <strong>Deploy → New deployment</strong> and allowed access
+									in step 3.
+								</p>
+							{/if}
 						{/if}
 					</div>
 				{/if}

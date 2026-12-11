@@ -16,6 +16,7 @@
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { themeStore } from '$lib/stores/theme.svelte';
 	import InfoTip from '$lib/components/InfoTip.svelte';
+	import NotificationsControl from '$lib/components/NotificationsControl.svelte';
 	import ThemeSwitcher from '$lib/components/ThemeSwitcher.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 
@@ -339,6 +340,8 @@
 				<ThemeSwitcher />
 			</div>
 		</section>
+
+		<NotificationsControl variant="setting" />
 
 		<section id="classroom" class="card row" aria-labelledby="classroom-h">
 			<div class="row-text">
