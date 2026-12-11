@@ -9,9 +9,9 @@ import {
 import { onCourseMatchChange } from '$lib/api/matching';
 
 /** The server allows one on-demand sync a minute per student. */
-const SYNC_COOLDOWN_MS = 60_000;
+export const SYNC_COOLDOWN_MS = 60_000;
 /** Re-sync automatically when cached data is older than 5 minutes. */
-const AUTO_SYNC_STALE_MS = 5 * 60_000;
+export const AUTO_SYNC_STALE_MS = 5 * 60_000;
 
 /** Course list and sync state shared by the shell, classes, and attendance pages. */
 class StudentVueStore {

@@ -1,7 +1,8 @@
 /**
- * Pure helpers for the matching UI. Only type imports from `$lib`-adjacent modules, so
- * `node --test` can run them directly.
+ * Pure helpers for the matching UI. Only type imports plus the dependency-free `format.ts`,
+ * so `node --test` can run them directly.
  */
+import { assignmentTitle } from '../../format.ts';
 import type {
 	AssignmentSuggestionDto,
 	CourseMatchingResponse,
@@ -148,5 +149,5 @@ export function scoreFlags(s: SvAssignmentSummary): { label: string; error: bool
 
 /** Both sides of a suggestion, for button names that make sense out of context. */
 export function suggestionName(s: AssignmentSuggestionDto): string {
-	return `${s.sv_name} with ${s.gc_title}`;
+	return `${assignmentTitle(s.sv_name)} with ${s.gc_title}`;
 }

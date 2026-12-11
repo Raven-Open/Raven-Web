@@ -1,9 +1,11 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import { ApiError } from '$lib/api/client';
 	import { getAnnouncements, type AnnouncementsResponse } from '$lib/api/classroom';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
+	import { announcementsKey } from '$lib/classroom/cache';
 	import { formatDateTime } from '$lib/format';
+	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import MaterialsList from './MaterialsList.svelte';
 	import { safeHttpUrl } from './helpers';
 
@@ -17,18 +19,25 @@
 
 	let token = 0;
 
+	/** Shows what's cached at once, and asks Classroom only if that's missing or old. */
 	async function load() {
 		const mine = ++token;
-		loading = true;
+		const key = announcementsKey(courseId);
+		const cached = classroomStore.cached<AnnouncementsResponse>(key);
+		if (cached) data = cached.value;
+		loading = !cached || cached.stale;
 		error = null;
 		notice = null;
+		if (!loading) return;
 		try {
-			const res = await getAnnouncements(courseId);
+			const res = await classroomStore.fetch(key, () => getAnnouncements(courseId));
 			if (mine !== token) return;
 			data = res;
 		} catch (err) {
 			if (mine !== token) return;
 			if (await redirectIfUnauthorized(err)) return;
+			// A failed reload keeps what's already showing.
+			if (data) return;
 			if (err instanceof ApiError && err.status === 429) {
 				notice = 'Classroom is being asked for too much at once. Try again in a minute.';
 			} else {
@@ -39,8 +48,10 @@
 		}
 	}
 
-	onMount(() => {
-		void load();
+	// On opening, and again after each Classroom sync.
+	$effect(() => {
+		void classroomStore.syncVersion;
+		untrack(() => void load());
 	});
 
 	/** Newest first, using the last edit when there is one. */

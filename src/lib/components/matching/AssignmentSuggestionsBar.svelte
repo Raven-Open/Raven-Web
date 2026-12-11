@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import type { AssignmentSuggestionDto } from '$lib/api/matching';
-	import { formatDate, formatDateTime } from '$lib/format';
+	import { assignmentTitle, formatDate, formatDateTime } from '$lib/format';
 	import { assignmentPairKey, pointsLabel, suggestionName } from './helpers';
 	import MatchReasonsTip from './MatchReasonsTip.svelte';
 
@@ -30,7 +30,7 @@
 	function sides(s: AssignmentSuggestionDto) {
 		const sv = {
 			source: 'StudentVUE',
-			title: s.sv_name,
+			title: assignmentTitle(s.sv_name),
 			meta: [pointsLabel(s.sv_points_possible), s.sv_due_date ? `Due ${formatDate(s.sv_due_date)}` : '']
 		};
 		const gc = {

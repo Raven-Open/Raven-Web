@@ -2,7 +2,6 @@
 	import { onMount } from 'svelte';
 	import { ApiError } from '$lib/api/client';
 	import {
-		disconnectMinga,
 		getMingaActivities,
 		getMingaDefault,
 		getMingaPreregistrations,
@@ -15,7 +14,6 @@
 		type MingaStatus
 	} from '$lib/api/minga';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
-	import Modal from '$lib/components/Modal.svelte';
 	import NotificationsControl from '$lib/components/NotificationsControl.svelte';
 	import DefaultSignup from '$lib/components/flextime/DefaultSignup.svelte';
 	import MingaSignIn from '$lib/components/flextime/MingaSignIn.svelte';
@@ -24,6 +22,7 @@
 	import Preregistrations from '$lib/components/flextime/Preregistrations.svelte';
 	import { classOptions, filterPeriods, type PeriodFilter } from '$lib/flextime/helpers';
 	import { authStore } from '$lib/stores/auth.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
 
 	let status = $state<MingaStatus | null>(null);
 	let statusError = $state<string | null>(null);
@@ -35,6 +34,9 @@
 	let activitiesError = $state<string | null>(null);
 	let periods = $state<MingaPeriod[] | null>(null);
 	let periodsError = $state<string | null>(null);
+	/** When the schedule was last pulled from Minga. */
+	let syncedAt = $state<string | null>(null);
+	let syncing = $state(false);
 
 	const filters: { value: PeriodFilter; label: string }[] = [
 		{ value: 'all', label: 'All periods' },
@@ -114,27 +116,39 @@
 		periodsError = null;
 		try {
 			periods = (await getMingaUpcoming()).periods;
+			syncedAt = new Date().toISOString();
 		} catch (err) {
 			periodsError = await explain(err, 'Could not load your FlexTime schedule.');
 		}
 	}
 
+	/** Also the footer's sync: what's already on screen stays there until it's replaced. */
 	async function load() {
+		syncing = true;
 		statusError = null;
 		try {
 			status = await getMingaStatus();
+			if (!status.connected || status.needs_relogin) return;
+			await Promise.all([loadDefault(), loadPreregs(), loadActivities(), loadPeriods()]);
 		} catch (err) {
 			statusError = await explain(err, 'Could not check your Minga connection.');
-			return;
+		} finally {
+			syncing = false;
 		}
-		if (!status.connected || status.needs_relogin) return;
-		void loadDefault();
-		void loadPreregs();
-		void loadActivities();
-		void loadPeriods();
 	}
 
 	onMount(() => void load());
+
+	$effect(() => {
+		if (!status?.connected) return;
+		uiStore.pageFooter = {
+			note: status.email ? `Minga account: ${status.email}` : 'Minga is connected.',
+			syncedAt,
+			syncing,
+			onSync: () => void load()
+		};
+		return () => (uiStore.pageFooter = null);
+	});
 
 	function registered() {
 		registeredNote = `You’re signed up for ${picking?.title ?? 'that period'}.`;
@@ -144,6 +158,7 @@
 
 	function forget() {
 		defaultSignup = preregs = activities = periods = null;
+		syncedAt = null;
 		picking = null;
 	}
 
@@ -151,32 +166,6 @@
 		status = null;
 		forget();
 		void load();
-	}
-
-	let disconnectOpen = $state(false);
-	let disconnecting = $state(false);
-	let disconnectError = $state<string | null>(null);
-
-	function closeDisconnect() {
-		if (disconnecting) return;
-		disconnectOpen = false;
-		disconnectError = null;
-	}
-
-	async function disconnect() {
-		disconnecting = true;
-		disconnectError = null;
-		try {
-			await disconnectMinga();
-			disconnectOpen = false;
-			status = { connected: false, email: null, needs_relogin: false, inactive_off: false };
-			forget();
-		} catch (err) {
-			if (await redirectIfUnauthorized(err)) return;
-			disconnectError = errorMessage(err, 'Could not disconnect Minga. Try again.');
-		} finally {
-			disconnecting = false;
-		}
 	}
 </script>
 
@@ -194,8 +183,11 @@
 <div class="flex-page">
 	{#if statusError}
 		<div class="card">{@render failed(statusError, () => void load())}</div>
-	{:else if !status}
-		<p class="type-body muted" role="status">Loading FlexTime…</p>
+	{/if}
+	{#if !status}
+		{#if !statusError}
+			<p class="type-body muted" role="status">Loading FlexTime…</p>
+		{/if}
 	{:else}
 		{#if !status.connected || status.needs_relogin}
 			<div class="solo">
@@ -260,8 +252,11 @@
 
 			{#if periodsError}
 				<div class="card">{@render failed(periodsError, () => void loadPeriods())}</div>
-			{:else if !periods}
-				<p class="type-body-sm muted note" role="status">Loading your schedule…</p>
+			{/if}
+			{#if !periods}
+				{#if !periodsError}
+					<p class="type-body-sm muted note" role="status">Loading your schedule…</p>
+				{/if}
 			{:else if periods.length === 0}
 				<p class="type-body-sm muted note">No FlexTime in the next two weeks.</p>
 			{:else if shownPeriods.length === 0}
@@ -275,7 +270,7 @@
 
 			<Preregistrations
 				items={preregs}
-				loadError={preregsError}
+				loadError={preregs ? null : preregsError}
 				onRetry={() => void loadPreregs()}
 				activities={activities ?? []}
 				{options}
@@ -283,17 +278,6 @@
 				{explain}
 				onChanged={(items) => (preregs = items)}
 			/>
-		{/if}
-
-		{#if status.connected}
-			<div class="account">
-				<p class="field-hint note">
-					{status.email ? `Minga account: ${status.email}` : 'Minga is connected.'}
-				</p>
-				<button type="button" class="btn btn-secondary btn-sm" aria-haspopup="dialog" onclick={() => (disconnectOpen = true)}>
-					Disconnect Minga
-				</button>
-			</div>
 		{/if}
 	{/if}
 </div>
@@ -306,26 +290,6 @@
 		onRegistered={registered}
 		onFailed={() => void loadPeriods()}
 	/>
-{/if}
-
-{#if disconnectOpen}
-	<Modal title="Disconnect Minga?" width="narrow" onClose={closeDisconnect}>
-		<div class="stack">
-			<p class="type-body note">
-				Raven deletes your saved Minga login, your default and your pre-registrations, and stops signing
-				you up. Classes you’re already signed up for stay that way.
-			</p>
-			{#if disconnectError}
-				<div class="alert-error" role="alert">{disconnectError}</div>
-			{/if}
-		</div>
-		{#snippet footer()}
-			<button type="button" class="btn btn-secondary" disabled={disconnecting} onclick={closeDisconnect}>Cancel</button>
-			<button type="button" class="btn btn-danger" disabled={disconnecting} onclick={disconnect}>
-				{disconnecting ? 'Disconnecting…' : 'Disconnect'}
-			</button>
-		{/snippet}
-	</Modal>
 {/if}
 
 <style>
@@ -414,19 +378,6 @@
 
 	.filters button:focus-visible {
 		outline-offset: -2px;
-	}
-
-	.account {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-sm);
-	}
-
-	.account p {
-		min-width: 0;
-		overflow-wrap: anywhere;
 	}
 
 	@media (min-width: 960px) {

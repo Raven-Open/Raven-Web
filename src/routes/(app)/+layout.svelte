@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { Snippet } from 'svelte';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate } from '$app/navigation';
 	import { authStore } from '$lib/stores/auth.svelte';
+	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
-	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
+	import { errorMessage, goToLogin, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { getClassroomStatus } from '$lib/api/classroom';
 	import AppShell from '$lib/components/AppShell.svelte';
@@ -20,10 +21,24 @@
 
 	async function checkClassroom() {
 		try {
-			classroomNeedsSetup = (await getClassroomStatus()).needs_setup === true;
+			const status = await getClassroomStatus();
+			classroomNeedsSetup = status.needs_setup === true;
+			classroomStore.setStatus(status);
+			void classroomStore.autoSyncIfStale();
 		} catch {
-			// Only decides whether to show a notice; the Classroom pages report their own errors.
+			// Only decides about the notice and syncing; the Classroom pages report their own errors.
 		}
+	}
+
+	function autoSync() {
+		void studentVueStore.autoSyncIfStale();
+		void classroomStore.autoSyncIfStale();
+	}
+
+	/** Each source honors its own cooldown, and a paused StudentVUE doesn't hold up Classroom. */
+	function syncNow() {
+		void studentVueStore.manualSync();
+		void classroomStore.manualSync();
 	}
 
 	async function boot() {
@@ -31,9 +46,11 @@
 		try {
 			const user = authStore.user ?? (await authStore.refreshMe());
 			if (!user) {
-				await goto('/login', { replaceState: true });
+				await goToLogin();
 				return;
 			}
+			// Before any page renders, so each can show what's cached.
+			classroomStore.open(user.id);
 			ready = true;
 		} catch (err) {
 			loadError = errorMessage(err, 'Unable to reach the Raven server.');
@@ -52,15 +69,11 @@
 	onMount(() => {
 		void boot();
 		const onVisible = () => {
-			if (document.visibilityState === 'visible' && ready) {
-				void studentVueStore.autoSyncIfStale();
-			}
+			if (document.visibilityState === 'visible' && ready) autoSync();
 		};
 		document.addEventListener('visibilitychange', onVisible);
 		const timer = setInterval(() => {
-			if (document.visibilityState === 'visible' && ready) {
-				void studentVueStore.autoSyncIfStale();
-			}
+			if (document.visibilityState === 'visible' && ready) autoSync();
 		}, 60_000);
 		return () => {
 			document.removeEventListener('visibilitychange', onVisible);
@@ -81,7 +94,7 @@
 		relogging = true;
 		try {
 			await authStore.logout();
-			await goto('/login', { replaceState: true });
+			await goToLogin();
 		} catch (err) {
 			relogging = false;
 			loadError = errorMessage(err, 'Could not log out. Try again.');
@@ -99,7 +112,7 @@
 		{classroomNeedsSetup}
 		{relogging}
 		onRelogin={reloginNow}
-		onSync={() => void studentVueStore.manualSync()}
+		onSync={syncNow}
 	>
 		{@render children()}
 	</AppShell>

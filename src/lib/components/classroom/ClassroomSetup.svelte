@@ -15,6 +15,7 @@
 	import { ApiError } from '$lib/api/client';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { authStore } from '$lib/stores/auth.svelte';
+	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 
@@ -96,6 +97,7 @@
 		loadError = null;
 		try {
 			status = await getClassroomStatus();
+			classroomStore.setStatus(status);
 			const pending = isDev ? status.pending_script_id : null;
 			if (pending) {
 				scriptInput ||= pending;
@@ -286,6 +288,7 @@
 		disconnectError = null;
 		try {
 			await disconnectClassroom();
+			classroomStore.disconnected();
 			confirmingDisconnect = false;
 			connectedCount = null;
 			refreshError = null;
@@ -415,6 +418,7 @@
 			label: 'Disconnect',
 			task: async () => {
 				await disconnectClassroom();
+				classroomStore.disconnected();
 				// The link stays in the box so the steps can be run again.
 				confirmingDisconnect = false;
 				connectedCount = null;

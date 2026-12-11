@@ -33,7 +33,19 @@ function isStandalone(): boolean {
 	return typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)').matches;
 }
 
+/** A page's own footer, shown in place of the StudentVUE and Classroom sync time. */
+export interface PageFooter {
+	/** Plain text, e.g. which Minga account is connected. */
+	note: string;
+	/** ISO time the page's data was last pulled; `null` if it hasn't been. */
+	syncedAt: string | null;
+	syncing: boolean;
+	onSync: () => void;
+}
+
 class UiStore {
+	/** Set by a page while it's open, and cleared when it's left. */
+	pageFooter = $state<PageFooter | null>(null);
 	sidebarCollapsed = $state(readFlag(SIDEBAR_KEY));
 	/** The width the student dragged the sidebar to; `null` sizes it to the window. */
 	sidebarWidth = $state<number | null>(readWidth());

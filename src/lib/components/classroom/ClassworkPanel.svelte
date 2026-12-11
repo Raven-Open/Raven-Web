@@ -1,8 +1,10 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import { ApiError } from '$lib/api/client';
 	import { getClasswork, type ClassworkResponse, type GcClassworkItemWithPartial } from '$lib/api/classroom';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
+	import { classworkKey } from '$lib/classroom/cache';
+	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import FilterMenu from '$lib/components/FilterMenu.svelte';
 	import LinkedScoreBadge from '$lib/components/matching/LinkedScoreBadge.svelte';
 	import type { SvAssignmentSummary } from '$lib/api/matching';
@@ -44,18 +46,25 @@
 
 	let token = 0;
 
+	/** Shows what's cached at once, and asks Classroom only if that's missing or old. */
 	async function load() {
 		const mine = ++token;
-		loading = true;
+		const key = classworkKey(courseId);
+		const cached = classroomStore.cached<ClassworkResponse>(key);
+		if (cached) data = cached.value;
+		loading = !cached || cached.stale;
 		error = null;
 		notice = null;
+		if (!loading) return;
 		try {
-			const res = await getClasswork(courseId);
+			const res = await classroomStore.fetch(key, () => getClasswork(courseId));
 			if (mine !== token) return;
 			data = res;
 		} catch (err) {
 			if (mine !== token) return;
 			if (await redirectIfUnauthorized(err)) return;
+			// A failed reload keeps what's already showing.
+			if (data) return;
 			if (err instanceof ApiError && err.status === 429) {
 				notice = 'Classroom is being asked for too much at once. Try again in a minute.';
 			} else {
@@ -66,8 +75,10 @@
 		}
 	}
 
-	onMount(() => {
-		void load();
+	// On opening, and again after each Classroom sync.
+	$effect(() => {
+		void classroomStore.syncVersion;
+		untrack(() => void load());
 	});
 
 	/** Titles the student changed replace Classroom's, in the list and in search. */
@@ -78,7 +89,7 @@
 	const groups = $derived(data ? groupByTopic(data.topics, filtered) : []);
 	const filtering = $derived(type !== 'all' || query.trim().length > 0);
 	const resultText = $derived(
-		loading ? '' : `${filtered.length} ${filtered.length === 1 ? 'item' : 'items'} shown.`
+		data ? `${filtered.length} ${filtered.length === 1 ? 'item' : 'items'} shown.` : ''
 	);
 </script>
 

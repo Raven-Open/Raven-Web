@@ -37,6 +37,12 @@ export function formatPercent(value: number | null | undefined, places = 2): str
 	return `${rounded}%`;
 }
 
+/** An assignment name as shown in the UI; blank names read "No title". */
+export function assignmentTitle(name: string | null | undefined): string {
+	const trimmed = name?.trim();
+	return trimmed ? trimmed : 'No title';
+}
+
 export function formatPoints(value: number | null | undefined): string {
 	if (value === null || value === undefined || !Number.isFinite(value)) return '—';
 	return String(Number(value.toFixed(2)));

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { ApiError } from '$lib/api/client';
 	import {
@@ -25,6 +25,7 @@
 	} from '$lib/api/classroom';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { accentVar } from '$lib/classes/accent';
+	import { assignmentKey } from '$lib/classroom/cache';
 	import MaterialsList from '$lib/components/classroom/MaterialsList.svelte';
 	import {
 		checkLinks,
@@ -37,7 +38,8 @@
 		safeHttpUrl,
 		submissionInfo
 	} from '$lib/components/classroom/helpers';
-	import { formatDate, formatDateTime, formatPoints } from '$lib/format';
+	import { assignmentTitle, formatDate, formatDateTime, formatPoints } from '$lib/format';
+	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import InfoTip from '$lib/components/InfoTip.svelte';
@@ -145,7 +147,15 @@
 			}
 			// Not awaited: the assignment never waits on matching.
 			if ((row.linked_course_ids?.length ?? 0) > 0) void loadMatching(course);
-			const res = await getAssignment(course, work);
+			const key = assignmentKey(course, work);
+			const cached = classroomStore.cached<AssignmentResponse>(key);
+			if (cached) {
+				data = cached.value;
+				partial = cached.value.partial;
+				if (cached.stale) void revalidate(course, work);
+				return;
+			}
+			const res = await classroomStore.fetch(key, () => getAssignment(course, work));
 			if (mine !== token) return;
 			data = res;
 			partial = res.partial;
@@ -159,11 +169,37 @@
 		}
 	}
 
+	/** Reads the assignment again behind what's showing. A failure leaves it as it is. */
+	async function revalidate(course: string, work: string) {
+		const mine = token;
+		try {
+			const res = await classroomStore.fetch(assignmentKey(course, work), () => getAssignment(course, work));
+			// Not while editing: the form was filled from what's showing.
+			if (mine !== token || editing || saving) return;
+			data = res;
+			partial = res.partial;
+		} catch (err) {
+			if (mine === token) await redirectIfUnauthorized(err);
+		}
+	}
+
 	$effect(() => {
 		const c = courseId;
 		const w = workId;
 		if (!c || !w) return;
-		void load(c, w);
+		// Only a different assignment reloads the page, not a refreshed course list.
+		untrack(() => void load(c, w));
+	});
+
+	let lastSyncVersion = classroomStore.syncVersion;
+	$effect(() => {
+		const ver = classroomStore.syncVersion;
+		if (ver !== lastSyncVersion) {
+			lastSyncVersion = ver;
+			untrack(() => {
+				if (data) void revalidate(courseId, workId);
+			});
+		}
 	});
 
 	// ---- StudentVUE match ----
@@ -194,7 +230,7 @@
 			const details = [pointsLabel(c.points_possible), c.due_date ? `Due ${formatDate(c.due_date)}` : '']
 				.filter(Boolean)
 				.join(' · ');
-			return [{ id, label: c.name, meta: details }];
+			return [{ id, label: assignmentTitle(c.name), meta: details }];
 		});
 	});
 	const hasGradeCard = $derived(workLinks.length > 0 || workSuggestions.length > 0 || candidates.length > 0);
@@ -350,6 +386,8 @@
 				await deletePartial(courseId, workId);
 				partial = null;
 			}
+			// A reload still on its way has the old edit.
+			++token;
 			status = 'Saved.';
 			await stopEdit();
 		} catch (err) {

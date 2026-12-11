@@ -40,7 +40,7 @@
 	} from '$lib/grades/calcs';
 	import { accentVar } from '$lib/classes/accent';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
-	import { formatDate, formatDelta, formatPercent, formatPoints } from '$lib/format';
+	import { assignmentTitle, formatDate, formatDelta, formatPercent, formatPoints } from '$lib/format';
 
 	type Filter = 'all' | 'missing' | 'graded' | 'ungraded';
 	type TabId = ClassTab;
@@ -506,17 +506,17 @@
 
 	function toggleExcused(r: Row) {
 		patchEdit(r.id, { excused: !r.calc.isExcused });
-		announceResult(`${r.name} ${!r.calc.isExcused ? 'excused' : 'no longer excused'}.`);
+		announceResult(`${assignmentTitle(r.name)} ${!r.calc.isExcused ? 'excused' : 'no longer excused'}.`);
 	}
 
 	function toggleMissing(r: Row) {
 		patchEdit(r.id, { missing: !r.calc.isMissing });
-		announceResult(`${r.name} ${!r.calc.isMissing ? 'marked missing' : 'no longer missing'}.`);
+		announceResult(`${assignmentTitle(r.name)} ${!r.calc.isMissing ? 'marked missing' : 'no longer missing'}.`);
 	}
 
 	function deleteAdded(r: Row) {
 		additions = additions.filter((a) => a.id !== r.id);
-		announceResult(`Removed ${r.name}.`);
+		announceResult(`Removed ${assignmentTitle(r.name)}.`);
 	}
 
 	function resultSentence(): string {
@@ -924,12 +924,14 @@
 								{/if}
 								<td class="num wide tabular-nums">{points}</td>
 								<td class="num">
-									<span class="tabular-nums">{formatPercent(c.percent)}</span>
-									{#if c.percent !== null}
-										<span class="bar" aria-hidden="true">
-											<span class="fill" style:width={`${Math.max(0, Math.min(100, c.percent))}%`}></span>
-										</span>
-									{/if}
+									<span class="pct-cell">
+										{#if c.percent !== null}
+											<span class="bar" aria-hidden="true">
+												<span class="fill" style:width={`${Math.max(0, Math.min(100, c.percent))}%`}></span>
+											</span>
+										{/if}
+										<span class="pct-value tabular-nums">{formatPercent(c.percent)}</span>
+									</span>
 								</td>
 								{#if showHypo}
 									<td class="num" class:changed={c.differs}>
@@ -1027,7 +1029,7 @@
 					{#each visibleRows as r (r.id)}
 						<li class="asg" class:is-added={r.added} class:is-edited={r.edited}>
 							<div class="asg-main">
-								<p class="asg-name">{r.name}</p>
+								<p class="asg-name">{assignmentTitle(r.name)}</p>
 								{#if r.category || r.due}
 									<p class="asg-meta type-body-sm muted">
 										{[r.category, r.due ? `Due ${formatDate(r.due)}` : null].filter(Boolean).join(' · ')}
@@ -1048,7 +1050,7 @@
 										class="classroom-link"
 										href={`/classes/${encodeURIComponent(link.gc_course_id)}/assignments/${encodeURIComponent(link.gc_coursework_id)}`}
 									>
-										<span class="badge">Classroom<span class="sr-only">: {r.name}</span></span>
+										<span class="badge">Classroom<span class="sr-only">: {assignmentTitle(r.name)}</span></span>
 									</a>
 								{/each}
 								{#if r.sv?.notes}
@@ -1060,7 +1062,7 @@
 								<div class="edit">
 									<div class="pair">
 										<div class="field">
-											<label class="field-label" for={`e-${r.id}`}>Earned<span class="sr-only"> for {r.name}</span></label>
+											<label class="field-label" for={`e-${r.id}`}>Earned<span class="sr-only"> for {assignmentTitle(r.name)}</span></label>
 											<input
 												id={`e-${r.id}`}
 												class="input num-input"
@@ -1075,7 +1077,7 @@
 										</div>
 										<span class="slash" aria-hidden="true">/</span>
 										<div class="field">
-											<label class="field-label" for={`p-${r.id}`}>Possible<span class="sr-only"> for {r.name}</span></label>
+											<label class="field-label" for={`p-${r.id}`}>Possible<span class="sr-only"> for {assignmentTitle(r.name)}</span></label>
 											<input
 												id={`p-${r.id}`}
 												class="input num-input"
@@ -1092,7 +1094,7 @@
 									<div class="toggles">
 										{#if r.added}
 											<button type="button" class="btn btn-danger btn-sm" onclick={() => deleteAdded(r)}>
-												Delete<span class="sr-only"> {r.name}</span>
+												Delete<span class="sr-only"> {assignmentTitle(r.name)}</span>
 											</button>
 										{:else}
 											<button
@@ -1101,7 +1103,7 @@
 												aria-pressed={r.calc.isExcused}
 												onclick={() => toggleExcused(r)}
 											>
-												Excused<span class="sr-only">: {r.name}</span>
+												Excused<span class="sr-only">: {assignmentTitle(r.name)}</span>
 											</button>
 											<button
 												type="button"
@@ -1109,7 +1111,7 @@
 												aria-pressed={r.calc.isMissing}
 												onclick={() => toggleMissing(r)}
 											>
-												Missing<span class="sr-only">: {r.name}</span>
+												Missing<span class="sr-only">: {assignmentTitle(r.name)}</span>
 											</button>
 										{/if}
 									</div>
@@ -1490,7 +1492,7 @@
 	.cats td {
 		padding: 10px 0 10px 12px;
 		text-align: left;
-		vertical-align: top;
+		vertical-align: middle;
 		border-bottom: 1px solid var(--color-outline-variant);
 	}
 
@@ -1539,11 +1541,24 @@
 		font-weight: 400;
 	}
 
+	/* Bar, then the number, on one line; the fixed width keeps bars lined up across rows. */
+	.pct-cell {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 10px;
+	}
+
+	.pct-value {
+		min-width: 6ch;
+		text-align: right;
+	}
+
 	.bar {
 		display: block;
+		flex: 0 1 96px;
 		height: 4px;
-		margin-top: 6px;
-		min-width: 64px;
+		min-width: 48px;
 		border-radius: var(--radius-full);
 		background-color: var(--color-surface-container-high);
 		overflow: hidden;

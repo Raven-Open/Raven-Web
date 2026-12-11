@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { getMe, getSessions, revokeSession, type SessionInfo } from '$lib/api/auth';
 	import { ApiError } from '$lib/api/client';
-	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
+	import { errorMessage, goToLogin, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { getClassroomStatus, refreshClassroomCourses, type ClassroomStatus } from '$lib/api/classroom';
 	import { getCourseMatching } from '$lib/api/matching';
@@ -15,6 +15,7 @@
 	import { VERSION_STORAGE_KEY } from '$lib/pwa/updater';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { themeStore } from '$lib/stores/theme.svelte';
+	import MingaSettings from '$lib/components/flextime/MingaSettings.svelte';
 	import InfoTip from '$lib/components/InfoTip.svelte';
 	import NotificationsControl from '$lib/components/NotificationsControl.svelte';
 	import ThemeSwitcher from '$lib/components/ThemeSwitcher.svelte';
@@ -64,17 +65,13 @@
 		try {
 			const user = authStore.user ?? (await authStore.refreshMe());
 			if (!user) {
-				await goto('/login', { replaceState: true });
+				await goToLogin();
 				return;
 			}
 			if (user.is_dev === true) void loadStudentVueLogin();
 			await loadSessions();
 		} catch (err) {
-			if (err instanceof ApiError && err.status === 401) {
-				authStore.setUser(null);
-				await goto('/login', { replaceState: true });
-				return;
-			}
+			if (await redirectIfUnauthorized(err)) return;
 			error = err instanceof Error ? err.message : 'Unable to load settings.';
 		} finally {
 			loading = false;
@@ -218,11 +215,7 @@
 			// The worker clears the banner flag once its own login succeeds.
 			if (!skipped) studentVueStore.workerNeedsRelogin = false;
 		} catch (err) {
-			if (err instanceof ApiError && err.status === 401) {
-				authStore.setUser(null);
-				await goto('/login', { replaceState: true });
-				return;
-			}
+			if (await redirectIfUnauthorized(err)) return;
 			if (isDev) {
 				svError = `${describeError(err)} (${elapsed(started)} ms)`;
 				return;
@@ -378,6 +371,8 @@
 				</button>
 			{/if}
 		</section>
+
+		<MingaSettings />
 
 		<section id="studentvue" class="card stack" aria-labelledby="studentvue-h">
 			<div class="title-tip">

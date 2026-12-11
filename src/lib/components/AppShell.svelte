@@ -3,8 +3,10 @@
 	import { page } from '$app/state';
 	import { afterNavigate } from '$app/navigation';
 	import { accentVar } from '$lib/classes/accent';
+	import { oldestSync } from '$lib/classroom/cache';
 	import { formatSynced } from '$lib/format';
 	import { authStore } from '$lib/stores/auth.svelte';
+	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { SIDEBAR_MAX, SIDEBAR_MIN, uiStore } from '$lib/stores/ui.svelte';
 	import Modal from './Modal.svelte';
@@ -186,19 +188,72 @@
 		await prompt.prompt();
 	}
 
-	/** Sync time is shown once: in the top bar on phones, in the footer on desktop. */
+	/** What the sync button covers. */
+	const sources = $derived([
+		{
+			name: 'StudentVUE',
+			connected:
+				lastSyncedAt !== null ||
+				authStore.user?.verified_via === 'studentvue' ||
+				studentVueStore.courses.some((c) => c.source === 'sv'),
+			syncedAt: lastSyncedAt
+		},
+		{ name: 'Google Classroom', connected: classroomStore.connected, syncedAt: classroomStore.lastSyncedAt }
+	]);
+	const eitherSyncing = $derived(syncing || classroomStore.syncing);
+
+	/** The older of the two sync times. */
 	const syncText = $derived.by(() => {
-		// StudentVUE freshness means nothing on settings, placeholders or a Classroom assignment.
+		// Sync freshness means nothing on settings, placeholders or a single assignment.
 		if (['/settings', '/home', '/flextime'].some((p) => path.startsWith(p)) || path.includes('/assignments/')) {
 			return '';
 		}
-		if (syncing) return 'Syncing…';
-		const when = formatSynced(lastSyncedAt);
+		if (eitherSyncing) return 'Syncing…';
+		const when = formatSynced(oldestSync(sources.filter((s) => s.connected).map((s) => s.syncedAt)));
 		if (when) return `Synced ${when}`;
 		return coursesLoaded ? 'Sync now' : '';
 	});
 
-	const canManualSync = $derived(Boolean(onSync) && !syncing && !syncCooling && !needsRelogin);
+	/** Each source's own time, for the tooltip. */
+	const syncTimes = $derived(
+		sources.map((s) => {
+			const when = formatSynced(s.syncedAt);
+			return `${s.name}: ${!s.connected ? 'not connected' : when ? `synced ${when}` : 'not synced yet'}`;
+		})
+	);
+
+	const canManualSync = $derived(
+		Boolean(onSync) &&
+			!eitherSyncing &&
+			((!syncCooling && !needsRelogin) || (classroomStore.connected && !classroomStore.cooling))
+	);
+
+	/**
+	 * Shown once: in the top bar on phones, in the footer on desktop. A page with its own
+	 * footer gets its own sync button there instead.
+	 */
+	const syncButton = $derived.by(() => {
+		const own = uiStore.pageFooter;
+		if (own) {
+			const when = formatSynced(own.syncedAt);
+			const text = own.syncing ? 'Syncing…' : when ? `Synced ${when}` : 'Sync now';
+			return {
+				text,
+				disabled: own.syncing,
+				title: own.syncing ? 'Syncing…' : 'Sync now',
+				label: own.syncing ? 'Syncing' : when ? `${text}. Sync now` : text,
+				run: () => own.onSync()
+			};
+		}
+		if (!syncText) return null;
+		return {
+			text: syncText,
+			disabled: !canManualSync,
+			title: syncTimes.join('\n'),
+			label: `${eitherSyncing ? 'Syncing' : 'Sync now'}. ${syncTimes.join('. ')}`,
+			run: () => onSync?.()
+		};
+	});
 </script>
 
 <svelte:window onclick={onWindowClick} onkeydown={onWindowKeydown} />
@@ -393,16 +448,16 @@
 				{/if}
 			</div>
 
-			{#if syncText}
+			{#if syncButton}
 				<button
 					type="button"
 					class="sync-btn sync-top tabular-nums"
-					disabled={!canManualSync}
-					title={syncing ? 'Syncing StudentVUE…' : syncCooling ? 'Recently synced' : 'Sync StudentVUE now'}
-					aria-label={syncing ? 'Syncing StudentVUE' : `${syncText}. Tap to sync StudentVUE now`}
-					onclick={() => onSync?.()}
+					disabled={syncButton.disabled}
+					title={syncButton.title}
+					aria-label={syncButton.label}
+					onclick={syncButton.run}
 				>
-					{syncText}
+					{syncButton.text}
 				</button>
 			{/if}
 		</header>
@@ -433,17 +488,21 @@
 			{@render children()}
 		</main>
 
-		{#if syncText}
-			<footer class="app-footer">
+		{#if syncButton}
+			{@const note = uiStore.pageFooter?.note}
+			<footer class="app-footer" class:has-note={note}>
+				{#if note}
+					<p class="footer-note type-mono">{note}</p>
+				{/if}
 				<button
 					type="button"
 					class="sync-btn type-mono tabular-nums"
-					disabled={!canManualSync}
-					title={syncing ? 'Syncing StudentVUE…' : syncCooling ? 'Recently synced' : 'Sync StudentVUE now'}
-					aria-label={syncing ? 'Syncing StudentVUE' : `${syncText}. Click to sync StudentVUE now`}
-					onclick={() => onSync?.()}
+					disabled={syncButton.disabled}
+					title={syncButton.title}
+					aria-label={syncButton.label}
+					onclick={syncButton.run}
 				>
-					{syncText}
+					{syncButton.text}
 				</button>
 			</footer>
 		{/if}
@@ -746,6 +805,24 @@
 
 	.app-footer {
 		display: none;
+	}
+
+	/* On phones only a page's note shows down here: its sync button is in the top bar. */
+	.app-footer.has-note {
+		display: block;
+		padding: 0 var(--space-md) var(--space-sm);
+		color: var(--color-on-surface-variant);
+	}
+
+	.app-footer.has-note .sync-btn {
+		display: none;
+	}
+
+	.footer-note {
+		min-width: 0;
+		margin: 0;
+		font-size: 12px;
+		overflow-wrap: anywhere;
 	}
 
 	/* Pinned to the viewport. It stays put only while nothing on the page is wider than the screen. */
@@ -1077,7 +1154,17 @@
 			color: var(--color-on-surface-variant);
 		}
 
-		.app-footer .sync-btn {
+		.app-footer.has-note {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: var(--space-md);
+			padding: 8px var(--space-lg);
+		}
+
+		.app-footer .sync-btn,
+		.app-footer.has-note .sync-btn {
+			display: inline-block;
 			font-size: 12px;
 			padding: 2px 0;
 		}

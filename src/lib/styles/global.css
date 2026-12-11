@@ -505,6 +505,67 @@ a.link:hover {
 	flex-shrink: 0;
 }
 
+/* Styled native dropdowns (customizable <select>). Desktop with a fine pointer only:
+ * phones keep the OS picker, which is better there. The closed control keeps the
+ * .input/.select look; only the chevron and the open list are restyled. */
+@media (hover: hover) and (pointer: fine) {
+	@supports (appearance: base-select) {
+		select,
+		select::picker(select) {
+			appearance: base-select;
+		}
+
+		.select {
+			padding-inline-end: 36px;
+		}
+
+		select::picker-icon {
+			color: var(--color-on-surface-variant);
+			transition: rotate var(--duration-state) var(--ease-state);
+		}
+
+		select:open::picker-icon {
+			rotate: 180deg;
+		}
+
+		select::picker(select) {
+			margin-block: 6px;
+			padding: 4px;
+			border: 1px solid var(--color-outline-variant);
+			border-radius: var(--radius-lg);
+			background-color: var(--color-popover);
+			color: var(--color-on-surface);
+			box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+		}
+
+		select option {
+			padding: 8px 12px;
+			border-radius: var(--radius-md);
+			cursor: pointer;
+		}
+
+		select option:hover,
+		select option:focus-visible {
+			background-color: var(--color-surface-container-high);
+			outline: none;
+		}
+
+		select option:checked {
+			background-color: var(--color-surface-variant);
+			color: var(--color-on-surface);
+			font-weight: 600;
+		}
+
+		select optgroup > legend,
+		select optgroup {
+			padding: 8px 12px 2px;
+			font-size: 12px;
+			font-weight: 600;
+			color: var(--color-on-surface-variant);
+		}
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,

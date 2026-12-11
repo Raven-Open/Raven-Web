@@ -189,8 +189,28 @@ export function connectClassroom(scriptId: string): Promise<ClassroomConnectResp
 	});
 }
 
-export function refreshClassroomCourses(): Promise<ClassroomRefreshResponse> {
-	return apiRequest<ClassroomRefreshResponse>('/api/v1/classroom/refresh', { method: 'POST' });
+const refreshListeners = new Set<() => void>();
+const partialListeners = new Set<(courseId: string, workId: string) => void>();
+
+/** Runs after every successful course refresh. */
+export function onClassroomRefresh(listener: () => void): void {
+	refreshListeners.add(listener);
+}
+
+/** Runs after a partial is saved, shared or deleted, even if the request failed. */
+export function onPartialChange(listener: (courseId: string, workId: string) => void): void {
+	partialListeners.add(listener);
+}
+
+function changingPartial<T>(courseId: string, workId: string, request: Promise<T>): Promise<T> {
+	// A lost reply doesn't mean nothing was saved.
+	return request.finally(() => partialListeners.forEach((listener) => listener(courseId, workId)));
+}
+
+export async function refreshClassroomCourses(): Promise<ClassroomRefreshResponse> {
+	const res = await apiRequest<ClassroomRefreshResponse>('/api/v1/classroom/refresh', { method: 'POST' });
+	refreshListeners.forEach((listener) => listener());
+	return res;
 }
 
 export function disconnectClassroom(): Promise<void> {
@@ -231,19 +251,31 @@ export function getAssignment(courseId: string, workId: string, signal?: AbortSi
 }
 
 export function savePartial(courseId: string, workId: string, input: PartialInput): Promise<PartialResponse> {
-	return apiRequest<PartialResponse>(`/api/v1/partials/${enc(courseId)}/${enc(workId)}`, {
-		method: 'PUT',
-		body: input
-	});
+	return changingPartial(
+		courseId,
+		workId,
+		apiRequest<PartialResponse>(`/api/v1/partials/${enc(courseId)}/${enc(workId)}`, {
+			method: 'PUT',
+			body: input
+		})
+	);
 }
 
 export function setPartialShared(courseId: string, workId: string, shared: boolean): Promise<PartialResponse> {
-	return apiRequest<PartialResponse>(`/api/v1/partials/${enc(courseId)}/${enc(workId)}/share`, {
-		method: 'PATCH',
-		body: { shared }
-	});
+	return changingPartial(
+		courseId,
+		workId,
+		apiRequest<PartialResponse>(`/api/v1/partials/${enc(courseId)}/${enc(workId)}/share`, {
+			method: 'PATCH',
+			body: { shared }
+		})
+	);
 }
 
 export function deletePartial(courseId: string, workId: string): Promise<void> {
-	return apiRequest<void>(`/api/v1/partials/${enc(courseId)}/${enc(workId)}`, { method: 'DELETE' });
+	return changingPartial(
+		courseId,
+		workId,
+		apiRequest<void>(`/api/v1/partials/${enc(courseId)}/${enc(workId)}`, { method: 'DELETE' })
+	);
 }

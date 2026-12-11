@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { SvAssignmentSummary } from '$lib/api/matching';
-	import { formatDate } from '$lib/format';
+	import { assignmentTitle, formatDate } from '$lib/format';
 	import { scoreFlags, scoreParts } from './helpers';
 
 	interface Props {
@@ -45,12 +45,12 @@
 				</div>
 			{/if}
 			<p class="type-body-sm muted source">
-				StudentVUE: {summary.name}{summary.due_date ? ` · Due ${formatDate(summary.due_date)}` : ''}
+				StudentVUE: {assignmentTitle(summary.name)}{summary.due_date ? ` · Due ${formatDate(summary.due_date)}` : ''}
 			</p>
 		</div>
 		{#if onUnlink}
 			<button type="button" class="btn btn-ghost btn-sm unlink" disabled={unlinking} onclick={onUnlink}>
-				{unlinking ? 'Unlinking…' : 'Unlink'}<span class="sr-only"> {summary.name}</span>
+				{unlinking ? 'Unlinking…' : 'Unlink'}<span class="sr-only"> {assignmentTitle(summary.name)}</span>
 			</button>
 		{/if}
 	</section>

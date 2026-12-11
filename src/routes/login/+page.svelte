@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { safeRedirect } from '$lib/auth/redirect';
 	import { detectDeviceLabel, login } from '$lib/api/auth';
 	import { ApiError } from '$lib/api/client';
 	import { authStore } from '$lib/stores/auth.svelte';
@@ -62,7 +64,7 @@
 			if (res.backup_code_used) {
 				authStore.setNotice(`Backup code accepted. ${res.remaining_backup_codes} left.`);
 			}
-			await goto('/classes', { replaceState: true });
+			await goto(safeRedirect(page.url.searchParams.get('redirect')) ?? '/classes', { replaceState: true });
 		} catch (err) {
 			formError =
 				err instanceof ApiError ? err.message : 'Unable to log in. Try again.';

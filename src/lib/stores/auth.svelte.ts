@@ -7,6 +7,7 @@ import {
 } from '$lib/api/auth';
 import { ApiError } from '$lib/api/client';
 import { removePush } from '$lib/push/subscription';
+import { classroomStore } from '$lib/stores/classroom.svelte';
 import { studentVueStore } from '$lib/stores/studentvue.svelte';
 
 class AuthStore {
@@ -72,6 +73,7 @@ class AuthStore {
 		this.pendingBackupCodes = null;
 		this.notice = null;
 		studentVueStore.reset();
+		classroomStore.reset();
 	}
 
 	/** This browser stops getting the account's notifications, while it can still say so. */
