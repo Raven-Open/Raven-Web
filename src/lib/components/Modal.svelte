@@ -91,6 +91,29 @@
 		background-color: rgb(0 0 0 / 0.55);
 	}
 
+	@media (prefers-reduced-motion: no-preference) {
+		.modal[open] {
+			animation: modal-in var(--duration-enter) var(--ease-enter);
+		}
+
+		.modal[open]::backdrop {
+			animation: backdrop-in var(--duration-enter) var(--ease-enter);
+		}
+	}
+
+	@keyframes modal-in {
+		from {
+			opacity: 0;
+			transform: translateY(12px) scale(0.96);
+		}
+	}
+
+	@keyframes backdrop-in {
+		from {
+			opacity: 0;
+		}
+	}
+
 	.box {
 		flex: 1;
 		min-width: 0;
