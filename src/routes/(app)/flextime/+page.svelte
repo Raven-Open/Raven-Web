@@ -44,6 +44,8 @@
 	let filter = $state<PeriodFilter>('all');
 	/** The period whose class list is open. */
 	let picking = $state<MingaPeriod | null>(null);
+	/** That period as last loaded. */
+	const picked = $derived(periods?.find((p) => p.period_id === picking?.period_id) ?? picking);
 	let registeredNote = $state('');
 
 	const shownPeriods = $derived(filterPeriods(periods ?? [], filter));
@@ -296,8 +298,14 @@
 	{/if}
 </div>
 
-{#if picking}
-	<PeriodPicker period={picking} {explain} onClose={() => (picking = null)} onRegistered={registered} />
+{#if picked}
+	<PeriodPicker
+		period={picked}
+		{explain}
+		onClose={() => (picking = null)}
+		onRegistered={registered}
+		onFailed={() => void loadPeriods()}
+	/>
 {/if}
 
 {#if disconnectOpen}

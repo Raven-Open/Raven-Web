@@ -16,9 +16,11 @@
 		onClose: () => void;
 		/** Minga took the sign-up. */
 		onRegistered: () => void;
+		/** A sign-up failed, but Minga may still have taken it (a slow answer). */
+		onFailed: () => void;
 	}
 
-	let { period, explain, onClose, onRegistered }: Props = $props();
+	let { period, explain, onClose, onRegistered, onFailed }: Props = $props();
 
 	let classes = $state<MingaPeriodClass[] | null>(null);
 	let loadError = $state<string | null>(null);
@@ -57,6 +59,7 @@
 			onRegistered();
 		} catch (err) {
 			error = await explain(err, 'Could not sign you up. Try again.');
+			onFailed();
 		} finally {
 			sending = null;
 		}
