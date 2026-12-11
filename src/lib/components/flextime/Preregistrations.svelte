@@ -1,23 +1,31 @@
 <script lang="ts">
-	import { tick } from 'svelte';
 	import { ApiError } from '$lib/api/client';
 	import {
 		deleteMingaPreregistration,
 		saveMingaPreregistration,
+		type MingaActivity,
 		type MingaPick,
 		type MingaPreregistration
 	} from '$lib/api/minga';
-	import { accentVar } from '$lib/classes/accent';
 	import CardMenu from '$lib/components/CardMenu.svelte';
-	import { PREREG_DAYS, chosenPicks, isoDate, menuValues, preregStatusText } from '$lib/flextime/helpers';
+	import Modal from '$lib/components/Modal.svelte';
+	import {
+		PREREG_DAYS,
+		chosenPicks,
+		classMeta,
+		isoDate,
+		preregStatusLabel,
+		preregStatusText,
+		searchClasses
+	} from '$lib/flextime/helpers';
 	import { formatDate } from '$lib/format';
-	import ChoiceFields from './ChoiceFields.svelte';
 
 	interface Props {
 		/** Null while loading, or if loading failed. */
 		items: MingaPreregistration[] | null;
 		loadError: string | null;
 		onRetry: () => void;
+		activities: MingaActivity[];
 		options: MingaPick[];
 		placeholder: string;
 		/** The message to show for a failed request, or null if the page handled it. */
@@ -25,41 +33,62 @@
 		onChanged: (items: MingaPreregistration[]) => void;
 	}
 
-	let { items, loadError, onRetry, options, placeholder, explain, onChanged }: Props = $props();
+	let { items, loadError, onRetry, activities, options, placeholder, explain, onChanged }: Props = $props();
 
 	const today = isoDate(new Date());
 	const latest = isoDate(new Date(), PREREG_DAYS);
 
-	let date = $state('');
-	let values = $state(['', '']);
+	let open = $state(false);
 	/** The date of the saved one being edited. */
 	let editing = $state<string | null>(null);
+	let date = $state('');
+	let first = $state('');
+	let backup = $state('');
+	let query = $state('');
 	let saving = $state(false);
 	let note = $state('');
 	let error = $state<string | null>(null);
-	let listNote = $state('');
 	let listError = $state<string | null>(null);
-	let listHeading = $state<HTMLHeadingElement | null>(null);
+	let heading = $state<HTMLHeadingElement | null>(null);
 
+	const queued = $derived(items?.filter((p) => p.status === 'waiting').length ?? 0);
 	const replaces = $derived(!editing && items?.some((p) => p.date === date));
+	const shown = $derived(searchClasses(options, query));
 
-	function reset() {
-		editing = null;
-		date = '';
-		values = ['', ''];
+	function seats(activityId: number): string {
+		const capacity = activities.find((a) => a.activity_id === activityId)?.capacity;
+		return capacity ? `${capacity} seats` : '';
+	}
+
+	function show(item: MingaPreregistration | null) {
+		editing = item?.date ?? null;
+		date = item?.date ?? '';
+		first = item?.picks[0] ? String(item.picks[0].activity_id) : '';
+		backup = item?.picks[1] ? String(item.picks[1].activity_id) : '';
+		query = '';
 		error = null;
+		note = '';
+		open = true;
+	}
+
+	function close() {
+		if (!saving) open = false;
+	}
+
+	function choose(activityId: number) {
+		first = String(activityId);
+		if (backup === first) backup = '';
 	}
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		if (saving || !items) return;
-		const picks = chosenPicks(values, options);
-		note = '';
+		const picks = chosenPicks(first ? [first, backup] : [], options);
 		if (!date || date < today || date > latest) {
 			error = `Choose a date from today to ${formatDate(latest)}.`;
 			return;
 		}
-		error = picks.length === 0 ? 'Choose a first choice.' : null;
+		error = picks.length === 0 ? 'Choose a flex session.' : null;
 		if (error) return;
 		saving = true;
 		const day = date;
@@ -68,8 +97,8 @@
 			onChanged(
 				[...items.filter((p) => p.date !== saved.date), saved].sort((a, b) => a.date.localeCompare(b.date))
 			);
-			reset();
-			note = `Saved ${formatDate(saved.date)}.`;
+			note = `Pre-registration queued for ${formatDate(saved.date)}.`;
+			open = false;
 		} catch (err) {
 			error =
 				err instanceof ApiError && err.code === 'minga_prereg_full'
@@ -80,27 +109,16 @@
 		}
 	}
 
-	async function edit(item: MingaPreregistration) {
-		reset();
-		note = '';
-		editing = item.date;
-		date = item.date;
-		values = menuValues(item.picks, 2);
-		await tick();
-		document.getElementById('prereg-0')?.focus();
-	}
-
 	async function remove(item: MingaPreregistration) {
 		if (saving || !items) return;
 		saving = true;
-		listNote = '';
+		note = '';
 		listError = null;
 		try {
 			await deleteMingaPreregistration(item.date);
 			onChanged(items.filter((p) => p.date !== item.date));
-			if (editing === item.date) reset();
-			listNote = `Removed ${formatDate(item.date)}.`;
-			listHeading?.focus();
+			note = `Removed ${formatDate(item.date)}.`;
+			heading?.focus();
 		} catch (err) {
 			listError = await explain(err, 'Could not remove that pre-registration. Try again.');
 		} finally {
@@ -109,123 +127,151 @@
 	}
 </script>
 
-<section class="card stack" aria-labelledby="prereg-h">
-	<div>
-		<h2 id="prereg-h" class="type-title">Pre-register for a date</h2>
-		<p class="field-hint intro">
-			For one day, instead of your default. Raven signs you up when registration opens. Spots go first come,
-			first served.
-		</p>
+<section class="prereg" aria-labelledby="prereg-h">
+	<div class="head">
+		<h2 id="prereg-h" class="type-subtitle" tabindex="-1" bind:this={heading}>Pre-registration auto-signups</h2>
+		{#if items}
+			<span class="type-mono muted tabular-nums">{queued} queued</span>
+		{/if}
 	</div>
 
-	<form class="stack" onsubmit={submit} novalidate>
-		<div class="field">
-			<label class="field-label" for="prereg-date">Date</label>
-			<input
-				id="prereg-date"
-				class="input"
-				type="date"
-				min={today}
-				max={latest}
-				bind:value={date}
-				disabled={editing !== null}
-				aria-describedby={replaces ? 'prereg-replaces' : undefined}
-				required
-			/>
-			{#if replaces}
-				<p id="prereg-replaces" class="field-hint form-note">Saving replaces your choices for this day.</p>
-			{/if}
-		</div>
-		<ChoiceFields
-			idPrefix="prereg"
-			labels={['First choice', 'Backup (optional)']}
-			bind:values
-			{options}
-			{placeholder}
-		/>
+	{#if listError}
+		<div class="alert-error" role="alert">{listError}</div>
+	{/if}
+	{#if loadError}
+		<div class="alert-error" role="alert">{loadError}</div>
+		<button type="button" class="btn btn-secondary btn-sm retry" onclick={onRetry}>Try again</button>
+	{:else if !items}
+		<p class="type-body-sm muted" role="status">Loading…</p>
+	{:else if items.length > 0}
+		<ul class="card list">
+			{#each items as item (item.date)}
+				{@const pick = item.picks[0]}
+				<li class="item">
+					<div class="item-text">
+						<span class="type-label">{pick?.name}</span>
+						<span class="type-body-sm muted tabular-nums">
+							{[formatDate(item.date), pick ? classMeta(pick) : ''].filter(Boolean).join(' · ')}
+						</span>
+						{#if item.picks.length > 1}
+							<span class="type-body-sm muted">Backup: {item.picks[1].name}</span>
+						{/if}
+						{#if item.status !== 'waiting'}
+							<span class={['type-body-sm', item.status === 'unavailable' && 'bad']}>{preregStatusText(item)}</span>
+						{/if}
+					</div>
+					<span class="state-pill">{preregStatusLabel(item.status)}</span>
+					<CardMenu
+						label={`Options for ${formatDate(item.date)}`}
+						actions={[
+							{ label: 'Edit', onSelect: () => show(item) },
+							{ label: 'Remove', onSelect: () => void remove(item) }
+						]}
+					/>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 
-		{#if error}
-			<div class="alert-error" role="alert">{error}</div>
-		{/if}
-
-		<div class="form-actions">
-			<p class="field-hint form-note" role="status">{note}</p>
-			{#if editing}
-				<button type="button" class="btn btn-secondary" disabled={saving} onclick={reset}>Cancel</button>
-			{/if}
-			<button type="submit" class="btn btn-primary" disabled={saving || !items}>
-				{editing ? 'Save changes' : 'Save pre-registration'}
-			</button>
-		</div>
-	</form>
-
-	<div class="saved">
-		<h3 class="type-subtitle" tabindex="-1" bind:this={listHeading}>Your pre-registrations</h3>
-		{#if listError}
-			<div class="alert-error" role="alert">{listError}</div>
-		{/if}
-		{#if loadError}
-			<div class="alert-error" role="alert">{loadError}</div>
-			<button type="button" class="btn btn-secondary btn-sm retry" onclick={onRetry}>Try again</button>
-		{:else if !items}
-			<p class="type-body-sm muted empty-note" role="status">Loading…</p>
-		{:else if items.length === 0}
-			<p class="type-body-sm muted empty-note">None yet. Dates you save show up here.</p>
-		{:else}
-			<ul class="list">
-				{#each items as item (item.date)}
-					<li class="item">
-						<div class="item-text">
-							<span class="type-label tabular-nums">{formatDate(item.date)}</span>
-							{#if item.picks[0]}
-								<span class="first">
-									<span class="class-dot" style:background-color={accentVar(item.picks[0].name)} aria-hidden="true"
-									></span>
-									<span>{item.picks[0].name}</span>
-								</span>
-							{/if}
-							{#if item.picks.length > 1}
-								<span class="type-body-sm muted">
-									Backup: {item.picks[1].name}
-								</span>
-							{/if}
-							<span class={['status', `status-${item.status}`]}>{preregStatusText(item)}</span>
-						</div>
-						<CardMenu
-							label={`Options for ${formatDate(item.date)}`}
-							actions={[
-								{ label: 'Edit', onSelect: () => void edit(item) },
-								{ label: 'Remove', onSelect: () => void remove(item) }
-							]}
-						/>
-					</li>
-				{/each}
-			</ul>
-		{/if}
-		<p class="sr-only" role="status">{listNote}</p>
-	</div>
+	<button type="button" class="btn btn-secondary add" aria-haspopup="dialog" disabled={!items} onclick={() => show(null)}>
+		<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+			<path d="M12 5v14M5 12h14" />
+		</svg>
+		Add pre-registration
+	</button>
+	<p class="sr-only" role="status">{note}</p>
 </section>
+
+{#if open}
+	<Modal title="Pre-registration auto-signup" width="narrow" onClose={close}>
+		<form id="prereg-form" class="stack" onsubmit={submit} novalidate>
+			<p class="type-body-sm muted intro">Pick a future ACCESS date and the flex session to auto-register.</p>
+
+			<div class="field">
+				<label class="field-label" for="prereg-date">ACCESS date</label>
+				<input
+					id="prereg-date"
+					class="input"
+					type="date"
+					min={today}
+					max={latest}
+					bind:value={date}
+					disabled={editing !== null}
+					aria-describedby={replaces ? 'prereg-replaces' : undefined}
+					required
+				/>
+				{#if replaces}
+					<p id="prereg-replaces" class="field-hint form-note">Saving replaces your choices for this day.</p>
+				{/if}
+			</div>
+
+			<fieldset>
+				<legend class="field-label">Flex session</legend>
+				{#if options.length === 0}
+					<p class="type-body-sm muted intro">{placeholder}</p>
+				{:else}
+					<input class="input" type="search" placeholder="Search classes or teachers" aria-label="Search classes" bind:value={query} />
+					<div class="options">
+						{#each shown as o (o.activity_id)}
+							{@const selected = first === String(o.activity_id)}
+							<button type="button" class={['option', selected && 'selected']} aria-pressed={selected} onclick={() => choose(o.activity_id)}>
+								<span class="item-text">
+									<span class="type-label">{o.name}</span>
+									<span class="type-body-sm muted">
+										{[classMeta(o), seats(o.activity_id)].filter(Boolean).join(' · ')}
+									</span>
+								</span>
+								<span class={['type-body-sm', !selected && 'muted']} aria-hidden="true">{selected ? 'Selected' : 'Choose'}</span>
+							</button>
+						{:else}
+							<p class="type-body-sm muted intro">No class matches that.</p>
+						{/each}
+					</div>
+				{/if}
+			</fieldset>
+
+			<div class="field">
+				<label class="field-label" for="prereg-backup">Backup (optional)</label>
+				<select id="prereg-backup" class="select" bind:value={backup} disabled={!first}>
+					<option value="">No backup</option>
+					{#each options.filter((o) => String(o.activity_id) !== first) as o (o.activity_id)}
+						<option value={String(o.activity_id)}>{o.name}{o.teacher ? ` · ${o.teacher}` : ''}</option>
+					{/each}
+				</select>
+				<p class="field-hint form-note">Spots go first come, first served.</p>
+			</div>
+
+			{#if error}
+				<div class="alert-error" role="alert">{error}</div>
+			{/if}
+		</form>
+		{#snippet footer()}
+			<button type="button" class="btn btn-secondary" disabled={saving} onclick={close}>Cancel</button>
+			<button type="submit" form="prereg-form" class="btn btn-primary" disabled={saving}>
+				{saving ? 'Saving…' : editing ? 'Save changes' : 'Queue pre-registration'}
+			</button>
+		{/snippet}
+	</Modal>
+{/if}
 
 <style>
 	h2,
-	h3 {
+	p {
 		margin: 0;
 	}
 
-	.intro {
-		margin: 4px 0 0;
-	}
-
-	.saved {
+	.prereg {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-sm);
-		padding-top: var(--space-md);
-		border-top: 1px solid var(--color-outline-variant);
+		gap: var(--space-md);
+		min-width: 0;
 	}
 
-	.empty-note {
-		margin: 0;
+	.head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-sm);
 	}
 
 	.retry {
@@ -240,9 +286,9 @@
 
 	.item {
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		gap: var(--space-sm);
-		padding: 10px 0;
+		padding: var(--space-md);
 		border-top: 1px solid var(--color-outline-variant);
 	}
 
@@ -259,28 +305,65 @@
 		overflow-wrap: anywhere;
 	}
 
-	.first {
-		display: flex;
-		align-items: baseline;
-		gap: 6px;
-		font-weight: 600;
-	}
-
-	.status {
-		margin-top: 2px;
-		font-size: 13px;
-		line-height: 18px;
-		color: var(--color-on-surface-variant);
-	}
-
-	.status-signed_up,
-	.status-used_backup {
-		color: var(--color-primary);
-		font-weight: 500;
-	}
-
-	.status-unavailable {
+	.bad {
 		color: var(--color-error);
-		font-weight: 500;
+	}
+
+	.add {
+		align-self: center;
+		gap: var(--space-sm);
+		border-radius: var(--radius-full);
+		padding-inline: var(--space-lg);
+	}
+
+	fieldset {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-sm);
+		margin: 0;
+		padding: 0;
+		border: none;
+		min-width: 0;
+	}
+
+	legend {
+		margin-bottom: 4px;
+		padding: 0;
+	}
+
+	.options {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		max-height: 240px;
+		overflow-y: auto;
+		padding: 2px;
+	}
+
+	.option {
+		display: flex;
+		align-items: center;
+		gap: var(--space-sm);
+		padding: var(--space-sm) 12px;
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-md);
+		background-color: var(--color-card);
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.option:hover {
+		background-color: var(--color-surface-container-low);
+	}
+
+	.option.selected {
+		border-color: var(--color-primary);
+		background-color: var(--color-surface-container);
+	}
+
+	.intro {
+		margin: 0;
 	}
 </style>

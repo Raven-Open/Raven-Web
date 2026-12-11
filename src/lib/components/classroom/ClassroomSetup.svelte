@@ -98,14 +98,21 @@
 		}
 	}
 
+	/** The server allows only a few script writes an hour, so the button waits a minute. */
+	const UPDATE_COOLDOWN_MS = 60_000;
+	let updateCooling = $state(false);
+	let coolTimer: ReturnType<typeof setTimeout> | undefined;
+
 	/** Writes the current code into the script the student already has. */
 	async function updateScript() {
 		const id = status?.update_script_id;
-		if (!id || filling) return;
+		if (!id || filling || updateCooling) return;
 		fillError = null;
 		filling = true;
 		try {
 			scriptId = (await fillClassroomScript(id)).script_id;
+			updateCooling = true;
+			coolTimer = setTimeout(() => (updateCooling = false), UPDATE_COOLDOWN_MS);
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
 			fillError = errorMessage(err, 'Raven couldn’t update your script.');
@@ -114,9 +121,14 @@
 		}
 	}
 
-	onMount(async () => {
-		await loadStatus();
-		await updateScript();
+	onMount(() => {
+		void (async () => {
+			await loadStatus();
+			// Raven writes new code once. After that, only the button does it again.
+			if (status?.script_updated) scriptId = status.update_script_id ?? null;
+			else await updateScript();
+		})();
+		return () => clearTimeout(coolTimer);
 	});
 
 	async function goTo(next: Step) {
@@ -450,13 +462,18 @@
 					<div class="alert-error" role="alert">{disconnectError}</div>
 				{/if}
 				<div class="actions">
-					<button type="button" class="btn btn-primary" onclick={updateScript} disabled={filling}>Try again</button>
+					{#if !scriptEditorUrl}
+						<button type="button" class="btn btn-primary" onclick={updateScript} disabled={filling}>Try again</button>
+					{/if}
 					<button type="button" class="btn btn-secondary" onclick={disconnect} disabled={disconnecting}>
 						Start over with a new script
 					</button>
 				</div>
-			{:else if filling || !scriptEditorUrl}
-				<p class="type-body" role="status">Updating your script…</p>
+			{/if}
+			{#if !scriptEditorUrl}
+				{#if !fillError}
+					<p class="type-body" role="status">Updating your script…</p>
+				{/if}
 			{:else}
 				<ol class="how">
 					<li>
@@ -478,8 +495,16 @@
 					{/if}
 				{/if}
 				<div class="actions">
-					<button type="button" class="btn btn-primary" onclick={connect} disabled={connecting}>
+					<button type="button" class="btn btn-primary" onclick={connect} disabled={connecting || filling}>
 						{connecting ? 'Checking…' : 'I’ve redeployed'}
+					</button>
+					<button
+						type="button"
+						class="btn btn-secondary"
+						onclick={updateScript}
+						disabled={filling || connecting || updateCooling}
+					>
+						{filling ? 'Updating…' : updateCooling ? 'Code updated' : 'Update code'}
 					</button>
 				</div>
 			{/if}

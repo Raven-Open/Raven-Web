@@ -3,6 +3,10 @@ import { test } from 'node:test';
 import {
 	chosenPicks,
 	classOptions,
+	filterPeriods,
+	groupByDate,
+	periodNotice,
+	searchClasses,
 	formatTimeRange,
 	isOversubscribed,
 	isoDate,
@@ -51,4 +55,48 @@ test('preregStatusText names what happened', () => {
 test('formatTimeRange reads HH:MM:SS and gives nothing for junk', () => {
 	assert.match(formatTimeRange('10:15:00', '10:50:00'), /10:15.*10:50/);
 	assert.equal(formatTimeRange('', '10:50:00'), '');
+});
+
+const period = (period_id: number, date: string, registered: boolean) => ({
+	period_id,
+	title: 'FlexTime',
+	date,
+	start_time: '12:46:00',
+	end_time: '13:41:00',
+	deadline: null,
+	self_signup: true,
+	open: true,
+	registration: registered ? { activity_id: 1, name: 'Art', location: null, locked: false } : null
+});
+
+test('periodNotice says why a period is closed, or when it closes', () => {
+	const open = period(1, '2026-12-16', false);
+	assert.deepEqual(periodNotice(open), { closed: false, text: '' });
+	assert.match(periodNotice({ ...open, deadline: '2026-12-16T11:46:00' }).text, /^Register before .*16.*11:46/);
+	assert.deepEqual(periodNotice({ ...open, open: false }), { closed: true, text: 'Past deadline' });
+	assert.deepEqual(periodNotice({ ...open, open: false, self_signup: false }), {
+		closed: true,
+		text: 'No self sign-up'
+	});
+});
+
+test('periods group by date and filter by whether the student is signed up', () => {
+	const list = [period(1, '2026-12-10', true), period(2, '2026-12-16', false), period(3, '2026-12-16', true)];
+	assert.deepEqual(
+		groupByDate(list).map((d) => [d.date, d.periods.map((p) => p.period_id)]),
+		[
+			['2026-12-10', [1]],
+			['2026-12-16', [2, 3]]
+		]
+	);
+	assert.deepEqual(filterPeriods(list, 'enrolled').map((p) => p.period_id), [1, 3]);
+	assert.deepEqual(filterPeriods(list, 'not-enrolled').map((p) => p.period_id), [2]);
+	assert.equal(filterPeriods(list, 'all').length, 3);
+});
+
+test('searchClasses matches name, teacher or room', () => {
+	const list = [{ ...pick(1, 'Art'), teacher: 'Ms. Ng' }, { ...pick(2, 'Chess'), location: 'Room 214' }];
+	assert.deepEqual(searchClasses(list, ' ng ').map((c) => c.name), ['Art']);
+	assert.deepEqual(searchClasses(list, '214').map((c) => c.name), ['Chess']);
+	assert.equal(searchClasses(list, '').length, 2);
 });

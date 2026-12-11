@@ -15,14 +15,14 @@
 		type MingaStatus
 	} from '$lib/api/minga';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
-	import { accentVar } from '$lib/classes/accent';
 	import Modal from '$lib/components/Modal.svelte';
 	import NotificationsControl from '$lib/components/NotificationsControl.svelte';
 	import DefaultSignup from '$lib/components/flextime/DefaultSignup.svelte';
 	import MingaSignIn from '$lib/components/flextime/MingaSignIn.svelte';
+	import PeriodPicker from '$lib/components/flextime/PeriodPicker.svelte';
+	import Periods from '$lib/components/flextime/Periods.svelte';
 	import Preregistrations from '$lib/components/flextime/Preregistrations.svelte';
-	import { classOptions, formatTimeRange } from '$lib/flextime/helpers';
-	import { formatDate } from '$lib/format';
+	import { classOptions, filterPeriods, type PeriodFilter } from '$lib/flextime/helpers';
 	import { authStore } from '$lib/stores/auth.svelte';
 
 	let status = $state<MingaStatus | null>(null);
@@ -35,6 +35,19 @@
 	let activitiesError = $state<string | null>(null);
 	let periods = $state<MingaPeriod[] | null>(null);
 	let periodsError = $state<string | null>(null);
+
+	const filters: { value: PeriodFilter; label: string }[] = [
+		{ value: 'all', label: 'All periods' },
+		{ value: 'enrolled', label: 'Enrolled' },
+		{ value: 'not-enrolled', label: 'Not enrolled' }
+	];
+	let filter = $state<PeriodFilter>('all');
+	/** The period whose class list is open. */
+	let picking = $state<MingaPeriod | null>(null);
+	let registeredNote = $state('');
+
+	const shownPeriods = $derived(filterPeriods(periods ?? [], filter));
+	const enrolled = $derived(periods ? filterPeriods(periods, 'enrolled').length : null);
 
 	const options = $derived(
 		classOptions(activities ?? [], defaultSignup?.picks ?? [], ...(preregs ?? []).map((p) => p.picks))
@@ -121,8 +134,15 @@
 
 	onMount(() => void load());
 
+	function registered() {
+		registeredNote = `You’re signed up for ${picking?.title ?? 'that period'}.`;
+		picking = null;
+		void loadPeriods();
+	}
+
 	function forget() {
 		defaultSignup = preregs = activities = periods = null;
+		picking = null;
 	}
 
 	function connected() {
@@ -187,6 +207,47 @@
 		{:else}
 			<NotificationsControl variant="prompt" />
 
+			<section class="card summary" aria-label="Period summary">
+				<p>
+					<span class="type-headline tabular-nums">{enrolled ?? '–'}</span>
+					<span class="type-body-sm muted">Registered Periods</span>
+				</p>
+				<p>
+					<span class="type-headline tabular-nums unregistered">
+						{periods && enrolled !== null ? periods.length - enrolled : '–'}
+					</span>
+					<span class="type-body-sm muted">Unregistered Periods</span>
+				</p>
+			</section>
+
+			<div class="filters" role="group" aria-label="Filter periods">
+				{#each filters as f (f.value)}
+					<button type="button" class="type-label" aria-pressed={filter === f.value} onclick={() => (filter = f.value)}>
+						{f.label}
+					</button>
+				{/each}
+			</div>
+
+			{#if defaultSignup}
+				<DefaultSignup
+					saved={defaultSignup}
+					activities={activities ?? []}
+					{options}
+					{placeholder}
+					{explain}
+					onSaved={(value) => (defaultSignup = value)}
+				/>
+			{:else}
+				<section class="card stack" aria-labelledby="default-h">
+					<h2 id="default-h" class="type-subtitle">Default ACCESS setup</h2>
+					{#if defaultError}
+						{@render failed(defaultError, () => void loadDefault())}
+					{:else}
+						<p class="type-body-sm muted note" role="status">Loading…</p>
+					{/if}
+				</section>
+			{/if}
+
 			{#if activitiesError}
 				<div class="card">{@render failed(activitiesError, () => void loadActivities())}</div>
 			{:else if activities && options.length === 0}
@@ -195,78 +256,31 @@
 				</p>
 			{/if}
 
-			<div class="columns">
-				{#if defaultSignup}
-					<DefaultSignup
-						saved={defaultSignup}
-						activities={activities ?? []}
-						{options}
-						{placeholder}
-						{explain}
-						onSaved={(value) => (defaultSignup = value)}
-					/>
-				{:else}
-					<section class="card stack" aria-labelledby="default-h">
-						<h2 id="default-h" class="type-title">Default sign-up</h2>
-						{#if defaultError}
-							{@render failed(defaultError, () => void loadDefault())}
-						{:else}
-							<p class="type-body-sm muted note" role="status">Loading…</p>
-						{/if}
-					</section>
-				{/if}
-				<Preregistrations
-					items={preregs}
-					loadError={preregsError}
-					onRetry={() => void loadPreregs()}
-					{options}
-					{placeholder}
-					{explain}
-					onChanged={(items) => (preregs = items)}
-				/>
-			</div>
+			{#if periodsError}
+				<div class="card">{@render failed(periodsError, () => void loadPeriods())}</div>
+			{:else if !periods}
+				<p class="type-body-sm muted note" role="status">Loading your schedule…</p>
+			{:else if periods.length === 0}
+				<p class="type-body-sm muted note">No FlexTime in the next two weeks.</p>
+			{:else if shownPeriods.length === 0}
+				<p class="type-body-sm muted note" role="status">
+					{filter === 'enrolled' ? 'You’re not signed up for anything yet.' : 'You’re signed up for every period.'}
+				</p>
+			{:else}
+				<Periods periods={shownPeriods} onOpen={(p) => (picking = p)} />
+			{/if}
+			<p class="sr-only" role="status">{registeredNote}</p>
 
-			<section class="card upcoming" aria-labelledby="upcoming-h">
-				<header class="upcoming-head">
-					<h2 id="upcoming-h" class="type-subtitle">Upcoming FlexTime</h2>
-				</header>
-				{#if periodsError}
-					<div class="upcoming-body">{@render failed(periodsError, () => void loadPeriods())}</div>
-				{:else if !periods}
-					<p class="upcoming-body type-body-sm muted" role="status">Loading your schedule…</p>
-				{:else if periods.length === 0}
-					<p class="upcoming-body type-body-sm muted">No FlexTime in the next two weeks.</p>
-				{:else}
-					<ul class="periods">
-						{#each periods as p (`${p.period_id} ${p.date}`)}
-							<li class="period">
-								<div class="when">
-									<span class="type-label tabular-nums">{formatDate(p.date)}</span>
-									<span class="type-body-sm muted tabular-nums">
-										{[p.title, formatTimeRange(p.start_time, p.end_time)].filter(Boolean).join(' · ')}
-									</span>
-								</div>
-								{#if p.registration}
-									<div class="signed">
-										<span class="class-dot" style:background-color={accentVar(p.registration.name)} aria-hidden="true"></span>
-										<span class="signed-text">
-											<span>{p.registration.name}</span>
-											{#if p.registration.location}
-												<span class="type-body-sm muted">{p.registration.location}</span>
-											{/if}
-										</span>
-										{#if p.registration.locked}
-											<span class="state-pill">Locked</span>
-										{/if}
-									</div>
-								{:else}
-									<span class="signed type-body-sm muted">Not signed up</span>
-								{/if}
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			</section>
+			<Preregistrations
+				items={preregs}
+				loadError={preregsError}
+				onRetry={() => void loadPreregs()}
+				activities={activities ?? []}
+				{options}
+				{placeholder}
+				{explain}
+				onChanged={(items) => (preregs = items)}
+			/>
 		{/if}
 
 		{#if status.connected}
@@ -281,6 +295,10 @@
 		{/if}
 	{/if}
 </div>
+
+{#if picking}
+	<PeriodPicker period={picking} {explain} onClose={() => (picking = null)} onRegistered={registered} />
+{/if}
 
 {#if disconnectOpen}
 	<Modal title="Disconnect Minga?" width="narrow" onClose={closeDisconnect}>
@@ -307,6 +325,9 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-md);
+		width: 100%;
+		max-width: 1040px;
+		margin: 0 auto;
 		min-width: 0;
 	}
 
@@ -328,65 +349,63 @@
 		gap: var(--space-sm);
 	}
 
-	.columns {
+	.summary {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: var(--space-md);
-		align-items: start;
-	}
-
-	.periods {
-		list-style: none;
-		margin: 0;
+		grid-template-columns: 1fr 1fr;
 		padding: 0;
 	}
 
-	.upcoming {
-		padding: 0;
-		overflow: hidden;
-	}
-
-	.upcoming-head,
-	.upcoming-body {
-		margin: 0;
-		padding: 12px var(--space-md);
-	}
-
-	.upcoming-head {
-		border-bottom: 1px solid var(--color-outline-variant);
-	}
-
-	.period {
+	.summary p {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
-		padding: 10px var(--space-md);
-		border-top: 1px solid var(--color-outline-variant);
-	}
-
-	.period:first-child {
-		border-top: none;
-	}
-
-	.when {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-		overflow-wrap: anywhere;
-	}
-
-	.signed {
-		display: flex;
 		align-items: center;
-		gap: var(--space-sm);
-		min-width: 0;
-		overflow-wrap: anywhere;
+		gap: 4px;
+		margin: 0;
+		padding: var(--space-md);
+		text-align: center;
 	}
 
-	.signed-text {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
+	.summary p + p {
+		border-left: 1px solid var(--color-outline-variant);
+	}
+
+	.unregistered {
+		color: var(--color-error);
+	}
+
+	.filters {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		overflow: hidden;
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-lg);
+		background-color: var(--color-card);
+	}
+
+	.filters button {
+		min-height: 40px;
+		padding: var(--space-sm);
+		border: none;
+		background: transparent;
+		color: var(--color-on-surface-variant);
+		cursor: pointer;
+	}
+
+	.filters button + button {
+		border-left: 1px solid var(--color-outline-variant);
+	}
+
+	.filters button:hover {
+		background-color: var(--color-surface-container-low);
+	}
+
+	.filters button[aria-pressed='true'] {
+		background-color: var(--color-surface-container);
+		color: var(--color-on-surface);
+	}
+
+	.filters button:focus-visible {
+		outline-offset: -2px;
 	}
 
 	.account {
@@ -402,21 +421,7 @@
 		overflow-wrap: anywhere;
 	}
 
-	@media (min-width: 640px) {
-		.period {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-			align-items: center;
-			gap: var(--space-md);
-		}
-	}
-
 	@media (min-width: 960px) {
-		.columns {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			gap: var(--space-lg);
-		}
-
 		.flex-page {
 			gap: var(--space-lg);
 		}

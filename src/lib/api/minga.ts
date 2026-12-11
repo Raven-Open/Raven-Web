@@ -71,7 +71,25 @@ export interface MingaPeriod {
 	/** `HH:MM:SS`, school-local. */
 	start_time: string;
 	end_time: string;
+	/** When sign-ups close, `YYYY-MM-DDTHH:MM:SS` school-local; null if Minga sets none. */
+	deadline: string | null;
+	/** Whether students sign themselves up for this period at all. */
+	self_signup: boolean;
+	/** Whether it still takes sign-ups. */
+	open: boolean;
 	registration: MingaRegistration | null;
+}
+
+/** A class offered in one period. */
+export interface MingaPeriodClass extends MingaPick {
+	/** This class on this date. */
+	instance_id: number;
+	/** Null when unlimited. */
+	capacity: number | null;
+	registered: number;
+	full: boolean;
+	/** This student can't sign up for it. */
+	restricted: boolean;
 }
 
 export function getMingaStatus(): Promise<MingaStatus> {
@@ -118,4 +136,16 @@ export function deleteMingaPreregistration(date: string): Promise<void> {
 
 export function getMingaUpcoming(): Promise<{ periods: MingaPeriod[] }> {
 	return apiRequest('/api/v1/minga/upcoming');
+}
+
+export function getMingaPeriodClasses(periodId: number): Promise<{ classes: MingaPeriodClass[] }> {
+	return apiRequest(`/api/v1/minga/periods/${periodId}/classes`);
+}
+
+/** Signs up for a class in a period, or switches to it. */
+export function registerMingaClass(periodId: number, instanceId: number): Promise<void> {
+	return apiRequest(`/api/v1/minga/periods/${periodId}/registration`, {
+		method: 'PUT',
+		body: { instance_id: instanceId }
+	});
 }

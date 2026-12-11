@@ -1,4 +1,4 @@
-import type { MingaCrowding, MingaPick, MingaPreregistration } from '../api/minga.ts';
+import type { MingaCrowding, MingaPeriod, MingaPick, MingaPreregistration } from '../api/minga.ts';
 
 /** How far ahead the server takes a pre-registration. */
 export const PREREG_DAYS = 60;
@@ -64,4 +64,71 @@ export function formatTimeRange(start: string, end: string): string {
 	const from = at(start);
 	const to = at(end);
 	return from && to ? clock.formatRange(from, to) : '';
+}
+
+/** A `YYYY-MM-DD` date as the reader's calendar date (no timezone shift). */
+function calendarDate(value: string): Date {
+	const [year, month, day] = value.split('-').map(Number);
+	return new Date(year, month - 1, day);
+}
+
+const dayHeading = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+const shortDay = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+
+/** "Thursday, Dec 10", the heading above a day's periods. */
+export function formatDayHeading(date: string): string {
+	return dayHeading.format(calendarDate(date));
+}
+
+/** "Thu, Dec 10 · 12:46 – 1:41 PM" */
+export function periodWhen({ date, start_time, end_time }: MingaPeriod): string {
+	return [shortDay.format(calendarDate(date)), formatTimeRange(start_time, end_time)].filter(Boolean).join(' · ');
+}
+
+/** The line above a period: why it takes no sign-ups (`closed`), or until when it does. */
+export function periodNotice({ open, self_signup, deadline }: MingaPeriod): { closed: boolean; text: string } {
+	if (!self_signup) return { closed: true, text: 'No self sign-up' };
+	if (!open) return { closed: true, text: 'Past deadline' };
+	const [date, time] = (deadline ?? '').split('T');
+	if (!time) return { closed: false, text: '' };
+	const [hour, minute] = time.split(':').map(Number);
+	return {
+		closed: false,
+		text: `Register before ${shortDay.format(calendarDate(date))}, ${clock.format(new Date(2000, 0, 1, hour, minute))}`
+	};
+}
+
+/** Periods grouped by date, keeping their order. */
+export function groupByDate(periods: readonly MingaPeriod[]): { date: string; periods: MingaPeriod[] }[] {
+	const days = new Map<string, MingaPeriod[]>();
+	for (const p of periods) days.set(p.date, [...(days.get(p.date) ?? []), p]);
+	return [...days].map(([date, list]) => ({ date, periods: list }));
+}
+
+export type PeriodFilter = 'all' | 'enrolled' | 'not-enrolled';
+
+export function filterPeriods(periods: readonly MingaPeriod[], filter: PeriodFilter): MingaPeriod[] {
+	return periods.filter((p) => filter === 'all' || (p.registration !== null) === (filter === 'enrolled'));
+}
+
+/** "Mr. Melby · Room 214", skipping what Minga didn't give. */
+export function classMeta({ teacher, location }: Pick<MingaPick, 'teacher' | 'location'>): string {
+	return [teacher, location].filter(Boolean).join(' · ');
+}
+
+/** The classes whose name, teacher or room contain the search text. */
+export function searchClasses<T extends MingaPick>(list: readonly T[], query: string): T[] {
+	const needle = query.trim().toLowerCase();
+	return list.filter((c) => `${c.name} ${c.teacher ?? ''} ${c.location ?? ''}`.toLowerCase().includes(needle));
+}
+
+/** The pill on a pre-registration. */
+export function preregStatusLabel(status: MingaPreregistration['status']): string {
+	return {
+		waiting: 'Pre-reg queued',
+		signed_up: 'Signed up',
+		used_backup: 'Used backup',
+		unavailable: 'Not open',
+		already_signed_up: 'Already signed up'
+	}[status];
 }

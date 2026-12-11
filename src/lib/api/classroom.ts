@@ -7,6 +7,8 @@ export interface ClassroomStatus {
 	needs_setup?: boolean;
 	/** The script to refill, when `needs_setup`. */
 	update_script_id?: string | null;
+	/** Raven already wrote the current code into it, so only the redeploy is left. */
+	script_updated?: boolean;
 	service_account_email: string | null;
 	script_id_hint: string | null;
 	/** A script that was filled but not yet connected. */
