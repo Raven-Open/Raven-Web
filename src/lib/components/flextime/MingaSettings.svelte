@@ -24,7 +24,7 @@
 			{#if !checked}
 				Checking…
 			{:else if status?.connected}
-				{status.email ?? 'Connected'}
+				Connected
 			{:else if status}
 				Not connected
 			{:else}

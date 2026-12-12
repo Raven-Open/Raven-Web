@@ -7,7 +7,6 @@
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { getClassroomStatus, refreshClassroomCourses, type ClassroomStatus } from '$lib/api/classroom';
 	import { getCourseMatching } from '$lib/api/matching';
-	import { getStudentVueCredentials } from '$lib/api/studentvue';
 	import { VERSION_STORAGE_KEY } from '$lib/pwa/updater';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { themeStore } from '$lib/stores/theme.svelte';
@@ -26,8 +25,6 @@
 	let loggingOut = $state(false);
 	let classroom = $state<ClassroomStatus | null>(null);
 	let classroomChecked = $state(false);
-	let svUser = $state<string | null>(null);
-	let svChecked = $state(false);
 
 	const isDev = $derived(authStore.user?.is_dev === true);
 	let devBusy = $state(false);
@@ -59,7 +56,6 @@
 				await goToLogin();
 				return;
 			}
-			void loadStudentVue();
 			await loadSessions();
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
@@ -94,17 +90,6 @@
 			error = err instanceof Error ? err.message : 'Could not revoke that session.';
 		} finally {
 			busyId = null;
-		}
-	}
-
-	// The StudentVUE card shows who it's signed in as; a failed check just leaves it neutral.
-	async function loadStudentVue() {
-		try {
-			svUser = (await getStudentVueCredentials()).username;
-		} catch {
-			svUser = null;
-		} finally {
-			svChecked = true;
 		}
 	}
 
@@ -310,12 +295,8 @@
 			<div class="row-text">
 				<h2 id="studentvue-h" class="type-subtitle">StudentVUE</h2>
 				<p class="field-hint" role="status">
-					{#if !svChecked}
-						Checking…
-					{:else if studentVueStore.workerNeedsRelogin}
+					{#if studentVueStore.workerNeedsRelogin}
 						Sync paused
-					{:else if svUser}
-						{svUser}
 					{:else}
 						Connected
 					{/if}
