@@ -20,7 +20,7 @@
 		'A grade was posted',
 		'FlexTime registration opened, and what Raven signed you up for',
 		'Your first FlexTime choice was full',
-		'Log in again so syncing can continue'
+		'Syncing paused and needs your attention'
 	];
 
 	const help: Partial<Record<PushState, string>> = {

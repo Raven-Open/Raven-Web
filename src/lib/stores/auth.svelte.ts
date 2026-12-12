@@ -18,12 +18,15 @@ class AuthStore {
 	pendingBackupCodes = $state<string[] | null>(null);
 	/** One-shot message to show after navigation (e.g. a backup code was just used). */
 	notice = $state<string | null>(null);
+	/** The server just handed the student's login back to the background worker (sync was paused). */
+	syncResumed = $state(false);
 
 	async refreshMe(): Promise<AuthUser | null> {
 		this.loading = true;
 		try {
 			const profile = await getMe();
 			this.user = profile;
+			if (profile.sync_resumed) this.syncResumed = true;
 			this.initialized = true;
 			return profile;
 		} catch (err) {
@@ -77,6 +80,7 @@ class AuthStore {
 		this.user = null;
 		this.pendingBackupCodes = null;
 		this.notice = null;
+		this.syncResumed = false;
 		studentVueStore.reset();
 		classroomStore.reset();
 	}

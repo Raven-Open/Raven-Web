@@ -30,6 +30,8 @@ export interface UserProfile extends UserSummary {
 	created_at: string;
 	last_login_at: string | null;
 	remaining_backup_codes: number;
+	/** Background sync had stopped and opening Raven just resumed it (said once). */
+	sync_resumed?: boolean;
 }
 
 /** What the auth store keeps: a profile, or a summary plus the backup-code count. */

@@ -103,3 +103,20 @@ export function doneRows(state: IntegrationState): DoneRow[] {
 export function isMingaCredentialRejection(status: number): boolean {
 	return status === 400 || status === 401 || status === 403 || status === 422;
 }
+
+export interface ResumeState {
+	classroom: boolean;
+	minga: boolean;
+	notifications: boolean;
+}
+
+/**
+ * Where an unfinished onboarding picks up: the first step not done yet. Skipped steps aren't
+ * remembered, so they're offered again. StudentVUE is already done by signup.
+ */
+export function resumePath(state: ResumeState): string {
+	if (!state.classroom) return '/onboarding/classroom';
+	if (!state.minga) return '/onboarding/minga';
+	if (!state.notifications) return '/onboarding/notifications';
+	return '/onboarding/done';
+}

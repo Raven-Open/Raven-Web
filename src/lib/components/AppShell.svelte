@@ -21,8 +21,8 @@
 		coursesLoaded?: boolean;
 		needsRelogin?: boolean;
 		classroomNeedsSetup?: boolean;
-		relogging?: boolean;
-		onRelogin?: () => void;
+		syncResumed?: boolean;
+		onDismissSyncResumed?: () => void;
 		onSync?: () => void;
 		children: Snippet;
 	}
@@ -34,8 +34,8 @@
 		coursesLoaded = false,
 		needsRelogin = false,
 		classroomNeedsSetup = false,
-		relogging = false,
-		onRelogin,
+		syncResumed = false,
+		onDismissSyncResumed,
 		onSync,
 		children
 	}: Props = $props();
@@ -465,12 +465,20 @@
 		{#if needsRelogin}
 			<div class="banner alert-info">
 				<p>
-					<strong>Sync is paused.</strong>
-					Log in again, or <a href="/settings#studentvue" class="link">update your StudentVUE password</a>.
+					<strong>StudentVUE sync is paused.</strong>
+					Raven couldn't sign in to StudentVUE. If your password changed, update it to keep syncing.
 				</p>
-				<button type="button" class="btn btn-secondary btn-sm" disabled={relogging} onclick={() => onRelogin?.()}>
-					{relogging ? 'Logging out…' : 'Log in again'}
-				</button>
+				<a href="/settings#studentvue" class="btn btn-secondary btn-sm">Update password</a>
+			</div>
+		{/if}
+
+		{#if syncResumed}
+			<div class="banner alert-info">
+				<p>
+					<strong>Sync resumed.</strong>
+					It had paused while you were away.
+				</p>
+				<button type="button" class="btn btn-secondary btn-sm" onclick={() => onDismissSyncResumed?.()}>Dismiss</button>
 			</div>
 		{/if}
 
@@ -796,7 +804,7 @@
 		outline: none;
 	}
 
-	.notify-prompt-slot:has(> *) {
+	.notify-prompt-slot:not(:empty) {
 		margin-bottom: var(--space-md);
 	}
 
@@ -1143,7 +1151,7 @@
 			padding: var(--space-lg);
 		}
 
-		.notify-prompt-slot:has(> *) {
+		.notify-prompt-slot:not(:empty) {
 			margin-bottom: var(--space-lg);
 		}
 

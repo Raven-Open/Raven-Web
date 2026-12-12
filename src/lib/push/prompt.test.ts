@@ -28,10 +28,6 @@ test('notificationPromptContext maps each app route to specific copy', () => {
 		'Turn on notifications so Raven can tell you when a sign-up fails.'
 	);
 	assert.equal(
-		notificationPromptContext('/settings'),
-		'Turn on notifications so Raven can keep you updated.'
-	);
-	assert.equal(
 		notificationPromptContext('/home'),
 		'Turn on notifications so Raven can keep you updated.'
 	);

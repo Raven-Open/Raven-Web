@@ -5,7 +5,8 @@ import {
 	doneRows,
 	helpBack,
 	isMingaCredentialRejection,
-	ONBOARDING_STEPS
+	ONBOARDING_STEPS,
+	resumePath
 } from './helpers.ts';
 
 test('there are five steps, StudentVUE first and Done last', () => {
@@ -52,4 +53,12 @@ test('each cross says where to finish the step', () => {
 test('Minga credential rejections are told apart from outages', () => {
 	assert.equal(isMingaCredentialRejection(401), true);
 	assert.equal(isMingaCredentialRejection(502), false);
+});
+
+test('unfinished onboarding resumes at the first step that is not done', () => {
+	const none = { classroom: false, minga: false, notifications: false };
+	assert.equal(resumePath(none), '/onboarding/classroom');
+	assert.equal(resumePath({ ...none, classroom: true }), '/onboarding/minga');
+	assert.equal(resumePath({ classroom: true, minga: true, notifications: false }), '/onboarding/notifications');
+	assert.equal(resumePath({ classroom: true, minga: true, notifications: true }), '/onboarding/done');
 });

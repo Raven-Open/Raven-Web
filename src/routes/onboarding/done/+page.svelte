@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { completeOnboarding } from '$lib/api/auth';
 	import { clearRestart } from '$lib/onboarding/guard';
 	import { ApiError } from '$lib/api/client';
@@ -18,6 +19,8 @@
 	let loadError = $state<string | null>(null);
 	let integrations = $state<IntegrationState | null>(null);
 	let completedSent = false;
+	/** Going on waits for this, so the app never sends a finished student back into onboarding. */
+	let completing: Promise<unknown> = Promise.resolve();
 
 	const rows = $derived(integrations ? doneRows(integrations) : []);
 
@@ -28,7 +31,7 @@
 			if (!(await requireStudent())) return;
 			if (!completedSent) {
 				completedSent = true;
-				void completeOnboarding().catch(() => {});
+				completing = completeOnboarding().catch(() => {});
 				clearRestart();
 			}
 			// Each one is checked alone, so one that can't be asked about shows as not set up.
@@ -50,6 +53,12 @@
 		} finally {
 			loading = false;
 		}
+	}
+
+	async function goToClasses(event: MouseEvent) {
+		event.preventDefault();
+		await completing;
+		await goto('/classes');
 	}
 
 	onMount(load);
@@ -101,7 +110,7 @@
 			</ul>
 
 			<div class="actions">
-				<a href="/classes" class="btn btn-primary">Go to my classes</a>
+				<a href="/classes" class="btn btn-primary" onclick={goToClasses}>Go to my classes</a>
 				<p class="field-hint">
 					Raven stops syncing if you don’t open it for 15 days. Opening Raven turns it back on.
 				</p>

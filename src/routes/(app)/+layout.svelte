@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { Snippet } from 'svelte';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { errorMessage, goToLogin, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { getClassroomStatus } from '$lib/api/classroom';
+	import { onboardingResumePath } from '$lib/onboarding/resume';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import PairClassesModal from '$lib/components/matching/PairClassesModal.svelte';
 	import '$lib/styles/app.css';
@@ -16,7 +17,6 @@
 
 	let ready = $state(false);
 	let loadError = $state<string | null>(null);
-	let relogging = $state(false);
 	let classroomNeedsSetup = $state(false);
 
 	async function checkClassroom() {
@@ -47,6 +47,11 @@
 			const user = authStore.user ?? (await authStore.refreshMe());
 			if (!user) {
 				await goToLogin();
+				return;
+			}
+			// Unfinished onboarding picks up where the student left off.
+			if (user.onboarding_completed === false) {
+				await goto(await onboardingResumePath(), { replaceState: true });
 				return;
 			}
 			// Before any page renders, so each can show what's cached.
@@ -89,17 +94,6 @@
 		// Drop the notice once the student has set Classroom up again.
 		if (classroomNeedsSetup) void checkClassroom();
 	});
-
-	async function reloginNow() {
-		relogging = true;
-		try {
-			await authStore.logout();
-			await goToLogin();
-		} catch (err) {
-			relogging = false;
-			loadError = errorMessage(err, 'Could not log out. Try again.');
-		}
-	}
 </script>
 
 {#if ready && authStore.user}
@@ -110,8 +104,8 @@
 		coursesLoaded={studentVueStore.loaded}
 		needsRelogin={studentVueStore.workerNeedsRelogin}
 		{classroomNeedsSetup}
-		{relogging}
-		onRelogin={reloginNow}
+		syncResumed={authStore.syncResumed}
+		onDismissSyncResumed={() => (authStore.syncResumed = false)}
 		onSync={syncNow}
 	>
 		{@render children()}
