@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allStepsDone, isNextStepsDismissed, shouldShowNextSteps } from './nextSteps.ts';
+import { allStepsDone, shouldShowNextSteps } from './nextSteps.ts';
 
 test('allStepsDone is true only when every step is complete', () => {
 	assert.equal(
@@ -33,10 +33,4 @@ test('shouldShowNextSteps hides when loading, dismissed, or all done', () => {
 	assert.equal(shouldShowNextSteps(true, incomplete), false);
 	assert.equal(shouldShowNextSteps(false, complete), false);
 	assert.equal(shouldShowNextSteps(false, incomplete), true);
-});
-
-test('isNextStepsDismissed only matches the saved flag', () => {
-	assert.equal(isNextStepsDismissed('1'), true);
-	assert.equal(isNextStepsDismissed('0'), false);
-	assert.equal(isNextStepsDismissed(null), false);
 });

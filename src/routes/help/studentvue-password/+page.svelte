@@ -11,6 +11,7 @@
 	const from = $derived(page.url.searchParams.get('from'));
 	const back = $derived(helpBack('studentvue', from));
 	const beforeSignup = $derived(from !== 'settings');
+	const primaryLabel = $derived(from === 'onboarding' ? 'Continue to StudentVUE' : 'Continue to sign up');
 
 	let pasted = $state('');
 	let pasteError = $state<string | null>(null);
@@ -107,12 +108,11 @@
 			You’ll get an email with a link to set your password. It can take a few minutes. No email? Wait a while and try again; some students needed a few tries over a couple of days.
 		</p>
 
-		<footer class="foot">
-			<a href={back.href} class="btn btn-secondary">{back.label}</a>
-			{#if beforeSignup}
-				<a href={back.href} class="btn btn-primary">I’ve set my password</a>
-			{/if}
-		</footer>
+		{#if beforeSignup}
+			<footer class="foot">
+				<a href={back.href} class="btn btn-primary">{primaryLabel}</a>
+			</footer>
+		{/if}
 	</section>
 </AuthShell>
 
@@ -159,6 +159,11 @@
 	.row {
 		display: flex;
 		gap: var(--space-sm);
+	}
+
+	.row .input {
+		flex: 1;
+		min-width: 0;
 	}
 
 	.field-error {
@@ -223,7 +228,7 @@
 	.foot {
 		display: flex;
 		flex-wrap: wrap;
-		justify-content: space-between;
+		justify-content: flex-end;
 		gap: var(--space-sm);
 	}
 </style>

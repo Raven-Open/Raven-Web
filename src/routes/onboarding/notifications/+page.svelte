@@ -4,6 +4,7 @@
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { enablePush, loadPush, type PushState } from '$lib/push/subscription';
 	import { requireStudent } from '$lib/onboarding/session';
+	import { leaveIfOnboarded } from '$lib/onboarding/guard';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import OnboardingSteps from '$lib/components/onboarding/OnboardingSteps.svelte';
 	import '$lib/styles/app.css';
@@ -33,7 +34,8 @@
 		loading = true;
 		loadError = null;
 		try {
-			if (!(await requireStudent())) return;
+			const user = await requireStudent();
+			if (!user || (await leaveIfOnboarded(user))) return;
 			try {
 				({ state: push, publicKey } = await loadPush());
 			} catch {
@@ -110,7 +112,7 @@
 
 			<div class="actions">
 				{#if push === 'off'}
-					<button type="button" class="btn btn-primary" aria-disabled={busy} onclick={turnOn}>
+					<button type="button" class="btn btn-primary" aria-disabled={busy} aria-busy={busy} onclick={turnOn}>
 						{busy ? 'Turning on…' : 'Turn on notifications'}
 					</button>
 					<a href="/onboarding/done" class="btn btn-secondary">Not now</a>
@@ -118,6 +120,7 @@
 					<a href="/onboarding/done" class="btn btn-primary">Continue</a>
 				{/if}
 			</div>
+			<p class="sr-only" role="status" aria-live="polite">{busy ? 'Turning on notifications…' : ''}</p>
 
 			<p class="field-hint">You can change this any time in Settings. It’s per device.</p>
 

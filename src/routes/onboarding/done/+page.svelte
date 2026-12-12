@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { completeOnboarding } from '$lib/api/auth';
+	import { clearRestart } from '$lib/onboarding/guard';
 	import { ApiError } from '$lib/api/client';
 	import { redirectIfUnauthorized } from '$lib/auth/guard';
 	import { getClassroomStatus } from '$lib/api/classroom';
@@ -15,6 +17,7 @@
 	let loading = $state(true);
 	let loadError = $state<string | null>(null);
 	let integrations = $state<IntegrationState | null>(null);
+	let completedSent = false;
 
 	const rows = $derived(integrations ? doneRows(integrations) : []);
 
@@ -23,6 +26,11 @@
 		loadError = null;
 		try {
 			if (!(await requireStudent())) return;
+			if (!completedSent) {
+				completedSent = true;
+				void completeOnboarding().catch(() => {});
+				clearRestart();
+			}
 			// Each one is checked alone, so one that can't be asked about shows as not set up.
 			const check = (ask: Promise<boolean>) =>
 				ask.catch((err) => {
@@ -79,7 +87,7 @@
 							<span class="name">{row.name}</span>
 							<p class="field-hint">{row.text}</p>
 						</div>
-						<span class={['mark', row.ok ? 'ok' : 'no']} role="img" aria-label={row.ok ? 'Done' : 'Not done'}>
+						<span class={['mark', row.ok ? 'ok' : 'no']} role="img" aria-label={`${row.name}: ${row.ok ? 'done' : 'not done'}`}>
 							<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 								{#if row.ok}
 									<path d="m5 12 5 5 9-10" />

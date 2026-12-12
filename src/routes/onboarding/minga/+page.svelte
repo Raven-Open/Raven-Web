@@ -5,6 +5,7 @@
 	import { connectMinga, getMingaStatus } from '$lib/api/minga';
 	import { isMingaCredentialRejection } from '$lib/onboarding/helpers';
 	import { requireStudent, unreachableMessage } from '$lib/onboarding/session';
+	import { leaveIfOnboarded } from '$lib/onboarding/guard';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import OnboardingSteps from '$lib/components/onboarding/OnboardingSteps.svelte';
 	import '$lib/styles/app.css';
@@ -26,7 +27,7 @@
 		loadError = null;
 		try {
 			const user = await requireStudent();
-			if (!user) return;
+			if (!user || (await leaveIfOnboarded(user))) return;
 			email = user.email;
 			const status = await getMingaStatus();
 			connected = status.connected;
@@ -165,11 +166,12 @@
 				</div>
 
 				<div class="actions">
-					<button type="submit" class="btn btn-primary" aria-disabled={submitting}>
+					<button type="submit" class="btn btn-primary" aria-disabled={submitting} aria-busy={submitting}>
 						{submitting ? 'Connecting…' : 'Connect Minga'}
 					</button>
 					<a href="/onboarding/notifications" class="btn btn-secondary">Skip for now</a>
 				</div>
+				<p class="sr-only" role="status" aria-live="polite">{submitting ? 'Connecting Minga…' : ''}</p>
 
 				<p class="field-hint">Your Minga password is saved encrypted, separate from your Raven password.</p>
 			</form>

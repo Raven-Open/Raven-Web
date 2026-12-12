@@ -4,6 +4,7 @@
 	import { getDistricts } from '$lib/api/auth';
 	import { getStudentVueCredentials, type StudentVueCredentialInfo } from '$lib/api/studentvue';
 	import { requireStudent, unreachableMessage } from '$lib/onboarding/session';
+	import { leaveIfOnboarded } from '$lib/onboarding/guard';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import OnboardingSteps from '$lib/components/onboarding/OnboardingSteps.svelte';
@@ -20,7 +21,8 @@
 		loading = true;
 		loadError = null;
 		try {
-			if (!(await requireStudent())) return;
+			const user = await requireStudent();
+			if (!user || (await leaveIfOnboarded(user))) return;
 			const [credentials, districts] = await Promise.all([
 				getStudentVueCredentials(),
 				getDistricts().catch(() => null),

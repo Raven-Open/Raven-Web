@@ -90,6 +90,9 @@
 			{busy ? 'Signing in…' : 'Sign in'}
 		</button>
 	</form>
+	<p class="field-hint help-hint">
+		<a href="/help/minga-password?from=flextime" class="link">Sign in to Minga with Google?</a>
+	</p>
 </section>
 
 <style>
@@ -99,5 +102,9 @@
 
 	.intro {
 		margin: 4px 0 0;
+	}
+
+	.help-hint {
+		margin: 0;
 	}
 </style>

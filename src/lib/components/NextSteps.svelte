@@ -1,18 +1,20 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { dismissNextSteps } from '$lib/api/auth';
 	import { getMingaStatus } from '$lib/api/minga';
 	import { loadPush } from '$lib/push/subscription';
+	import { authStore } from '$lib/stores/auth.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
-	import {
-		dismissNextSteps,
-		readNextStepsDismissed,
-		shouldShowNextSteps,
-		type NextStepsState
-	} from '$lib/classes/nextSteps';
+	import { shouldShowNextSteps, type NextStepsState } from '$lib/classes/nextSteps';
 	import Modal from './Modal.svelte';
 
-	let dismissed = $state(readNextStepsDismissed());
+	/** Omits the Connect Google Classroom row (the page shows its own setup card). */
+	let { hideClassroom = false }: { hideClassroom?: boolean } = $props();
+
+	/** Hidden at once on dismiss; the server remembers it for every device. */
+	let dismissedHere = $state(false);
+	const dismissed = $derived(dismissedHere || authStore.user?.next_steps_dismissed === true);
 	let mingaConnected = $state<boolean | null>(null);
 	let pushSubscribed = $state<boolean | null>(null);
 	let installHelp = $state(false);
@@ -40,7 +42,8 @@
 	const stepState = $derived.by<NextStepsState | null>(() => {
 		if (mingaConnected === null || pushSubscribed === null) return null;
 		return {
-			classroom: classroomStore.connected,
+			// A hidden row doesn't keep the card open.
+			classroom: hideClassroom || classroomStore.connected,
 			minga: mingaConnected,
 			notifications: pushSubscribed,
 			installed: uiStore.installed
@@ -50,8 +53,10 @@
 	const visible = $derived(shouldShowNextSteps(dismissed, stepState));
 
 	function dismiss() {
-		dismissed = true;
-		dismissNextSteps();
+		dismissedHere = true;
+		void dismissNextSteps().catch(() => {
+			// Not remembered on the server; it shows again on the next visit.
+		});
 	}
 
 	async function install() {
@@ -93,31 +98,33 @@
 		</div>
 
 		<ul class="list">
-			<li>
-				{#if stepState.classroom}
-					<a href="/settings/classroom" class="step-row done">
-						<span class="step-left">
-							{@render checkbox(true)}
-							<span class="step-label">Connect Google Classroom</span>
-						</span>
-						{@render chevronRight()}
-					</a>
-				{:else}
-					<a href="/settings/classroom" class="step-row desktop-only">
-						<span class="step-left">
-							{@render checkbox(false)}
-							<span class="step-label">Connect Google Classroom</span>
-						</span>
-						{@render chevronRight()}
-					</a>
-					<div class="step-row disabled mobile-only" aria-disabled="true">
-						<span class="step-left">
-							{@render checkbox(false)}
-							<span class="step-label">Connect Google Classroom (on a computer)</span>
-						</span>
-					</div>
-				{/if}
-			</li>
+			{#if !hideClassroom}
+				<li>
+					{#if stepState.classroom}
+						<a href="/settings/classroom" class="step-row done">
+							<span class="step-left">
+								{@render checkbox(true)}
+								<span class="step-label">Connect Google Classroom</span>
+							</span>
+							{@render chevronRight()}
+						</a>
+					{:else}
+						<a href="/settings/classroom" class="step-row desktop-only">
+							<span class="step-left">
+								{@render checkbox(false)}
+								<span class="step-label">Connect Google Classroom</span>
+							</span>
+							{@render chevronRight()}
+						</a>
+						<div class="step-row disabled mobile-only" aria-disabled="true">
+							<span class="step-left">
+								{@render checkbox(false)}
+								<span class="step-label">Connect Google Classroom (on a computer)</span>
+							</span>
+						</div>
+					{/if}
+				</li>
+			{/if}
 
 			<li>
 				<a href="/flextime" class="step-row" class:done={stepState.minga}>

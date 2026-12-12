@@ -11,6 +11,25 @@
 	import { getCourseMatching } from '$lib/api/matching';
 	import FilterMenu from '$lib/components/FilterMenu.svelte';
 	import NextSteps from '$lib/components/NextSteps.svelte';
+	import ClassroomSetupCard from '$lib/components/classroom/ClassroomSetupCard.svelte';
+	import { classroomStore } from '$lib/stores/classroom.svelte';
+	import { onMount } from 'svelte';
+
+	/** Apps Script needs a computer, so the setup prompt is for desktop widths only. */
+	let desktop = $state(false);
+	onMount(() => {
+		const query = window.matchMedia('(min-width: 768px)');
+		const update = () => (desktop = query.matches);
+		update();
+		query.addEventListener('change', update);
+		return () => query.removeEventListener('change', update);
+	});
+
+	/** Not before onboarding is finished or skipped (the field is missing on older servers). */
+	const onboardingDone = $derived(
+		(authStore.user as { onboarding_completed?: boolean } | null)?.onboarding_completed !== false
+	);
+	const showClassroomSetup = $derived(desktop && classroomStore.notConnected && onboardingDone);
 
 	type Source = 'all' | 'gc' | 'sv';
 
@@ -242,7 +261,11 @@
 		{/if}
 	</div>
 
-	<NextSteps />
+	{#if showClassroomSetup}
+		<ClassroomSetupCard />
+	{/if}
+
+	<NextSteps hideClassroom={showClassroomSetup} />
 
 	<p class="sr-only" role="status">{hideStatus}</p>
 	{#if hideError}

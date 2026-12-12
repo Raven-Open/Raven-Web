@@ -14,7 +14,6 @@
 		type MingaStatus
 	} from '$lib/api/minga';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
-	import NotificationsControl from '$lib/components/NotificationsControl.svelte';
 	import DefaultSignup from '$lib/components/flextime/DefaultSignup.svelte';
 	import MingaSignIn from '$lib/components/flextime/MingaSignIn.svelte';
 	import PeriodPicker from '$lib/components/flextime/PeriodPicker.svelte';
@@ -199,8 +198,6 @@
 				/>
 			</div>
 		{:else}
-			<NotificationsControl variant="prompt" />
-
 			<section class="card summary" aria-label="Period summary">
 				<p>
 					<span class="type-headline tabular-nums">{enrolled ?? '–'}</span>

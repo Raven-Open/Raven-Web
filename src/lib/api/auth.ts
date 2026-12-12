@@ -19,6 +19,10 @@ export interface UserSummary {
 	privacy_mode: string;
 	/** Set by the server for developer accounts; gates the debugging controls. */
 	is_dev?: boolean;
+	/** The student finished onboarding (stored on the server, so on every device). */
+	onboarding_completed: boolean;
+	/** The student dismissed the Classes page's Next steps checklist. */
+	next_steps_dismissed: boolean;
 }
 
 /** `GET /api/v1/auth/me` (a flat object, not wrapped in `user`). */
@@ -129,6 +133,24 @@ export function revokeSession(id: string): Promise<void> {
 
 export function getMe(signal?: AbortSignal): Promise<UserProfile> {
 	return apiRequest<UserProfile>('/api/v1/auth/me', { signal });
+}
+
+/** The signed-in student's flags in the auth store. Imported lazily: the store imports this file. */
+async function patchUser(flags: Partial<Pick<UserSummary, 'onboarding_completed' | 'next_steps_dismissed'>>): Promise<void> {
+	const { authStore } = await import('$lib/stores/auth.svelte');
+	authStore.patchUser(flags);
+}
+
+/** `POST /api/v1/auth/onboarding/complete` (idempotent), then updates `authStore.user`. */
+export async function completeOnboarding(): Promise<void> {
+	await apiRequest<void>('/api/v1/auth/onboarding/complete', { method: 'POST' });
+	await patchUser({ onboarding_completed: true });
+}
+
+/** `POST /api/v1/auth/next-steps/dismiss` (idempotent), then updates `authStore.user`. */
+export async function dismissNextSteps(): Promise<void> {
+	await apiRequest<void>('/api/v1/auth/next-steps/dismiss', { method: 'POST' });
+	await patchUser({ next_steps_dismissed: true });
 }
 
 export interface VerifyEmailRequest {

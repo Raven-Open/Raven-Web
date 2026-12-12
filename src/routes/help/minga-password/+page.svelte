@@ -69,12 +69,11 @@
 
 		<p class="alert-info">The email can take a few minutes. Check spam if it doesn’t arrive.</p>
 
-		<footer class="foot">
-			<a href={back.href} class="btn btn-secondary">{back.label}</a>
-			{#if connecting}
-				<a href={back.href} class="btn btn-primary">I’ve set my password</a>
-			{/if}
-		</footer>
+		{#if connecting}
+			<footer class="foot">
+				<a href={back.href} class="btn btn-primary">Continue to Connect Minga</a>
+			</footer>
+		{/if}
 	</section>
 </AuthShell>
 
@@ -166,7 +165,7 @@
 	.foot {
 		display: flex;
 		flex-wrap: wrap;
-		justify-content: space-between;
+		justify-content: flex-end;
 		gap: var(--space-sm);
 	}
 </style>

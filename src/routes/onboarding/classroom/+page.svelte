@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { errorMessage, goToLogin } from '$lib/auth/guard';
+	import { leaveIfOnboarded, restarting } from '$lib/onboarding/guard';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import ClassroomSetup from '$lib/components/classroom/ClassroomSetup.svelte';
 	import OnboardingSteps from '$lib/components/onboarding/OnboardingSteps.svelte';
@@ -19,6 +20,7 @@
 				await goToLogin();
 				return;
 			}
+			if (await leaveIfOnboarded(user)) return;
 			ready = true;
 		} catch (err) {
 			loadError = errorMessage(err, 'Unable to reach the Raven server.');
@@ -45,7 +47,7 @@
 		<button type="button" class="btn btn-primary" onclick={load}>Try again</button>
 	{:else if ready}
 		<div class="setup">
-			<ClassroomSetup onboarding restart={page.url.searchParams.has('restart')} />
+			<ClassroomSetup onboarding restart={page.url.searchParams.has('restart') || restarting()} />
 		</div>
 	{/if}
 </AuthShell>

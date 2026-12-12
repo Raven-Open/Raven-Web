@@ -62,6 +62,7 @@
 			for (let offset = 0; offset < parsed.length && index + offset < CODE_LENGTH; offset++) {
 				digits[index + offset] = parsed[offset];
 			}
+			target.value = digits[index];
 			const nextIndex = Math.min(CODE_LENGTH - 1, index + parsed.length);
 			inputs[nextIndex]?.focus();
 			return;
@@ -187,7 +188,6 @@
 						bind:this={inputs[idx]}
 						type="text"
 						inputmode="numeric"
-						maxlength={1}
 						autocomplete={idx === 0 ? 'one-time-code' : 'off'}
 						aria-label={`Digit ${idx + 1}`}
 						class="input otp-input type-mono"
@@ -204,7 +204,6 @@
 						bind:this={inputs[idx]}
 						type="text"
 						inputmode="numeric"
-						maxlength={1}
 						autocomplete="off"
 						aria-label={`Digit ${idx + 1}`}
 						class="input otp-input type-mono"
@@ -339,8 +338,11 @@
 	.link-btn {
 		border: none;
 		background: transparent;
-		min-height: 24px;
-		padding: 0;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 44px;
+		padding: 0 8px;
 		color: var(--color-primary);
 		font-family: var(--font-sans);
 		font-size: 13px;

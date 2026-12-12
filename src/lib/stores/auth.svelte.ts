@@ -7,7 +7,6 @@ import {
 } from '$lib/api/auth';
 import { ApiError } from '$lib/api/client';
 import { removePush } from '$lib/push/subscription';
-import { clearNextStepsDismissed } from '$lib/classes/nextSteps';
 import { classroomStore } from '$lib/stores/classroom.svelte';
 import { studentVueStore } from '$lib/stores/studentvue.svelte';
 
@@ -45,6 +44,11 @@ class AuthStore {
 		this.initialized = true;
 	}
 
+	/** Updates fields of the signed-in user after the server accepted the change. */
+	patchUser(fields: Partial<AuthUser>): void {
+		if (this.user) this.user = { ...this.user, ...fields };
+	}
+
 	setPendingBackupCodes(codes: string[]): void {
 		this.pendingBackupCodes = [...codes];
 	}
@@ -75,7 +79,6 @@ class AuthStore {
 		this.notice = null;
 		studentVueStore.reset();
 		classroomStore.reset();
-		clearNextStepsDismissed();
 	}
 
 	/** This browser stops getting the account's notifications, while it can still say so. */

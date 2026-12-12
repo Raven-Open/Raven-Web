@@ -8,9 +8,11 @@
 	interface Props {
 		/** `prompt` only shows while notifications are off, until dismissed; `setting` also turns them off. */
 		variant: 'prompt' | 'setting';
+		/** Page-specific reason shown in `variant="prompt"`. */
+		context?: string;
 	}
 
-	let { variant }: Props = $props();
+	let { variant, context = 'Turn on notifications so Raven can tell you when a sign-up fails.' }: Props = $props();
 
 	let push = $state<PushState | null>(null);
 	let publicKey = '';
@@ -74,7 +76,7 @@
 </script>
 
 {#snippet onButton()}
-	<button type="button" class="btn btn-secondary btn-sm" aria-disabled={busy} onclick={turnOn}>
+	<button type="button" class="btn btn-secondary btn-sm" aria-disabled={busy} aria-busy={busy} onclick={turnOn}>
 		{busy ? 'Turning on…' : 'Turn on'}<span class="sr-only"> notifications</span>
 	</button>
 {/snippet}
@@ -90,8 +92,8 @@
 		{#if push === 'off'}
 			{@render onButton()}
 		{:else if push === 'on'}
-			<button type="button" class="btn btn-secondary btn-sm" aria-disabled={busy} onclick={turnOff}>
-				Turn off<span class="sr-only"> notifications</span>
+			<button type="button" class="btn btn-secondary btn-sm" aria-disabled={busy} aria-busy={busy} onclick={turnOff}>
+				{busy ? 'Turning off…' : 'Turn off'}<span class="sr-only"> notifications</span>
 			</button>
 		{/if}
 		{#if error}
@@ -104,7 +106,7 @@
 			<p class="type-body-sm" role="status" tabindex="-1" bind:this={doneEl}>Notifications are on.</p>
 		{:else}
 			<div class="text">
-				<p class="type-label">Turn on notifications so Raven can tell you when a sign-up fails.</p>
+				<p class="type-label">{context}</p>
 				<p class="field-hint" role="status">{help[push] ?? ''}</p>
 			</div>
 			{#if push === 'off'}

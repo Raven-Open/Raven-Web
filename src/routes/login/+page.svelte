@@ -96,7 +96,7 @@
 			</svg>
 			<div class="sync-copy">
 				<p class="type-label">Log in again to keep syncing</p>
-				<p class="type-body-sm muted">Background sync stopped while you were away.</p>
+				<p class="type-body-sm muted">Background sync stopped while you were away. If you changed your StudentVUE password, update it in Settings after you log in.</p>
 			</div>
 		</div>
 	{/if}

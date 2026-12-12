@@ -43,11 +43,18 @@
 	type Step = 1 | 2 | 3;
 
 	// Raven adding its code is a loading state between steps 1 and 2, not a step.
-	const steps: { n: Step; title: string }[] = [
+	const setupSteps: { n: Step; title: string }[] = [
 		{ n: 1, title: 'Create and share your script' },
 		{ n: 2, title: 'Deploy and allow access' },
 		{ n: 3, title: 'Connect Raven' }
 	];
+	// The redeploy page skips creating and sharing: the student's script already exists.
+	const redeploySteps: { n: Step; title: string }[] = [
+		{ n: 1, title: 'Update code' },
+		{ n: 2, title: 'Redeploy and allow access' },
+		{ n: 3, title: 'Reconnect' }
+	];
+	const steps = $derived(redeploy ? redeploySteps : setupSteps);
 
 	let status = $state<ClassroomStatus | null>(null);
 	let loading = $state(true);
@@ -88,7 +95,7 @@
 	const needsSetup = $derived(status?.needs_setup === true && !restarting);
 	const connected = $derived(status?.connected === true && !needsSetup && !restarting);
 	const current = $derived(steps[step - 1]);
-	/** The redeploy card belongs inside the app; the full page hands it over. */
+	/** The full setup page hands an out-of-date connection over to the redeploy page. */
 	const handingOff = $derived(needsSetup && !redeploy && !onboarding);
 
 	// Onboarding ends by pairing the classes just imported.
@@ -158,7 +165,7 @@
 		void (async () => {
 			await loadStatus();
 			if (restarting) return;
-			// Redeploying is a short task inside the app; the full page is only for setup.
+			// The redeploy page is only for an out-of-date script; the full page is for setup.
 			if (redeploy && status && !status.needs_setup) {
 				await goto('/settings/classroom', { replaceState: true });
 				return;
@@ -168,8 +175,10 @@
 				return;
 			}
 			// Raven writes new code once. After that, only the button does it again.
-			if (status?.script_updated) scriptId = status.update_script_id ?? null;
-			else await updateScript();
+			if (status?.script_updated) {
+				scriptId = status.update_script_id ?? null;
+				if (redeploy && scriptId) step = 2;
+			} else await updateScript();
 		})();
 		return () => clearTimeout(coolTimer);
 	});
@@ -532,7 +541,7 @@
 				<button type="button" class="btn btn-primary" onclick={loadStatus} disabled={loading}>Try again</button>
 			</div>
 		</section>
-	{:else if needsSetup}
+	{:else if needsSetup && !redeploy}
 		<section class="card stack" aria-labelledby="update-h">
 			<h2 id="update-h" class="type-title">Redeploy your script</h2>
 			<p class="type-body muted">
@@ -596,7 +605,9 @@
 				<div class="gate-icon" aria-hidden="true">
 					<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="11" rx="1.5" /><path d="M2 19h20" /></svg>
 				</div>
-				<h2 id="desktop-only-h" class="type-title">Set up Google Classroom on a computer</h2>
+				<h2 id="desktop-only-h" class="type-title">
+					{redeploy ? 'Redeploy your Google Classroom script on a computer' : 'Set up Google Classroom on a computer'}
+				</h2>
 				<p class="type-body muted">Google Apps Script only works in a desktop browser. It takes about 5 minutes.</p>
 				<div class="actions">
 					<a href={later.href} class="btn btn-primary">{later.label}</a>
@@ -609,7 +620,7 @@
 
 		<div class="desktop-wizard" class:any-screen={isDev || connected}>
 			<aside class="card rail" aria-labelledby="rail-h">
-				<h2 id="rail-h" class="type-title">Setup in 3 steps</h2>
+				<h2 id="rail-h" class="type-title">{redeploy ? 'Redeploy in 3 steps' : 'Setup in 3 steps'}</h2>
 				<ol>
 					{#each steps as s (s.n)}
 						{@const state = stepState(s.n)}
@@ -638,10 +649,12 @@
 						</li>
 					{/each}
 				</ol>
-				<p class="field-hint">
-					About five minutes, once. Raven only reads Classroom; it never turns work in for you.{#if onboarding}
-						You can also do this later from Settings.{/if}
-				</p>
+				{#if !redeploy}
+					<p class="field-hint">
+						About five minutes, once. Raven only reads Classroom; it never turns work in for you.{#if onboarding}
+							You can also do this later from Settings.{/if}
+					</p>
+				{/if}
 			</aside>
 
 			<section class="card panel" aria-labelledby={connected ? 'connected-h' : adding ? 'adding-h' : `step-${step}-title`}>
@@ -673,13 +686,13 @@
 							<p class="field-hint">Script <span class="type-mono">{status.script_id_hint}</span></p>
 						{/if}
 						<div class="actions">
-							<a href={onboarding ? '/onboarding/minga' : '/classes'} class="btn btn-primary">
-								{onboarding ? 'Continue' : 'Go to your classes'}
+							<a href={onboarding ? '/onboarding/minga' : redeploy ? '/settings' : '/classes'} class="btn btn-primary">
+								{onboarding ? 'Continue' : redeploy ? 'Back to settings' : 'Go to your classes'}
 							</a>
 							<button type="button" class="btn btn-secondary" onclick={refreshCourses} disabled={refreshing}>
 								{refreshing ? 'Refreshing…' : 'Refresh classes'}
 							</button>
-							{#if !confirmingDisconnect && !onboarding}
+							{#if !confirmingDisconnect && !onboarding && !redeploy}
 								<button type="button" id="disconnect-open" class="btn btn-danger" onclick={askDisconnect}>
 									Disconnect
 								</button>
@@ -706,9 +719,11 @@
 							</div>
 						{/if}
 					</div>
-					<div class="foot">
-						<a href={later.href} class="link later">{later.label}</a>
-					</div>
+					{#if !redeploy}
+						<div class="foot">
+							<a href={later.href} class="link later">{later.label}</a>
+						</div>
+					{/if}
 				{:else if adding}
 					<div class="adding-body">
 						<span class="spinner" aria-hidden="true"></span>
@@ -734,7 +749,28 @@
 					{/if}
 					<h2 id={`step-${step}-title`} class="type-headline step-heading" tabindex="-1">{current.title}</h2>
 
-					{#if step === 1}
+					{#if step === 1 && redeploy}
+						<div class="step-body stack">
+							<p class="type-body">Raven writes its new code into your existing script.</p>
+							{#if filling}
+								<p class="type-body" role="status">Updating your script…</p>
+							{:else if fillError}
+								<div class="alert-error" role="alert">{fillError}</div>
+							{:else if scriptId}
+								<p class="type-body" role="status">Raven updated your script.</p>
+							{/if}
+							<div class="actions">
+								<button
+									type="button"
+									class="btn btn-secondary"
+									onclick={updateScript}
+									disabled={filling || updateCooling || !status?.update_script_id}
+								>
+									{filling ? 'Updating…' : updateCooling ? 'Code updated' : 'Update code'}
+								</button>
+							</div>
+						</div>
+					{:else if step === 1}
 						<div class="step-body stack">
 							<ol class="how lettered">
 								<li>
@@ -930,7 +966,11 @@
 						</div>
 						<div class="foot-right">
 							<a href={later.href} class="link later">{later.label}</a>
-							{#if step === 1}
+							{#if step === 1 && redeploy}
+								<button type="button" class="btn btn-primary" onclick={() => goTo(2)} disabled={!scriptId || filling}>
+									Continue
+								</button>
+							{:else if step === 1}
 								{#if scriptId && !inspected}
 									<button type="button" class="btn btn-secondary" onclick={() => goTo(2)}>Continue to step 2</button>
 								{/if}
@@ -948,7 +988,7 @@
 								<button type="button" class="btn btn-primary" onclick={() => goTo(3)}>I’ve deployed it</button>
 							{:else}
 								<button type="button" class="btn btn-primary" onclick={connect} disabled={connecting}>
-									{connecting ? 'Connecting…' : 'Connect Google Classroom'}
+									{connecting ? 'Checking…' : redeploy ? 'Reconnect' : 'Connect Google Classroom'}
 								</button>
 							{/if}
 						</div>

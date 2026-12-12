@@ -396,7 +396,7 @@
 		line-height: 19px;
 		color: var(--color-on-surface-variant);
 		text-decoration: none;
-		padding: 2px 0;
+		padding: 4px 0;
 		transition: color var(--duration-state) var(--ease-state);
 	}
 

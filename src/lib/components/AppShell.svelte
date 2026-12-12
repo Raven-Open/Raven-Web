@@ -10,7 +10,9 @@
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { SIDEBAR_MAX, SIDEBAR_MIN, uiStore } from '$lib/stores/ui.svelte';
 	import Modal from './Modal.svelte';
+	import NotificationsControl from './NotificationsControl.svelte';
 	import RavenMark from './RavenMark.svelte';
+	import { notificationPromptContext } from '$lib/push/prompt';
 
 	interface Props {
 		lastSyncedAt?: string | null;
@@ -57,6 +59,7 @@
 	const mobileNav: NavItem[] = [mainNav[1], mainNav[2], mainNav[3], settingsItem];
 
 	const path = $derived(page.url.pathname);
+	const notifyContext = $derived(notificationPromptContext(path));
 	const collapsed = $derived(uiStore.sidebarCollapsed);
 	const email = $derived(authStore.user?.email ?? '');
 	const userName = $derived(email.split('@')[0]);
@@ -482,6 +485,11 @@
 		{/if}
 
 		<main id="main-content" class="content" tabindex="-1">
+			{#if notifyContext}
+				<div class="notify-prompt-slot">
+					<NotificationsControl variant="prompt" context={notifyContext} />
+				</div>
+			{/if}
 			{@render children()}
 		</main>
 
@@ -786,6 +794,10 @@
 
 	.content:focus {
 		outline: none;
+	}
+
+	.notify-prompt-slot:has(> *) {
+		margin-bottom: var(--space-md);
 	}
 
 	.app-footer {
@@ -1129,6 +1141,10 @@
 
 		.content {
 			padding: var(--space-lg);
+		}
+
+		.notify-prompt-slot:has(> *) {
+			margin-bottom: var(--space-lg);
 		}
 
 		.app-footer {

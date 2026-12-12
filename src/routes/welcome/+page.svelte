@@ -629,6 +629,9 @@
 	}
 
 	.privacy-anchor {
+		display: inline-flex;
+		align-items: center;
+		min-height: 24px;
 		font-size: 13px;
 		font-weight: 600;
 		color: var(--color-primary);

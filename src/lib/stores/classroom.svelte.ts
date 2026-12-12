@@ -38,6 +38,8 @@ function save(cache: ClassroomCache): void {
 class ClassroomStore {
 	/** Connected and not waiting for a redeploy, so it can be synced. */
 	connected = $state(false);
+	/** The server said Classroom isn't connected at all (false while unknown or only out of date). */
+	notConnected = $state(false);
 	lastSyncedAt = $state<string | null>(null);
 	syncing = $state(false);
 	cooling = $state(false);
@@ -54,6 +56,7 @@ class ClassroomStore {
 		if (userId !== this.userId) {
 			this.epoch += 1;
 			this.connected = false;
+			this.notConnected = false;
 			this.triedAt = 0;
 		}
 		this.userId = userId;
@@ -104,6 +107,7 @@ class ClassroomStore {
 
 	setStatus(status: ClassroomStatus): void {
 		this.connected = status.connected && !status.needs_setup;
+		this.notConnected = !status.connected;
 	}
 
 	private startCooldown(): void {
@@ -159,6 +163,7 @@ class ClassroomStore {
 	disconnected(): void {
 		this.epoch += 1;
 		this.connected = false;
+		this.notConnected = true;
 		this.lastSyncedAt = null;
 		this.triedAt = 0;
 		// Onboarding never opens the store, so remove first rather than only overwrite.
@@ -172,6 +177,7 @@ class ClassroomStore {
 		removeStored();
 		this.userId = null;
 		this.connected = false;
+		this.notConnected = false;
 		this.lastSyncedAt = null;
 		this.syncing = false;
 		this.cooling = false;

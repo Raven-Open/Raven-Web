@@ -372,7 +372,12 @@
 			{/if}
 		</section>
 
-		<MingaSettings />
+		<div class="minga-wrap">
+			<MingaSettings />
+			<p class="field-hint help-hint">
+				<a href="/help/minga-password?from=settings" class="link">Sign in to Minga with Google?</a>
+			</p>
+		</div>
 
 		<section id="studentvue" class="card stack" aria-labelledby="studentvue-h">
 			<div class="title-tip">
@@ -435,6 +440,9 @@
 					<p class="field-hint status-note" role="status">{svStatus}</p>
 				{/if}
 			</form>
+			<p class="field-hint help-hint">
+				<a href="/help/studentvue-password?from=settings" class="link">Sign in to StudentVUE with Google?</a>
+			</p>
 			{#if isDev}
 				<div class="dev-row">
 					<button type="button" class="btn btn-dev" disabled={svSyncing} onclick={syncStudentVueNow}>
@@ -539,7 +547,7 @@
 							{s.label}
 						</button>
 					{/each}
-					<a href="/onboarding/classroom?restart" class="btn btn-dev">Restart onboarding</a>
+					<a href="/onboarding/studentvue?restart" class="btn btn-dev">Restart onboarding</a>
 				</div>
 				<p class="dev-status" role="status">{devSummary}</p>
 				{#if devOutput}
@@ -587,6 +595,16 @@
 	.status-note {
 		color: var(--color-primary);
 		font-weight: 500;
+	}
+
+	.minga-wrap {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-xs);
+	}
+
+	.help-hint {
+		margin: 0;
 	}
 
 	.summary {
