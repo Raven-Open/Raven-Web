@@ -257,6 +257,11 @@ body {
 	width: 100%;
 }
 
+/* A yellow warning sign next to a status that needs attention (not the dev yellow below). */
+:root {
+	--color-warning: #e6a700;
+}
+
 /* Dev-only debugging controls (accounts the server flags `is_dev`). The yellow is the same in
  * both themes so it can't be mistaken for a student-facing button. */
 :root {

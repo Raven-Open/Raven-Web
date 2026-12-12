@@ -12,6 +12,7 @@
 	import { themeStore } from '$lib/stores/theme.svelte';
 	import MingaSettings from '$lib/components/flextime/MingaSettings.svelte';
 	import PasswordInput from '$lib/components/PasswordInput.svelte';
+	import SettingsStatus from '$lib/components/SettingsStatus.svelte';
 	import InfoTip from '$lib/components/InfoTip.svelte';
 	import NotificationsControl from '$lib/components/NotificationsControl.svelte';
 	import ThemeSwitcher from '$lib/components/ThemeSwitcher.svelte';
@@ -27,6 +28,8 @@
 	let classroomChecked = $state(false);
 
 	const isDev = $derived(authStore.user?.is_dev === true);
+	/** Connected, but Raven's script was updated and has to be redeployed. */
+	const classroomUpdate = $derived(classroom?.connected === true && classroom.needs_setup === true);
 	let devBusy = $state(false);
 	let devSummary = $state('');
 	let devOutput = $state('');
@@ -256,9 +259,11 @@
 		<section id="classroom" class="card row" aria-labelledby="classroom-h">
 			<div class="row-text">
 				<h2 id="classroom-h" class="type-subtitle">Google Classroom</h2>
-				<p class="field-hint" role="status">
+				<SettingsStatus warn={classroomUpdate}>
 					{#if !classroomChecked}
 						Checking…
+					{:else if classroomUpdate}
+						Update required
 					{:else if classroom?.connected}
 						Connected
 					{:else if classroom && isDev}
@@ -269,7 +274,7 @@
 					{:else}
 						Couldn't check the connection
 					{/if}
-				</p>
+				</SettingsStatus>
 			</div>
 			{#if classroom?.connected}
 				<a href="/settings/classroom" class="btn btn-secondary btn-sm">
@@ -294,13 +299,9 @@
 		<section id="studentvue" class="card row" aria-labelledby="studentvue-h">
 			<div class="row-text">
 				<h2 id="studentvue-h" class="type-subtitle">StudentVUE</h2>
-				<p class="field-hint" role="status">
-					{#if studentVueStore.workerNeedsRelogin}
-						Sync paused
-					{:else}
-						Connected
-					{/if}
-				</p>
+				<SettingsStatus warn={studentVueStore.workerNeedsRelogin}>
+					{studentVueStore.workerNeedsRelogin ? 'Sync paused' : 'Connected'}
+				</SettingsStatus>
 			</div>
 			<a href="/settings/studentvue" class="btn btn-secondary btn-sm">
 				Manage<span class="sr-only"> StudentVUE</span>
