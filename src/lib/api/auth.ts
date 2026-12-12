@@ -155,6 +155,12 @@ export async function dismissNextSteps(): Promise<void> {
 	await patchUser({ next_steps_dismissed: true });
 }
 
+/** `POST /api/v1/auth/next-steps/reset` (dev accounts only): brings the checklist back. */
+export async function resetNextSteps(): Promise<void> {
+	await apiRequest<void>('/api/v1/auth/next-steps/reset', { method: 'POST' });
+	await patchUser({ next_steps_dismissed: false });
+}
+
 export interface VerifyEmailRequest {
 	email?: string;
 	code: string;

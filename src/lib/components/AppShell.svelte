@@ -468,7 +468,7 @@
 					<strong>StudentVUE sync is paused.</strong>
 					Raven couldn't sign in to StudentVUE. If your password changed, update it to keep syncing.
 				</p>
-				<a href="/settings#studentvue" class="btn btn-secondary btn-sm">Update password</a>
+				<a href="/settings/studentvue" class="btn btn-secondary btn-sm">Update password</a>
 			</div>
 		{/if}
 

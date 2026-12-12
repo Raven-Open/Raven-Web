@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { errorMessage, goToLogin } from '$lib/auth/guard';
-	import { leaveIfOnboarded, restarting } from '$lib/onboarding/guard';
+	import { leaveIfOnboarded } from '$lib/onboarding/guard';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import ClassroomSetup from '$lib/components/classroom/ClassroomSetup.svelte';
 	import OnboardingSteps from '$lib/components/onboarding/OnboardingSteps.svelte';
@@ -47,7 +47,9 @@
 		<button type="button" class="btn btn-primary" onclick={load}>Try again</button>
 	{:else if ready}
 		<div class="setup">
-			<ClassroomSetup onboarding restart={page.url.searchParams.has('restart') || restarting()} />
+			<!-- Only `?restart` on this page walks the wizard again: a connected Classroom shows
+			     as connected, like StudentVUE and Minga do when onboarding restarts. -->
+			<ClassroomSetup onboarding restart={page.url.searchParams.has('restart')} />
 		</div>
 	{/if}
 </AuthShell>

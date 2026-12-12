@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { disconnectMinga, getMingaStatus, type MingaStatus } from '$lib/api/minga';
-	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
-	import Modal from '$lib/components/Modal.svelte';
+	import { getMingaStatus, type MingaStatus } from '$lib/api/minga';
 
 	let status = $state<MingaStatus | null>(null);
 	let checked = $state(false);
@@ -17,31 +15,6 @@
 			checked = true;
 		}
 	});
-
-	let disconnectOpen = $state(false);
-	let disconnecting = $state(false);
-	let disconnectError = $state<string | null>(null);
-
-	function closeDisconnect() {
-		if (disconnecting) return;
-		disconnectOpen = false;
-		disconnectError = null;
-	}
-
-	async function disconnect() {
-		disconnecting = true;
-		disconnectError = null;
-		try {
-			await disconnectMinga();
-			disconnectOpen = false;
-			status = { connected: false, email: null, needs_relogin: false, inactive_off: false };
-		} catch (err) {
-			if (await redirectIfUnauthorized(err)) return;
-			disconnectError = errorMessage(err, 'Could not disconnect Minga. Try again.');
-		} finally {
-			disconnecting = false;
-		}
-	}
 </script>
 
 <section class="card row" aria-labelledby="minga-h">
@@ -60,34 +33,13 @@
 		</p>
 	</div>
 	{#if status?.connected}
-		<button type="button" class="btn btn-secondary btn-sm" aria-haspopup="dialog" onclick={() => (disconnectOpen = true)}>
-			Disconnect<span class="sr-only"> Minga</span>
-		</button>
+		<a href="/settings/minga" class="btn btn-secondary btn-sm">
+			Manage<span class="sr-only"> Minga FlexTime</span>
+		</a>
 	{:else}
 		<a href="/flextime" class="btn btn-secondary btn-sm">
 			Set up<span class="sr-only"> Minga FlexTime</span>
 		</a>
-	{/if}
-
-	<!-- Inside the card: Settings gives its direct children a margin that would un-center the dialog. -->
-	{#if disconnectOpen}
-		<Modal title="Disconnect Minga?" width="narrow" onClose={closeDisconnect}>
-			<div class="stack">
-				<p class="type-body">
-					Raven deletes your saved Minga login, your default and your pre-registrations, and stops signing
-					you up. Classes you’re already signed up for stay that way.
-				</p>
-				{#if disconnectError}
-					<div class="alert-error" role="alert">{disconnectError}</div>
-				{/if}
-			</div>
-			{#snippet footer()}
-				<button type="button" class="btn btn-secondary" disabled={disconnecting} onclick={closeDisconnect}>Cancel</button>
-				<button type="button" class="btn btn-danger" disabled={disconnecting} onclick={disconnect}>
-					{disconnecting ? 'Disconnecting…' : 'Disconnect'}
-				</button>
-			{/snippet}
-		</Modal>
 	{/if}
 </section>
 
@@ -105,9 +57,5 @@
 		gap: 2px;
 		min-width: 0;
 		overflow-wrap: anywhere;
-	}
-
-	.type-body {
-		margin: 0;
 	}
 </style>

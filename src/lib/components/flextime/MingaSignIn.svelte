@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PasswordInput from '$lib/components/PasswordInput.svelte';
 	import { untrack } from 'svelte';
 	import { ApiError } from '$lib/api/client';
 	import { connectMinga } from '$lib/api/minga';
@@ -75,14 +76,11 @@
 		</div>
 		<div class="field">
 			<label class="field-label" for="minga-password">Minga password</label>
-			<input
+			<PasswordInput
 				id="minga-password"
-				class="input"
-				type="password"
-				autocomplete="off"
 				bind:value={password}
 				disabled={busy}
-				aria-describedby={error ? 'minga-error' : undefined}
+				describedby={error ? 'minga-error' : undefined}
 				required
 			/>
 		</div>
