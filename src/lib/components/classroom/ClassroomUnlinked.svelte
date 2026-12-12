@@ -48,7 +48,6 @@
 	<section class="card empty mobile-only">
 		<h2 class="type-title">Not linked to Classroom</h2>
 		<p class="type-body muted">Set up Google Classroom on a computer to see {section.toLowerCase()} here.</p>
-		<button type="button" class="btn btn-secondary" disabled>Set up Google Classroom</button>
 		{@render openLink()}
 	</section>
 {:else}
