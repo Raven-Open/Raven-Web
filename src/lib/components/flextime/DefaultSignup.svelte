@@ -73,7 +73,6 @@
 			<h2 id="default-h" class="type-subtitle">Default ACCESS setup</h2>
 			<span class={['state-pill', active && 'state-pill-on']}>{active ? 'Auto-signup on' : 'Auto-signup off'}</span>
 		</div>
-		<p class="type-body-sm muted">Standing fallback session used whenever a new ACCESS registration opens.</p>
 		{#if active && warn(String(primary.activity_id))}
 			<p class="type-body-sm warning">{warn(String(primary.activity_id))}</p>
 		{/if}
@@ -89,7 +88,7 @@
 			{/if}
 		</span>
 		<button type="button" class="btn btn-primary btn-sm" aria-haspopup="dialog" onclick={show}>
-			{primary ? 'Change default' : 'Set default'}
+			{primary ? 'Edit' : 'Set default'}
 		</button>
 	</div>
 </section>
@@ -173,8 +172,17 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
+		justify-content: space-between;
 		gap: var(--space-sm);
+		width: 100%;
 		min-width: 0;
+	}
+
+	@media (min-width: 640px) {
+		.controls {
+			width: auto;
+			justify-content: flex-start;
+		}
 	}
 
 	.primary {

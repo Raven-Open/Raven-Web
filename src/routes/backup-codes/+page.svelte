@@ -3,7 +3,6 @@
 	import { goto } from '$app/navigation';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import AuthShell from '$lib/components/AuthShell.svelte';
-	import OnboardingSteps from '$lib/components/onboarding/OnboardingSteps.svelte';
 
 	let codes = $state<string[]>([]);
 	let confirmedSaved = $state(false);
@@ -65,7 +64,7 @@
 
 	async function continueSetup() {
 		authStore.clearPendingBackupCodes();
-		await goto('/onboarding/classroom', { replaceState: true });
+		await goto('/onboarding/studentvue', { replaceState: true });
 	}
 </script>
 
@@ -73,14 +72,13 @@
 	<title>Save your backup codes — Raven</title>
 </svelte:head>
 
-<AuthShell maxWidth="medium" footer="Backup codes" footerStep="Step 2 of 3">
+<AuthShell maxWidth="medium">
 	{#if codes.length > 0}
-		<OnboardingSteps current={2} />
 		<section class="card codes-card">
 			<header class="card-head">
 				<h1 class="type-headline">Save your backup codes</h1>
 				<p class="type-body muted">
-					They’re your only way back in if you forget your password. Each code works once.
+					There’s no ‘forgot password’ yet. If you forget your password, these codes are the only way back in. Each one works once.
 				</p>
 			</header>
 
@@ -90,27 +88,30 @@
 				{/each}
 			</ol>
 
-			<div class="code-actions no-print">
-				<button type="button" class="btn btn-secondary btn-sm" onclick={downloadTxt}>
-					<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-						<path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-					</svg>
-					<span>Download</span>
-				</button>
-				<button type="button" class="btn btn-secondary btn-sm" onclick={copyAll}>
-					<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-						<rect x="9" y="9" width="13" height="13" rx="2" />
-						<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-					</svg>
-					<span>{copied ? 'Copied' : 'Copy'}</span>
-				</button>
-				<button type="button" class="btn btn-secondary btn-sm" onclick={printCodes}>
-					<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-						<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
-						<rect x="6" y="14" width="12" height="8" />
-					</svg>
-					<span>Print</span>
-				</button>
+			<div class="code-actions-wrap no-print">
+				<div class="code-actions">
+					<button type="button" class="btn btn-secondary btn-sm" onclick={downloadTxt}>
+						<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+						</svg>
+						<span>Download</span>
+					</button>
+					<button type="button" class="btn btn-secondary btn-sm" onclick={copyAll}>
+						<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<rect x="9" y="9" width="13" height="13" rx="2" />
+							<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+						</svg>
+						<span>{copied ? 'Copied' : 'Copy'}</span>
+					</button>
+					<button type="button" class="btn btn-secondary btn-sm" onclick={printCodes}>
+						<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+							<rect x="6" y="14" width="12" height="8" />
+						</svg>
+						<span>Print</span>
+					</button>
+				</div>
+				<span class="field-hint screenshot-hint">Or take a screenshot.</span>
 			</div>
 
 			{#if statusMessage}
@@ -121,7 +122,7 @@
 				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<path d="M12 4 3 19.5h18zM12 10v4M12 17v.01" />
 				</svg>
-				<span>Shown once. Save these somewhere safe.</span>
+				<span>Shown once. Save them before you leave this page.</span>
 			</p>
 
 			<label class="check-row compact-check no-print">
@@ -172,13 +173,13 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
-		gap: 6px;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--space-sm);
 	}
 
 	.code-item {
 		min-width: 0;
-		padding: 7px 6px;
+		padding: 8px 6px;
 		overflow-wrap: anywhere;
 		border-radius: var(--radius-md);
 		border: 1px solid var(--color-outline-variant);
@@ -188,6 +189,12 @@
 		user-select: all;
 	}
 
+	.code-actions-wrap {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
 	.code-actions {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -195,15 +202,26 @@
 	}
 
 	@media (min-width: 500px) {
+		.code-actions-wrap {
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: var(--space-sm);
+		}
+
 		.code-actions {
 			display: flex;
 			flex-wrap: wrap;
 		}
 	}
 
+	.screenshot-hint {
+		white-space: nowrap;
+	}
+
 	.code-actions .btn {
 		gap: 6px;
-		padding-inline: 8px;
+		padding-inline: 10px;
 	}
 
 	.code-actions svg {
@@ -217,7 +235,7 @@
 
 	.warning {
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
 		gap: var(--space-sm);
 		margin: 0;
 		padding: 12px;
@@ -230,6 +248,8 @@
 
 	.warning svg {
 		flex-shrink: 0;
+		margin-top: 1px;
+		color: var(--color-tertiary);
 	}
 
 	.card-foot {

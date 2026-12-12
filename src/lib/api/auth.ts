@@ -131,6 +131,27 @@ export function getMe(signal?: AbortSignal): Promise<UserProfile> {
 	return apiRequest<UserProfile>('/api/v1/auth/me', { signal });
 }
 
+export interface VerifyEmailRequest {
+	email?: string;
+	code: string;
+}
+
+/** Verifies an account's email with a 6-digit code (backend endpoint pending). */
+export function verifyEmail(payload: VerifyEmailRequest): Promise<void> {
+	return apiRequest<void>('/api/v1/auth/verify-email', {
+		method: 'POST',
+		body: payload
+	});
+}
+
+/** Requests another verification email/code (backend endpoint pending). */
+export function resendVerificationEmail(email?: string): Promise<void> {
+	return apiRequest<void>('/api/v1/auth/resend-verification', {
+		method: 'POST',
+		body: email ? { email } : {}
+	});
+}
+
 export function detectDeviceLabel(): string {
 	if (typeof navigator === 'undefined') return 'Web browser';
 	const ua = navigator.userAgent;

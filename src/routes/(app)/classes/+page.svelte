@@ -10,6 +10,7 @@
 	import { refreshClassroomCourses } from '$lib/api/classroom';
 	import { getCourseMatching } from '$lib/api/matching';
 	import FilterMenu from '$lib/components/FilterMenu.svelte';
+	import NextSteps from '$lib/components/NextSteps.svelte';
 
 	type Source = 'all' | 'gc' | 'sv';
 
@@ -241,6 +242,8 @@
 		{/if}
 	</div>
 
+	<NextSteps />
+
 	<p class="sr-only" role="status">{hideStatus}</p>
 	{#if hideError}
 		<div class="alert-error" role="alert">{hideError}</div>
@@ -329,7 +332,7 @@
 
 	{#if hidden.length > 0}
 		<details class="hidden-classes">
-			<summary>Hidden classes ({hidden.length})</summary>
+			<summary>Hidden classes (<span class="tabular-nums">{hidden.length}</span>)</summary>
 			<ul>
 				{#each hidden as course (course.id)}
 					<li>
@@ -430,6 +433,10 @@
 		font-size: 11px;
 		line-height: 18px;
 		text-align: center;
+	}
+
+	.btn-primary .pair-count {
+		background-color: color-mix(in srgb, var(--color-on-primary) 20%, transparent);
 	}
 
 	.grid {

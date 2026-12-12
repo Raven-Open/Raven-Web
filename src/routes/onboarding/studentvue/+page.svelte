@@ -1,0 +1,221 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { redirectIfUnauthorized } from '$lib/auth/guard';
+	import { getDistricts } from '$lib/api/auth';
+	import { getStudentVueCredentials, type StudentVueCredentialInfo } from '$lib/api/studentvue';
+	import { requireStudent, unreachableMessage } from '$lib/onboarding/session';
+	import { studentVueStore } from '$lib/stores/studentvue.svelte';
+	import AuthShell from '$lib/components/AuthShell.svelte';
+	import OnboardingSteps from '$lib/components/onboarding/OnboardingSteps.svelte';
+	import '$lib/styles/app.css';
+
+	let loading = $state(true);
+	let loadError = $state<string | null>(null);
+	let info = $state<StudentVueCredentialInfo | null>(null);
+	let districtName = $state<string | null>(null);
+
+	const classCount = $derived(studentVueStore.courses.filter((c) => c.source === 'sv').length);
+
+	async function load() {
+		loading = true;
+		loadError = null;
+		try {
+			if (!(await requireStudent())) return;
+			const [credentials, districts] = await Promise.all([
+				getStudentVueCredentials(),
+				getDistricts().catch(() => null),
+				studentVueStore.refresh().catch(() => {})
+			]);
+			info = credentials;
+			districtName = districts?.districts.find((d) => d.id === credentials.district_id)?.name ?? null;
+		} catch (err) {
+			if (await redirectIfUnauthorized(err)) return;
+			loadError = unreachableMessage(err);
+		} finally {
+			loading = false;
+		}
+	}
+
+	onMount(load);
+</script>
+
+<svelte:head>
+	<title>StudentVUE — Raven</title>
+</svelte:head>
+
+<AuthShell maxWidth="wide" footer="StudentVUE" footerStep="Step 1 of 5">
+	<OnboardingSteps current={1} />
+
+	{#if loading}
+		<p class="type-body muted" role="status">Loading…</p>
+	{:else if loadError}
+		<section class="card main-card">
+			<div class="alert-error" role="alert">{loadError}</div>
+			<button type="button" class="btn btn-primary" onclick={load}>Try again</button>
+		</section>
+	{:else}
+		<div class="layout">
+			<section class="card main-card" aria-labelledby="sv-h">
+				<div class="head">
+					{#if info?.connected}
+						<span class="check" aria-hidden="true">
+							<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+								<path d="m5 12 5 5 9-10" />
+							</svg>
+						</span>
+					{/if}
+					<div>
+						<h1 id="sv-h" class="type-headline">
+							{info?.connected ? 'StudentVUE is connected' : 'StudentVUE isn’t connected'}
+						</h1>
+						<p class="type-body muted">
+							{#if info?.connected}
+								Raven checked your account with StudentVUE when you signed up.
+							{:else}
+								Raven needs your StudentVUE login before it can show your grades.
+							{/if}
+						</p>
+					</div>
+				</div>
+
+				{#if info?.connected}
+					<dl class="rows">
+						{#if districtName}
+							<div>
+								<dt>District</dt>
+								<dd>{districtName}</dd>
+							</div>
+						{/if}
+						{#if info.username}
+							<div>
+								<dt>Username</dt>
+								<dd>{info.username}</dd>
+							</div>
+						{/if}
+						<div>
+							<dt>Classes found</dt>
+							<dd class="tabular-nums count">{classCount}</dd>
+						</div>
+					</dl>
+					<a href="/onboarding/classroom" class="btn btn-primary">Continue</a>
+				{:else}
+					<div class="actions">
+						<button type="button" class="btn btn-primary" onclick={load}>Check again</button>
+						<a href="/help/studentvue-password?from=onboarding" class="btn btn-secondary">Set a StudentVUE password</a>
+					</div>
+				{/if}
+			</section>
+
+			<aside class="card side" aria-labelledby="sv-safe-h">
+				<h2 id="sv-safe-h" class="type-title">How Raven keeps this login safe</h2>
+				<ul>
+					<li>Saved encrypted, separate from your Raven password.</li>
+					<li>Only unlocked in memory while syncing.</li>
+					<li>Change it any time in Settings.</li>
+				</ul>
+			</aside>
+		</div>
+	{/if}
+</AuthShell>
+
+<style>
+	.layout {
+		width: 100%;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-lg);
+		align-items: start;
+	}
+
+	@media (min-width: 880px) {
+		.layout {
+			grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+		}
+	}
+
+	.main-card,
+	.side {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-md);
+		padding: var(--space-lg);
+	}
+
+	.head {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--space-md);
+	}
+
+	.head h1,
+	.head p,
+	.side h2 {
+		margin: 0;
+	}
+
+	.head p {
+		margin-top: 4px;
+	}
+
+	.check {
+		flex-shrink: 0;
+		display: grid;
+		place-items: center;
+		width: 48px;
+		height: 48px;
+		border-radius: var(--radius-full);
+		background-color: var(--color-surface-container-high);
+		color: var(--color-primary);
+	}
+
+	.rows {
+		margin: 0;
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-md);
+	}
+
+	.rows > div {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 4px var(--space-md);
+		padding: 12px 14px;
+	}
+
+	.rows > div + div {
+		border-top: 1px solid var(--color-outline-variant);
+	}
+
+	dt {
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--color-on-surface-variant);
+	}
+
+	dd {
+		margin: 0;
+		font-size: 14px;
+		overflow-wrap: anywhere;
+	}
+
+	.count {
+		font-weight: 600;
+	}
+
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-sm);
+	}
+
+	.side ul {
+		margin: 0;
+		padding-left: 18px;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-sm);
+		font-size: 13px;
+		line-height: 19px;
+		color: var(--color-on-surface-variant);
+	}
+</style>

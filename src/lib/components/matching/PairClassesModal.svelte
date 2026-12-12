@@ -48,6 +48,7 @@
 	});
 	const hasSv = $derived((data?.sv_courses.length ?? 0) > 0);
 	const hasGc = $derived((data?.gc_courses.length ?? 0) > 0);
+	const unlinkedSv = $derived(view ? view.groups.filter((g) => g.linked.length === 0).map((g) => g.course) : []);
 
 	async function load() {
 		loadError = null;
@@ -135,10 +136,20 @@
 		const gc = available.find((c) => c.id === picks[sv.id]);
 		if (gc) changeRow('link', sv, gc);
 	}
+
+	function linkClassroomOnly(event: Event, gc: MatchGcCourse) {
+		const select = event.currentTarget as HTMLSelectElement;
+		const sv = unlinkedSv.find((c) => c.id === select.value);
+		select.value = '';
+		if (sv) void change('link', sv, gc, gc.id, () => document.getElementById('classroom-only-h'));
+	}
 </script>
 
 <Modal
 	title="Pair classes"
+	subtitle={hasSv && hasGc
+		? 'Raven found the same class in StudentVUE and Classroom. Link them so grades and assignments show up together.'
+		: undefined}
 	badge={view && view.suggestions.length > 0 ? `${view.suggestions.length} suggested` : undefined}
 	{onClose}
 >
@@ -176,13 +187,9 @@
 		{/if}
 
 		{#if view.suggestions.length > 0}
-			<section class="panel" aria-labelledby="suggestions-h">
-				<h2 id="suggestions-h" class="type-label panel-head">
-					{view.suggestions.length === 1
-						? 'Possible match'
-						: `${view.suggestions.length} possible matches`}
-				</h2>
-				<ul>
+			<section class="group" aria-labelledby="suggestions-h">
+				<h2 id="suggestions-h" class="type-label-md muted">Suggested</h2>
+				<ul class="panel">
 					{#each view.suggestions as { dto, sv, gc }, i (coursePairKey(dto))}
 						{@const key = coursePairKey(dto)}
 						{@const meta = svCourseMeta(sv)}
@@ -210,7 +217,7 @@
 								<div class="actions">
 									<button
 										type="button"
-										class="btn btn-ghost btn-sm"
+										class="btn btn-secondary btn-sm"
 										disabled={busy !== null}
 										aria-busy={busy === `reject:${key}`}
 										onclick={() => resolveSuggestion('reject', sv, gc, i)}
@@ -227,7 +234,7 @@
 										aria-busy={busy === `link:${key}`}
 										onclick={() => resolveSuggestion('link', sv, gc, i)}
 									>
-										{busy === `link:${key}` ? 'Linking…' : 'Confirm'}<span class="sr-only"
+										{busy === `link:${key}` ? 'Linking…' : 'Link'}<span class="sr-only"
 											>: {sv.name} and {gc.name}</span
 										>
 									</button>
@@ -244,7 +251,7 @@
 
 		{#if hasSv && hasGc}
 			<section class="group" aria-labelledby="your-classes">
-				<h2 id="your-classes" class="type-title" tabindex="-1">Your classes</h2>
+				<h2 id="your-classes" class="type-label-md muted" tabindex="-1">Your classes</h2>
 				<ul class="panel">
 					{#each view.groups as { course, linked, available } (course.id)}
 						{@const meta = svCourseMeta(course)}
@@ -328,14 +335,34 @@
 
 		{#if view.classroomOnly.length > 0}
 			<section class="group" aria-labelledby="classroom-only-h">
-				<h2 id="classroom-only-h" class="type-title">Classroom only</h2>
+				<h2 id="classroom-only-h" class="type-label-md muted" tabindex="-1">Classroom only</h2>
 				<ul class="panel">
 					{#each view.classroomOnly as gc (gc.id)}
 						<li class="only">
-							<span class="class-dot" style:background-color={accentVar(gc.name)} aria-hidden="true"></span>
-							<a href={`/classes/${encodeURIComponent(gc.id)}`} class="only-link">{gc.name}</a>
-							{#if gc.room}
-								<span class="type-body-sm muted">Room {gc.room}</span>
+							<div class="only-info">
+								<span class="class-dot" style:background-color={accentVar(gc.name)} aria-hidden="true"></span>
+								<div class="side">
+									<a href={`/classes/${encodeURIComponent(gc.id)}`} class="only-link">{gc.name}</a>
+									<p class="type-body-sm muted">
+										{['Classroom', gc.room ? `Room ${gc.room}` : ''].filter(Boolean).join(' · ')}
+									</p>
+								</div>
+							</div>
+							{#if unlinkedSv.length > 0}
+								<select
+									class="select only-select"
+									aria-label={`Link ${gc.name} to StudentVUE class`}
+									disabled={busy !== null}
+									onchange={(e) => linkClassroomOnly(e, gc)}
+								>
+									<option value="">Link to…</option>
+									{#each unlinkedSv as sv (sv.id)}
+										<option value={sv.id}>{sv.name}{sv.period ? ` (P${sv.period})` : ''}</option>
+									{/each}
+								</select>
+							{/if}
+							{#if failure?.where === gc.id}
+								<div class="alert-error row-error" role="alert">{failure.message}</div>
 							{/if}
 						</li>
 					{/each}
@@ -382,12 +409,6 @@
 		border: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-lg);
 		background-color: var(--color-card);
-	}
-
-	.panel-head {
-		margin: 0;
-		padding: 10px 14px;
-		border-bottom: 1px solid var(--color-outline-variant);
 	}
 
 	.suggestion,
@@ -530,19 +551,23 @@
 
 	.only {
 		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-sm);
+		min-width: 0;
+	}
+
+	.only-info {
+		display: flex;
 		align-items: center;
 		gap: 10px;
 		min-width: 0;
-		padding-block: 0;
+		flex: 1 1 180px;
 	}
 
 	.only-link {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		align-items: center;
-		min-height: 44px;
-		padding-block: 8px;
+		display: inline-block;
 		color: var(--color-on-surface);
 		font-weight: 600;
 		text-decoration: none;
@@ -552,6 +577,12 @@
 	.only-link:hover {
 		text-decoration: underline;
 		text-underline-offset: 3px;
+	}
+
+	.only-select {
+		width: auto;
+		max-width: 100%;
+		flex: 0 1 220px;
 	}
 
 	.mobile-only {

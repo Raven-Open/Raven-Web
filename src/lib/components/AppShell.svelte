@@ -398,9 +398,6 @@
 						<RavenMark size={26} />
 					</a>
 					<h1 class="topbar-title">{trail[0].label}</h1>
-					{#if path.startsWith('/flextime')}
-						<span class="topbar-pill">Minga auto-signup</span>
-					{/if}
 				{:else}
 					<nav class="crumbs" aria-label="Breadcrumb">
 						<ol>
@@ -474,13 +471,13 @@
 			</div>
 		{/if}
 
-		{#if classroomNeedsSetup && path !== '/settings/classroom'}
+		{#if classroomNeedsSetup && !path.startsWith('/settings/classroom')}
 			<div class="banner alert-info">
 				<p>
 					<strong>Google Classroom is paused.</strong>
 					Raven's script was updated. Redeploy it to keep syncing.
 				</p>
-				<a href="/settings/classroom" class="btn btn-secondary btn-sm">Redeploy</a>
+				<a href="/settings/classroom/redeploy" class="btn btn-secondary btn-sm">Redeploy</a>
 			</div>
 		{/if}
 
@@ -492,11 +489,11 @@
 			{@const note = uiStore.pageFooter?.note}
 			<footer class="app-footer" class:has-note={note}>
 				{#if note}
-					<p class="footer-note type-mono">{note}</p>
+					<p class="footer-note tabular-nums">{note}</p>
 				{/if}
 				<button
 					type="button"
-					class="sync-btn type-mono tabular-nums"
+					class="sync-btn tabular-nums"
 					disabled={syncButton.disabled}
 					title={syncButton.title}
 					aria-label={syncButton.label}
@@ -735,18 +732,6 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
-	}
-
-	.topbar-pill {
-		flex-shrink: 0;
-		padding: 2px 8px;
-		border: 1px solid var(--color-outline-variant);
-		border-radius: var(--radius-full);
-		color: var(--color-on-surface-variant);
-		font-size: 12px;
-		font-weight: 500;
-		line-height: 16px;
-		white-space: nowrap;
 	}
 
 	.sync-btn {

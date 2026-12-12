@@ -65,6 +65,7 @@
 		padding: var(--space-xs) var(--space-sm);
 		border: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-md);
+		background-color: var(--color-surface-container-low);
 		color: var(--color-on-surface);
 		text-decoration: none;
 	}

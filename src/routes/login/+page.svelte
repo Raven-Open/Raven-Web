@@ -17,6 +17,8 @@
 	let submitting = $state(false);
 	let formError = $state<string | null>(null);
 
+	const syncPaused = $derived(page.url.searchParams.get('reason') === 'sync_paused');
+
 	const BACKUP_CODE_PATTERN = /^[A-Z0-9]{5}(-[A-Z0-9]{5}){3}$/;
 
 	function normalizeBackupCode(raw: string): string {
@@ -80,11 +82,27 @@
 
 <AuthShell>
 	{#snippet headerRight()}
+		<span class="header-ask">New here?</span>
 		<a href="/signup" class="link header-link">Sign up</a>
 	{/snippet}
 
+	{#if syncPaused}
+		<div class="card sync-banner" role="status">
+			<svg class="sync-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+				<path d="M3 3v5h5" />
+				<path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+				<path d="M16 16h5v5" />
+			</svg>
+			<div class="sync-copy">
+				<p class="type-label">Log in again to keep syncing</p>
+				<p class="type-body-sm muted">Background sync stopped while you were away.</p>
+			</div>
+		</div>
+	{/if}
+
 	<section class="card auth-card">
-		<h1 class="type-headline">Log in</h1>
+		<h1 class="type-headline">Log in to Raven</h1>
 
 		<form class="stack" onsubmit={handleSubmit} novalidate>
 			{#if formError}
@@ -116,34 +134,36 @@
 
 			{#if useBackupCode}
 				<div class="field">
-					<div class="label-row">
-						<label for="login-backup" class="field-label">Backup code</label>
-						<button type="button" class="link-btn" onclick={toggleMode} disabled={submitting}>
-							Use password
-						</button>
+					<label for="login-backup" class="field-label">Backup code</label>
+					<div class="input-icon-wrap">
+						<span class="input-icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+								<circle cx="7.5" cy="15.5" r="4.5" />
+								<path d="m21 2-9.6 9.6" />
+								<path d="m15.5 7.5 3 3L22 7l-3-3" />
+							</svg>
+						</span>
+						<input
+							id="login-backup"
+							type="text"
+							class="input type-mono"
+							autocomplete="off"
+							autocapitalize="characters"
+							spellcheck="false"
+							placeholder="XXXXX-XXXXX-XXXXX-XXXXX"
+							aria-describedby="backup-hint"
+							bind:value={backupCode}
+							disabled={submitting}
+						/>
 					</div>
-					<input
-						id="login-backup"
-						type="text"
-						class="input type-mono"
-						autocomplete="off"
-						autocapitalize="characters"
-						spellcheck="false"
-						placeholder="XXXXX-XXXXX-XXXXX-XXXXX"
-						aria-describedby="backup-hint"
-						bind:value={backupCode}
-						disabled={submitting}
-					/>
 					<p id="backup-hint" class="field-hint">Each backup code works once.</p>
+					<button type="button" class="link-btn" onclick={toggleMode} disabled={submitting}>
+						Use your password instead
+					</button>
 				</div>
 			{:else}
 				<div class="field">
-					<div class="label-row">
-						<label for="login-password" class="field-label">Password</label>
-						<button type="button" class="link-btn" onclick={toggleMode} disabled={submitting}>
-							Use a backup code
-						</button>
-					</div>
+					<label for="login-password" class="field-label">Password</label>
 					<div class="input-icon-wrap">
 						<span class="input-icon" aria-hidden="true">
 							<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -179,6 +199,9 @@
 							{/if}
 						</button>
 					</div>
+					<button type="button" class="link-btn" onclick={toggleMode} disabled={submitting}>
+						Forgot your password? Use a backup code
+					</button>
 				</div>
 			{/if}
 
@@ -191,8 +214,6 @@
 				{submitting ? 'Logging in…' : 'Log in'}
 			</button>
 		</form>
-
-		<p class="field-hint soon">Passkeys and password reset are coming soon.</p>
 	</section>
 </AuthShell>
 
@@ -200,6 +221,46 @@
 	.header-link {
 		font-size: 14px;
 		font-weight: 600;
+	}
+
+	.header-ask {
+		display: none;
+		font-size: 13px;
+		color: var(--color-on-surface-variant);
+	}
+
+	@media (min-width: 560px) {
+		.header-ask {
+			display: inline;
+		}
+	}
+
+	.sync-banner {
+		width: 100%;
+		display: flex;
+		align-items: flex-start;
+		gap: var(--space-sm);
+		padding: var(--space-md);
+	}
+
+	.sync-icon {
+		flex-shrink: 0;
+		margin-top: 2px;
+		color: var(--color-primary);
+	}
+
+	.sync-copy {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	.sync-copy p {
+		margin: 0;
+	}
+
+	.muted {
+		color: var(--color-on-surface-variant);
 	}
 
 	.auth-card {
@@ -221,13 +282,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-md);
-	}
-
-	.label-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-sm);
 	}
 
 	.password-input {
@@ -263,11 +317,9 @@
 		margin: 0;
 	}
 
-	.soon {
-		text-align: center;
-	}
-
 	.link-btn {
+		align-self: flex-start;
+		text-align: left;
 		border: none;
 		background: transparent;
 		min-height: 24px;

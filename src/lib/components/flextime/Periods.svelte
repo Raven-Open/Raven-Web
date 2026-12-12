@@ -107,6 +107,7 @@
 
 	.titles {
 		display: flex;
+		flex: 1 1 160px;
 		flex-direction: column;
 		align-items: flex-start;
 		gap: 4px;
@@ -132,9 +133,9 @@
 	.signed {
 		display: flex;
 		align-items: center;
-		gap: var(--space-md);
+		gap: var(--space-sm);
 		width: 100%;
-		padding: var(--space-md);
+		padding: var(--space-sm);
 		border: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-md);
 		background-color: var(--color-surface-container);
@@ -142,6 +143,13 @@
 		font: inherit;
 		text-align: left;
 		cursor: pointer;
+	}
+
+	@media (min-width: 640px) {
+		.signed {
+			gap: var(--space-md);
+			padding: var(--space-md);
+		}
 	}
 
 	.signed:hover {

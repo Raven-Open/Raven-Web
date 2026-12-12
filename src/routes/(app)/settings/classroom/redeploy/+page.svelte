@@ -3,7 +3,7 @@
 </script>
 
 <svelte:head>
-	<title>Google Classroom — Raven</title>
+	<title>Redeploy Google Classroom script — Raven</title>
 </svelte:head>
 
-<ClassroomSetup />
+<ClassroomSetup redeploy />

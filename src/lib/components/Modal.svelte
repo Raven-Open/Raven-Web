@@ -3,6 +3,7 @@
 
 	interface Props {
 		title: string;
+		subtitle?: string;
 		/** Short pill beside the title, e.g. "2 suggested". */
 		badge?: string;
 		onClose: () => void;
@@ -11,7 +12,7 @@
 		width?: 'narrow' | 'wide';
 	}
 
-	let { title, badge, onClose, children, footer, width = 'wide' }: Props = $props();
+	let { title, subtitle, badge, onClose, children, footer, width = 'wide' }: Props = $props();
 
 	const uid = $props.id();
 	let dialog: HTMLDialogElement;
@@ -45,8 +46,11 @@
 	<div class="box">
 		<header class="head">
 			<div class="heading">
-				<h2 id={`${uid}-title`} class="type-title">{title}</h2>
-				{#if badge}<span class="count">{badge}</span>{/if}
+				<div class="heading-row">
+					<h2 id={`${uid}-title`} class="type-title">{title}</h2>
+					{#if badge}<span class="count tabular-nums">{badge}</span>{/if}
+				</div>
+				{#if subtitle}<p class="type-body-sm muted modal-sub">{subtitle}</p>{/if}
 			</div>
 			<button type="button" class="close" aria-label="Close" onclick={onClose}>
 				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
@@ -143,6 +147,13 @@
 
 	.heading {
 		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+	}
+
+	.heading-row {
+		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-sm);
@@ -150,6 +161,10 @@
 	}
 
 	.heading h2 {
+		margin: 0;
+	}
+
+	.modal-sub {
 		margin: 0;
 	}
 

@@ -672,9 +672,16 @@
 		align-items: flex-start;
 		justify-content: space-between;
 		gap: var(--space-md);
-		padding-bottom: var(--space-md);
-		margin-bottom: var(--space-lg);
+		padding-bottom: var(--space-sm);
+		margin-bottom: var(--space-md);
 		border-bottom: 1px solid var(--color-outline-variant);
+	}
+
+	@media (min-width: 640px) {
+		.head {
+			padding-bottom: var(--space-md);
+			margin-bottom: var(--space-lg);
+		}
 	}
 
 	.head-main {
@@ -745,6 +752,7 @@
 
 	.due-row {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-sm);
 	}

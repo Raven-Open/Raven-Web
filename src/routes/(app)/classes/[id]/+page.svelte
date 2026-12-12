@@ -819,7 +819,7 @@
 
 	{@render classroomPanels()}
 
-	<div role="tabpanel" id="panel-grades" aria-labelledby="tab-grades" hidden={tab !== 'grades'} class="panel stack">
+	<div role="tabpanel" id="panel-grades" aria-labelledby="tab-grades" hidden={tab !== 'grades'} class="panel stack" style:--accent={accentVar(data.class_name)}>
 		<!-- Compact Stitch toolbar: term, filter, and Hypothetical switch -->
 		<div class="grades-toolbar">
 			<div class="toolbar-left">
@@ -892,9 +892,12 @@
 
 		<!-- Categories -->
 		{#if categoryRows.length > 0}
-			<section class="card" aria-labelledby="cats-h">
-				<h2 id="cats-h" class="type-subtitle section-title">Categories</h2>
-				<table class="cats">
+			<section class="card list-section" aria-labelledby="cats-h">
+				<header class="list-section-head">
+					<h2 id="cats-h" class="type-subtitle">Categories</h2>
+				</header>
+				<div class="cats-wrap">
+					<table class="cats">
 					<thead>
 						<tr>
 							<th scope="col">Category</th>
@@ -945,6 +948,7 @@
 						{/each}
 					</tbody>
 				</table>
+				</div>
 			</section>
 		{/if}
 
@@ -1118,7 +1122,13 @@
 								</div>
 							{:else}
 								<div class="score">
-									<span class="score-main tabular-nums">{scoreText(r)}</span>
+									<span
+										class="score-main tabular-nums"
+										class:missing={r.calc.isMissing}
+										class:dropped={isDropped(r)}
+									>
+										{scoreText(r)}
+									</span>
 									{#if rowPercent(r)}
 										<span class="score-pct tabular-nums muted">{rowPercent(r)}</span>
 									{/if}
@@ -1204,8 +1214,7 @@
 	}
 
 	.overall-label {
-		display: none;
-		font-size: 12px;
+		font-size: 11px;
 		font-weight: 500;
 		color: var(--color-on-surface-variant);
 	}
@@ -1221,7 +1230,7 @@
 
 	@media (min-width: 768px) {
 		.overall-label {
-			display: inline;
+			font-size: 12px;
 		}
 
 		.overall-val {
@@ -1357,12 +1366,13 @@
 	}
 
 	.classroom-link .badge {
-		text-decoration: underline;
-		text-underline-offset: 2px;
+		background-color: var(--color-secondary-container);
+		border-color: transparent;
+		color: var(--color-on-secondary-container);
 	}
 
 	.classroom-link:hover .badge {
-		border-color: var(--color-outline);
+		opacity: 0.9;
 	}
 
 	@media (min-width: 768px) {
@@ -1479,8 +1489,8 @@
 		display: none;
 	}
 
-	.section-title {
-		margin-bottom: var(--space-sm);
+	.cats-wrap {
+		overflow-x: auto;
 	}
 
 	.cats {
@@ -1491,15 +1501,21 @@
 
 	.cats th,
 	.cats td {
-		padding: 10px 0 10px 12px;
+		padding: 10px 16px;
 		text-align: left;
 		vertical-align: middle;
 		border-bottom: 1px solid var(--color-outline-variant);
 	}
 
 	.cats th:first-child {
-		padding-left: 0;
 		overflow-wrap: anywhere;
+	}
+
+	@media (min-width: 768px) {
+		.cats th,
+		.cats td {
+			padding: 10px 20px;
+		}
 	}
 
 	.cats .wide {
@@ -1514,6 +1530,10 @@
 		.cats .narrow {
 			display: none;
 		}
+	}
+
+	.cats thead tr {
+		background-color: var(--color-surface-container-low);
 	}
 
 	.cats thead th {
@@ -1568,7 +1588,7 @@
 	.fill {
 		display: block;
 		height: 100%;
-		background-color: var(--color-primary);
+		background-color: var(--accent, var(--color-primary));
 	}
 
 	td.changed {
@@ -1653,12 +1673,22 @@
 	}
 
 	.score-main {
+		font-size: 13px;
 		font-weight: 600;
 		white-space: nowrap;
 	}
 
+	.score-main.missing {
+		color: var(--color-error);
+	}
+
+	.score-main.dropped {
+		color: var(--color-on-surface-variant);
+		text-decoration: line-through;
+	}
+
 	.score-pct {
-		font-size: 13px;
+		font-size: 12px;
 	}
 
 	.edit {

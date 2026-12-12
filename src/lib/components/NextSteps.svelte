@@ -1,0 +1,343 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { getMingaStatus } from '$lib/api/minga';
+	import { loadPush } from '$lib/push/subscription';
+	import { classroomStore } from '$lib/stores/classroom.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
+	import {
+		dismissNextSteps,
+		readNextStepsDismissed,
+		shouldShowNextSteps,
+		type NextStepsState
+	} from '$lib/classes/nextSteps';
+	import Modal from './Modal.svelte';
+
+	let dismissed = $state(readNextStepsDismissed());
+	let mingaConnected = $state<boolean | null>(null);
+	let pushSubscribed = $state<boolean | null>(null);
+	let installHelp = $state(false);
+
+	onMount(() => {
+		if (dismissed) return;
+		let active = true;
+		void Promise.all([
+			getMingaStatus()
+				.then((s) => s.connected)
+				.catch(() => false),
+			loadPush()
+				.then((r) => r.state === 'on')
+				.catch(() => false)
+		]).then(([minga, push]) => {
+			if (!active) return;
+			mingaConnected = minga;
+			pushSubscribed = push;
+		});
+		return () => {
+			active = false;
+		};
+	});
+
+	const stepState = $derived.by<NextStepsState | null>(() => {
+		if (mingaConnected === null || pushSubscribed === null) return null;
+		return {
+			classroom: classroomStore.connected,
+			minga: mingaConnected,
+			notifications: pushSubscribed,
+			installed: uiStore.installed
+		};
+	});
+
+	const visible = $derived(shouldShowNextSteps(dismissed, stepState));
+
+	function dismiss() {
+		dismissed = true;
+		dismissNextSteps();
+	}
+
+	async function install() {
+		const prompt = uiStore.installPrompt;
+		if (!prompt) {
+			installHelp = true;
+			return;
+		}
+		uiStore.installPrompt = null;
+		await prompt.prompt();
+	}
+</script>
+
+{#snippet checkbox(done: boolean)}
+	<span class="check" class:done aria-hidden="true">
+		{#if done}
+			<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+				<path d="M5 12.5 9.5 17 19 7.5" />
+			</svg>
+		{/if}
+	</span>
+{/snippet}
+
+{#snippet chevronRight()}
+	<svg class="chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		<path d="m9 6 6 6-6 6" />
+	</svg>
+{/snippet}
+
+{#if visible && stepState}
+	<section class="next-steps" aria-labelledby="next-steps-title">
+		<div class="head">
+			<h2 id="next-steps-title" class="type-subtitle">Next steps</h2>
+			<button type="button" class="dismiss-btn" aria-label="Dismiss next steps" onclick={dismiss}>
+				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+					<path d="M6 6l12 12M18 6 6 18" />
+				</svg>
+			</button>
+		</div>
+
+		<ul class="list">
+			<li>
+				{#if stepState.classroom}
+					<a href="/settings/classroom" class="step-row done">
+						<span class="step-left">
+							{@render checkbox(true)}
+							<span class="step-label">Connect Google Classroom</span>
+						</span>
+						{@render chevronRight()}
+					</a>
+				{:else}
+					<a href="/settings/classroom" class="step-row desktop-only">
+						<span class="step-left">
+							{@render checkbox(false)}
+							<span class="step-label">Connect Google Classroom</span>
+						</span>
+						{@render chevronRight()}
+					</a>
+					<div class="step-row disabled mobile-only" aria-disabled="true">
+						<span class="step-left">
+							{@render checkbox(false)}
+							<span class="step-label">Connect Google Classroom (on a computer)</span>
+						</span>
+					</div>
+				{/if}
+			</li>
+
+			<li>
+				<a href="/flextime" class="step-row" class:done={stepState.minga}>
+					<span class="step-left">
+						{@render checkbox(stepState.minga)}
+						<span class="step-label">Set up FlexTime auto-signup</span>
+					</span>
+					{@render chevronRight()}
+				</a>
+			</li>
+
+			<li>
+				<a href="/settings" class="step-row" class:done={stepState.notifications}>
+					<span class="step-left">
+						{@render checkbox(stepState.notifications)}
+						<span class="step-label">Turn on notifications</span>
+					</span>
+					{@render chevronRight()}
+				</a>
+			</li>
+
+			<li>
+				{#if stepState.installed}
+					<div class="step-row done">
+						<span class="step-left">
+							{@render checkbox(true)}
+							<span class="step-label">Install Raven</span>
+						</span>
+					</div>
+				{:else}
+					<button type="button" class="step-row" onclick={install}>
+						<span class="step-left">
+							{@render checkbox(false)}
+							<span class="step-label">Install Raven</span>
+						</span>
+						{@render chevronRight()}
+					</button>
+				{/if}
+			</li>
+		</ul>
+	</section>
+{/if}
+
+{#if installHelp}
+	<Modal title="Install Raven" width="narrow" onClose={() => (installHelp = false)}>
+		<ul class="install-steps">
+			<li><strong>iPhone or iPad:</strong> tap Share, then <strong>Add to Home Screen</strong>.</li>
+			<li><strong>Chrome or Edge:</strong> open the browser menu and choose <strong>Install Raven</strong>.</li>
+			<li><strong>Safari on a Mac:</strong> choose <strong>File → Add to Dock</strong>.</li>
+		</ul>
+	</Modal>
+{/if}
+
+<style>
+	.next-steps {
+		background-color: var(--color-card);
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-lg);
+		padding: 14px 16px;
+	}
+
+	.head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-sm);
+		margin-bottom: 6px;
+	}
+
+	.dismiss-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 44px;
+		height: 44px;
+		margin: -10px -10px -10px 0;
+		border: none;
+		border-radius: var(--radius-md);
+		background: transparent;
+		color: var(--color-on-surface-variant);
+		cursor: pointer;
+		transition:
+			background-color var(--duration-state) var(--ease-state),
+			color var(--duration-state) var(--ease-state);
+	}
+
+	.dismiss-btn:hover {
+		background-color: var(--color-surface-container-high);
+		color: var(--color-on-surface);
+	}
+
+	.list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.list li + li {
+		border-top: 1px solid var(--color-outline-variant);
+	}
+
+	.step-row {
+		width: 100%;
+		min-height: 44px;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 10px 0;
+		border: none;
+		background: transparent;
+		font-family: var(--font-sans);
+		font-size: 14px;
+		line-height: 20px;
+		text-align: left;
+		color: var(--color-on-surface);
+		text-decoration: none;
+		cursor: pointer;
+		transition: color var(--duration-state) var(--ease-state);
+	}
+
+	.list li:last-child .step-row {
+		padding-bottom: 2px;
+	}
+
+	a.step-row:hover:not(.done),
+	button.step-row:hover:not(.done) {
+		color: var(--color-primary);
+	}
+
+	.step-row.done,
+	.step-row.disabled {
+		color: var(--color-on-surface-variant);
+	}
+
+	.step-row.disabled {
+		cursor: default;
+	}
+
+	div.step-row.done {
+		cursor: default;
+	}
+
+	.step-row.done .step-label {
+		text-decoration: line-through;
+	}
+
+	.step-left {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		min-width: 0;
+	}
+
+	.step-label {
+		min-width: 0;
+	}
+
+	.check {
+		flex-shrink: 0;
+		width: 16px;
+		height: 16px;
+		border-radius: 3px;
+		border: 1px solid var(--color-outline);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.check.done {
+		background-color: var(--color-primary);
+		border-color: var(--color-primary);
+		color: var(--color-on-primary);
+	}
+
+	.chevron {
+		flex-shrink: 0;
+		color: var(--color-on-surface-variant);
+	}
+
+	.desktop-only {
+		display: none;
+	}
+
+	.mobile-only {
+		display: flex;
+	}
+
+	.install-steps {
+		margin: 0;
+		padding-left: 1.2em;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-sm);
+		font-size: 14px;
+	}
+
+	@media (min-width: 640px) {
+		.next-steps {
+			padding: 16px 20px;
+		}
+
+		.head {
+			margin-bottom: 10px;
+		}
+	}
+
+	@media (min-width: 768px) {
+		.dismiss-btn {
+			width: 32px;
+			height: 32px;
+			margin: -4px -4px -4px 0;
+		}
+
+		.desktop-only {
+			display: flex;
+		}
+
+		.mobile-only {
+			display: none;
+		}
+	}
+</style>

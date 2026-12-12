@@ -32,13 +32,13 @@
 	<title>Connect Google Classroom — Raven</title>
 </svelte:head>
 
-<AuthShell maxWidth="wide" footer="Connect Google Classroom" footerStep="Step 3 of 3">
+<AuthShell maxWidth="wide" footer="Connect Google Classroom" footerStep="Step 2 of 5">
 	{#snippet headerRight()}
-		<a href="/classes" class="link skip">Skip for now</a>
+		<a href="/onboarding/minga" class="link skip">Skip for now</a>
 	{/snippet}
 
-	<OnboardingSteps current={3} />
-	<h1 class="type-headline">Connect Google Classroom</h1>
+	<OnboardingSteps current={2} />
+	<h1 class="sr-only">Connect Google Classroom</h1>
 
 	{#if loadError}
 		<div class="alert-error" role="alert">{loadError}</div>

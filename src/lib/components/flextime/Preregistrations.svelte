@@ -131,7 +131,7 @@
 	<div class="head">
 		<h2 id="prereg-h" class="type-subtitle" tabindex="-1" bind:this={heading}>Pre-registration auto-signups</h2>
 		{#if items}
-			<span class="type-mono muted tabular-nums">{queued} queued</span>
+			<span class="type-label-md muted tabular-nums">{queued} queued</span>
 		{/if}
 	</div>
 

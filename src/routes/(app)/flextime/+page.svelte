@@ -356,11 +356,19 @@
 
 	.filters button {
 		min-height: 40px;
-		padding: var(--space-sm);
+		padding: var(--space-sm) var(--space-xs);
 		border: none;
 		background: transparent;
+		font-size: 13px;
 		color: var(--color-on-surface-variant);
 		cursor: pointer;
+	}
+
+	@media (min-width: 640px) {
+		.filters button {
+			padding: var(--space-sm);
+			font-size: 14px;
+		}
 	}
 
 	.filters button + button {

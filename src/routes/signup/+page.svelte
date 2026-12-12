@@ -9,9 +9,9 @@
 	} from '$lib/api/auth';
 	import { ApiError } from '$lib/api/client';
 	import { authStore } from '$lib/stores/auth.svelte';
+	import { evaluatePasswordStrength } from '$lib/auth/passwordStrength';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import InfoTip from '$lib/components/InfoTip.svelte';
-	import OnboardingSteps from '$lib/components/onboarding/OnboardingSteps.svelte';
 	import RecaptchaWidget from '$lib/components/RecaptchaWidget.svelte';
 
 	let loadingChallenge = $state(true);
@@ -26,7 +26,6 @@
 	let districtId = $state('');
 
 	let trySameForStudentvue = $state(true);
-	let trySameForMinga = $state(true);
 	let keepLoggedIn = $state(true);
 
 	let needsSeparateStudentvue = $state(false);
@@ -37,14 +36,7 @@
 	let recaptchaToken = $state('');
 	let recaptchaRef = $state<{ reset: () => void } | null>(null);
 
-	/** 0–4 bars: length first, then variety. A hint only; 8 characters is the rule. */
-	const strength = $derived.by(() => {
-		const length = [...password].length;
-		if (length === 0) return 0;
-		if (length < 8) return 1;
-		const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((k) => k.test(password)).length;
-		return 2 + Number(length >= 12) + Number(kinds >= 3);
-	});
+	const strength = $derived(evaluatePasswordStrength(password));
 
 	let separateStudentvue = $derived(needsSeparateStudentvue || !trySameForStudentvue);
 
@@ -136,7 +128,6 @@
 				try_same_for_studentvue: !separateStudentvue,
 				studentvue_username: separateStudentvue && studentvuePassword ? trimmedEmail : undefined,
 				studentvue_password: separateStudentvue && studentvuePassword ? studentvuePassword : undefined,
-				try_same_for_minga: trySameForMinga,
 				keep_logged_in: keepLoggedIn,
 				device_label: detectDeviceLabel()
 			});
@@ -188,13 +179,11 @@
 	<title>Create account — Raven</title>
 </svelte:head>
 
-<AuthShell footer="Sign up" footerStep="Step 1 of 3">
+<AuthShell>
 	{#snippet headerRight()}
 		<span class="header-ask">Already have an account?</span>
 		<a href="/login" class="link header-link">Log in</a>
 	{/snippet}
-
-	<OnboardingSteps current={1} />
 
 	{#if loadingChallenge}
 		<section class="card auth-card">
@@ -243,7 +232,7 @@
 				</div>
 
 				<div class="field">
-					<label for="signup-password" class="field-label">Password</label>
+					<label for="signup-password" class="field-label">Create a Raven password</label>
 					<div class="input-icon-wrap">
 						<span class="input-icon" aria-hidden="true">
 							<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -281,10 +270,15 @@
 							{/if}
 						</button>
 					</div>
-					<div class="strength" aria-hidden="true">
-						{#each [1, 2, 3, 4] as bar (bar)}
-							<span class:filled={strength >= bar}></span>
-						{/each}
+					<div class="strength-row">
+						<div class="strength" aria-hidden="true">
+							{#each [1, 2, 3, 4] as bar (bar)}
+								<span class:filled={strength.score >= bar}></span>
+							{/each}
+						</div>
+						{#if strength.label}
+							<span class="strength-label">{strength.label}</span>
+						{/if}
 					</div>
 					<p id="password-hint" class="field-hint">At least 8 characters.</p>
 				</div>
@@ -304,71 +298,84 @@
 					</select>
 				</div>
 
-				<div class="checks-group">
+				<div class="field">
 					{#if !needsSeparateStudentvue}
-						<label class="check-row compact-check">
-							<input
-								type="checkbox"
-								bind:checked={trySameForStudentvue}
-								disabled={submitting}
-							/>
-							<span>Try this password on StudentVUE</span>
-						</label>
-					{/if}
-
-					<label class="check-row compact-check">
-						<input type="checkbox" bind:checked={trySameForMinga} disabled={submitting} />
-						<span>Try it on Minga</span>
-					</label>
-				</div>
-
-				{#if separateStudentvue}
-					<div class="field">
-						<div class="label-inline">
-							<label for="sv-password" class="field-label">StudentVUE password</label>
-							<InfoTip
-								label="StudentVUE login privacy"
-								text="Used with the school email above. Saved encrypted, separate from your Raven password."
-							/>
-						</div>
-						<div class="input-icon-wrap">
-							<span class="input-icon" aria-hidden="true">
-								<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-									<rect x="4" y="11" width="16" height="10" rx="2" />
-									<path d="M8 11V7a4 4 0 0 1 8 0v4" />
-								</svg>
-							</span>
-							<input
-								bind:this={studentvuePasswordInput}
-								id="sv-password"
-								type={showStudentvuePassword ? 'text' : 'password'}
-								class="input password-input"
-								autocomplete="off"
-								bind:value={studentvuePassword}
-								required
-								disabled={submitting}
-							/>
+						<span class="field-label" id="sv-same-label">Is your StudentVUE password the same as this one?</span>
+						<div class="segmented" role="group" aria-labelledby="sv-same-label">
 							<button
 								type="button"
-								class="icon-end-btn"
-								aria-pressed={showStudentvuePassword}
-								aria-label={showStudentvuePassword ? 'Hide StudentVUE password' : 'Show StudentVUE password'}
-								onclick={() => (showStudentvuePassword = !showStudentvuePassword)}
+								class={['seg-btn', trySameForStudentvue && 'active']}
+								aria-pressed={trySameForStudentvue}
+								disabled={submitting}
+								onclick={() => (trySameForStudentvue = true)}
 							>
-								{#if showStudentvuePassword}
-									<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-										<path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.8 21.8 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.66 3.74M1 1l22 22" />
-									</svg>
-								{:else}
-									<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-										<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
-										<circle cx="12" cy="12" r="3" />
-									</svg>
-								{/if}
+								Yes
+							</button>
+							<button
+								type="button"
+								class={['seg-btn', !trySameForStudentvue && 'active']}
+								aria-pressed={!trySameForStudentvue}
+								disabled={submitting}
+								onclick={() => (trySameForStudentvue = false)}
+							>
+								No
 							</button>
 						</div>
-					</div>
-				{/if}
+					{/if}
+
+					{#if separateStudentvue}
+						<div class="sv-pw-block">
+							<div class="label-inline">
+								<label for="sv-password" class="field-label">StudentVUE password</label>
+								<InfoTip
+									label="StudentVUE login privacy"
+									text="Used with the school email above. Saved encrypted, separate from your Raven password."
+								/>
+							</div>
+							<div class="input-icon-wrap">
+								<span class="input-icon" aria-hidden="true">
+									<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+										<rect x="4" y="11" width="16" height="10" rx="2" />
+										<path d="M8 11V7a4 4 0 0 1 8 0v4" />
+									</svg>
+								</span>
+								<input
+									bind:this={studentvuePasswordInput}
+									id="sv-password"
+									type={showStudentvuePassword ? 'text' : 'password'}
+									class="input password-input"
+									autocomplete="off"
+									placeholder="Enter your StudentVUE password"
+									bind:value={studentvuePassword}
+									required
+									disabled={submitting}
+								/>
+								<button
+									type="button"
+									class="icon-end-btn"
+									aria-pressed={showStudentvuePassword}
+									aria-label={showStudentvuePassword ? 'Hide StudentVUE password' : 'Show StudentVUE password'}
+									onclick={() => (showStudentvuePassword = !showStudentvuePassword)}
+								>
+									{#if showStudentvuePassword}
+										<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+											<path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.8 21.8 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.66 3.74M1 1l22 22" />
+										</svg>
+									{:else}
+										<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+											<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
+											<circle cx="12" cy="12" r="3" />
+										</svg>
+									{/if}
+								</button>
+							</div>
+						</div>
+					{/if}
+
+					<a href="/help/studentvue-password?from=signup" class="link sv-help-link">
+						Sign in to StudentVUE with Google? Set a StudentVUE password first →
+					</a>
+				</div>
 
 				<RecaptchaWidget
 					bind:this={recaptchaRef}
@@ -376,22 +383,23 @@
 					onToken={(token) => (recaptchaToken = token)}
 				/>
 
-				<label class="check-row compact-check">
+				<label class="check-row keep-check">
 					<input type="checkbox" bind:checked={keepLoggedIn} disabled={submitting} />
-					<span>Keep me logged in</span>
+					<span class="keep-copy">
+						<span>Keep me logged in</span>
+						<span class="field-hint">Not on a shared computer.</span>
+					</span>
 				</label>
 
-				<button type="submit" class="btn btn-primary btn-block" disabled={submitting}>
-					{submitting ? 'Creating account…' : 'Create account'}
-				</button>
+				<div class="submit-block">
+					<button type="submit" class="btn btn-primary btn-block" disabled={submitting}>
+						{submitting ? 'Creating account…' : 'Create account'}
+					</button>
+					<p class="field-hint privacy-note">
+						By creating an account you agree to the <a href="/privacy" class="link">Privacy</a> page
+					</p>
+				</div>
 			</form>
-
-			<p class="or"><span>or</span></p>
-			<button type="button" class="passkey" disabled>
-				Sign up with a passkey
-				<span class="coming-pill">Coming later</span>
-			</button>
-
 		</section>
 	{/if}
 </AuthShell>
@@ -414,11 +422,18 @@
 		}
 	}
 
+	.strength-row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-sm);
+		margin-top: 4px;
+	}
+
 	.strength {
+		flex: 1;
 		display: grid;
 		grid-template-columns: repeat(4, minmax(0, 1fr));
 		gap: 4px;
-		margin-top: 8px;
 	}
 
 	.strength span {
@@ -431,38 +446,65 @@
 		background-color: var(--color-primary);
 	}
 
-	.or {
-		display: flex;
-		align-items: center;
-		gap: var(--space-sm);
-		margin: 0;
+	.strength-label {
 		font-size: 12px;
-		color: var(--color-on-surface-variant);
+		font-weight: 600;
+		line-height: 16px;
+		color: var(--color-primary);
 	}
 
-	.or::before,
-	.or::after {
-		content: '';
-		flex: 1;
-		height: 1px;
-		background-color: var(--color-outline-variant);
-	}
-
-	.passkey {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: center;
-		gap: var(--space-sm);
-		min-height: 40px;
-		border: 1px dashed var(--color-outline-variant);
+	.segmented {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 4px;
+		padding: 4px;
+		border: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-md);
+		background-color: var(--color-surface-container-low);
+	}
+
+	.seg-btn {
+		min-height: 36px;
+		padding: 6px 12px;
+		border: none;
+		border-radius: var(--radius-sm);
 		background: transparent;
 		color: var(--color-on-surface-variant);
 		font-family: var(--font-sans);
-		font-size: 14px;
+		font-size: 13px;
 		font-weight: 600;
+		cursor: pointer;
+		transition:
+			background-color var(--duration-state) var(--ease-state),
+			color var(--duration-state) var(--ease-state);
+	}
+
+	.seg-btn:hover:not(:disabled):not(.active) {
+		color: var(--color-on-surface);
+	}
+
+	.seg-btn.active {
+		background-color: var(--color-primary);
+		color: var(--color-on-primary);
+	}
+
+	.seg-btn:disabled {
+		opacity: 0.6;
 		cursor: not-allowed;
+	}
+
+	.sv-pw-block {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding-top: var(--space-xs);
+	}
+
+	.sv-help-link {
+		font-size: 13px;
+		line-height: 19px;
+		width: fit-content;
+		margin-top: 2px;
 	}
 
 	.auth-card {
@@ -519,19 +561,25 @@
 		color: var(--color-on-surface);
 	}
 
-	.checks-group {
+	.keep-check {
+		padding: 2px 0;
+	}
+
+	.keep-copy {
 		display: flex;
 		flex-direction: column;
+		gap: 2px;
 	}
 
-	.compact-check {
-		min-height: 36px;
-		padding: 4px 0;
-		align-items: center;
+	.submit-block {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-xs);
+		padding-top: var(--space-xs);
 	}
 
-	.compact-check input[type='checkbox'] {
-		margin: 0;
+	.privacy-note {
+		text-align: center;
 	}
 
 </style>

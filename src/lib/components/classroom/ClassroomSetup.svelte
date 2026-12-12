@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { missingPermissionNames } from '$lib/api/classroomPermissions';
 	import {
 		connectClassroom,
 		disconnectClassroom,
@@ -24,22 +26,27 @@
 	 * `restart` (a dev tool) walks through it again even when already connected, without
 	 * disconnecting anything.
 	 */
-	let { onboarding = false, restart = false }: { onboarding?: boolean; restart?: boolean } = $props();
+	let {
+		onboarding = false,
+		restart = false,
+		redeploy = false
+	}: { onboarding?: boolean; restart?: boolean; redeploy?: boolean } = $props();
 	let restarting = $state(untrack(() => restart));
 
+	/** Onboarding goes on to Minga; from Settings the same page leads back to Settings. */
 	const later = $derived(
 		onboarding
-			? { href: '/classes', label: 'Skip for now' }
-			: { href: '/settings', label: 'Save and finish later' }
+			? { href: '/onboarding/minga', label: 'Skip for now' }
+			: { href: '/settings', label: 'Back to settings' }
 	);
 
-	type Step = 1 | 2 | 3 | 4;
+	type Step = 1 | 2 | 3;
 
+	// Raven adding its code is a loading state between steps 1 and 2, not a step.
 	const steps: { n: Step; title: string }[] = [
 		{ n: 1, title: 'Create and share your script' },
-		{ n: 2, title: 'Add Raven’s code' },
-		{ n: 3, title: 'Deploy and allow access' },
-		{ n: 4, title: 'Connect Raven' }
+		{ n: 2, title: 'Deploy and allow access' },
+		{ n: 3, title: 'Connect Raven' }
 	];
 
 	let status = $state<ClassroomStatus | null>(null);
@@ -54,6 +61,8 @@
 	let inspectError = $state<string | null>(null);
 
 	let filling = $state(false);
+	/** Raven is adding its code after the student confirmed the script (the loading state). */
+	let adding = $state(false);
 	let fillError = $state<string | null>(null);
 	let connecting = $state(false);
 	let connectError = $state<string | null>(null);
@@ -79,15 +88,26 @@
 	const needsSetup = $derived(status?.needs_setup === true && !restarting);
 	const connected = $derived(status?.connected === true && !needsSetup && !restarting);
 	const current = $derived(steps[step - 1]);
+	/** The redeploy card belongs inside the app; the full page hands it over. */
+	const handingOff = $derived(needsSetup && !redeploy && !onboarding);
 
 	// Onboarding ends by pairing the classes just imported.
 	$effect(() => {
 		if (onboarding && connected) uiStore.pairNext = true;
 	});
 
+	/** Setup is finished: every rail step is done. */
+	const allDone = $derived(connected);
+
 	function stepState(n: Step): 'done' | 'current' | 'todo' {
+		if (allDone) return 'done';
 		return n < step ? 'done' : n === step ? 'current' : 'todo';
 	}
+
+	/** Names of the permissions the server says weren't allowed (empty when it doesn't say). */
+	const missingNames = $derived(
+		missingPermissionNames((connectMissingPermissions ? connectError : refreshError) ?? '')
+	);
 	const scriptEditorUrl = $derived(
 		scriptId ? `https://script.google.com/home/projects/${encodeURIComponent(scriptId)}/edit` : null
 	);
@@ -138,6 +158,15 @@
 		void (async () => {
 			await loadStatus();
 			if (restarting) return;
+			// Redeploying is a short task inside the app; the full page is only for setup.
+			if (redeploy && status && !status.needs_setup) {
+				await goto('/settings/classroom', { replaceState: true });
+				return;
+			}
+			if (!redeploy && !onboarding && status?.needs_setup) {
+				await goto('/settings/classroom/redeploy', { replaceState: true });
+				return;
+			}
 			// Raven writes new code once. After that, only the button does it again.
 			if (status?.script_updated) scriptId = status.update_script_id ?? null;
 			else await updateScript();
@@ -173,6 +202,7 @@
 		const value = scriptInput.trim();
 		if (!value || inspecting || filling) return;
 		inspectError = null;
+		fillError = null;
 		inspecting = true;
 		try {
 			const res = await inspectClassroomScript(value);
@@ -200,7 +230,7 @@
 		if (!value || filling) return;
 		fillError = null;
 		filling = true;
-		await goTo(2);
+		adding = true;
 		try {
 			const res = await fillClassroomScript(value);
 			if (!res.filled) {
@@ -209,12 +239,14 @@
 			}
 			scriptId = res.script_id;
 			inspected = null;
-			await goTo(3);
+			adding = false;
+			await goTo(2);
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
 			fillError = errorMessage(err, 'Raven couldn’t add its code to that script.');
 		} finally {
 			filling = false;
+			adding = false;
 		}
 	}
 
@@ -440,28 +472,61 @@
 	}
 </script>
 
+{#snippet shot(src: string, alt: string, marks: { n: number; left: number; top: number }[] = [])}
+	<figure class="shot">
+		<img src={`/classroom/${src}`} {alt} loading="lazy" decoding="async" />
+		{#each marks as m (m.n)}
+			<span class="mark tabular-nums" style:left={`${m.left}%`} style:top={`${m.top}%`} aria-hidden="true">{m.n}</span>
+		{/each}
+	</figure>
+{/snippet}
+
 {#snippet missingPermissionsSteps()}
-	<ol class="checks">
+	<ol class="how numbered">
 		<li>
+			<p class="type-body">
+				{#if scriptEditorUrl}
+					Open your script in Google Apps Script.
+				{:else}
+					Open your script in <a href="https://script.google.com" target="_blank" rel="noopener noreferrer">Google Apps Script</a>.
+				{/if}
+			</p>
 			{#if scriptEditorUrl}
-				<a href={scriptEditorUrl} target="_blank" rel="noopener noreferrer">Open your script</a> in Google Apps Script.
-			{:else}
-				Open your script in <a href="https://script.google.com" target="_blank" rel="noopener noreferrer">Google Apps Script</a>.
+				<a href={scriptEditorUrl} class="btn btn-secondary" target="_blank" rel="noopener noreferrer">
+					Open your script<span class="sr-only"> (opens in a new tab)</span>
+				</a>
 			{/if}
 		</li>
-		<li>Pick <code class="type-mono">grantPermissions</code> in the toolbar and click <strong>Run</strong>.</li>
-		<li>Review the permissions, tick <strong>everything</strong>, and allow access.</li>
-		<li>Come back here and try again.</li>
+		<li>
+			<p class="type-body">Pick <code class="type-mono">grantPermissions</code> in the toolbar and click <strong>Run</strong>.</p>
+			{@render shot('grant-permissions.png', 'Apps Script toolbar with grantPermissions selected and Run button', [
+				{ n: 1, left: 74.5, top: 26.5 },
+				{ n: 2, left: 50.2, top: 26.5 }
+			])}
+		</li>
+		<li><p class="type-body">Review the permissions, tick <strong>everything</strong>, and allow access.</p></li>
+		<li><p class="type-body">Come back here and try again.</p></li>
 	</ol>
+{/snippet}
+
+{#snippet permissionsAlert(message: string | null)}
+	<div class="alert-error" role="alert">
+		{#if missingNames.length > 0}
+			Some permissions weren’t allowed: {missingNames.join(', ')}.
+		{:else}
+			{message ?? 'Some permissions weren’t allowed.'}
+		{/if}
+	</div>
 {/snippet}
 
 <div class="wizard stack">
 	<p class="sr-only" role="status">{notice}</p>
 
-	{#if loading && !status}
+	{#if (loading && !status) || handingOff}
 		<div class="card"><p class="type-body muted" role="status">Checking your connection…</p></div>
 	{:else if loadError}
-		<section class="card stack">
+		<section class="card stack" aria-labelledby="load-error-h">
+			<h2 id="load-error-h" class="sr-only">Connection check failed</h2>
 			<div class="alert-error" role="alert">{loadError}</div>
 			<div class="actions">
 				<button type="button" class="btn btn-primary" onclick={loadStatus} disabled={loading}>Try again</button>
@@ -492,7 +557,7 @@
 					<p class="type-body" role="status">Updating your script…</p>
 				{/if}
 			{:else}
-				<ol class="how">
+				<ol class="how numbered">
 					<li>
 						<p class="type-body">Open your script. Raven has already updated the code.</p>
 						<a href={scriptEditorUrl} class="btn btn-secondary" target="_blank" rel="noopener noreferrer">
@@ -500,15 +565,14 @@
 						</a>
 					</li>
 					<li class="type-body">Click <strong>Deploy → New deployment → Deploy</strong>.</li>
-					<li class="type-body">
-						Allow access (read-only). If Google says it “hasn’t verified this app”, click
-						<strong>Advanced → Continue</strong>.
-					</li>
+					<li class="type-body">Allow access (read-only).</li>
 				</ol>
 				{#if connectError}
-					<div class="alert-error" role="alert">{connectError}</div>
 					{#if connectMissingPermissions}
+						{@render permissionsAlert(connectError)}
 						{@render missingPermissionsSteps()}
+					{:else}
+						<div class="alert-error" role="alert">{connectError}</div>
 					{/if}
 				{/if}
 				<div class="actions">
@@ -526,186 +590,240 @@
 				</div>
 			{/if}
 		</section>
-	{:else if connected}
-		<section class="card stack" aria-labelledby="connected-h">
-			<h2 id="connected-h" class="type-title">Connected</h2>
-			{#if connectedCount !== null}
-				<p class="type-body" role="status">
-					Raven found <span class="tabular-nums">{connectedCount}</span>
-					{connectedCount === 1 ? 'class' : 'classes'}.
-				</p>
-			{:else}
-				<p class="type-body muted" role="status">
-					Classes missing? Use <strong>Refresh classes</strong>.
-				</p>
-			{/if}
-			{#if refreshError}
-				<div class="alert-error" role="alert">{refreshError}</div>
-				{#if refreshMissingPermissions}
-					{@render missingPermissionsSteps()}
-				{/if}
-			{/if}
-			{#if status?.script_id_hint}
-				<p class="field-hint">Script <span class="type-mono">{status.script_id_hint}</span></p>
-			{/if}
-			<div class="actions">
-				<a href="/classes" class="btn btn-primary">
-					{onboarding ? 'Continue to your classes' : 'Go to your classes'}
-				</a>
-				<button type="button" class="btn btn-secondary" onclick={refreshCourses} disabled={refreshing}>
-					{refreshing ? 'Refreshing…' : 'Refresh classes'}
-				</button>
-				{#if !confirmingDisconnect && !onboarding}
-					<button type="button" id="disconnect-open" class="btn btn-danger" onclick={askDisconnect}>
-						Disconnect
-					</button>
-				{/if}
-			</div>
-
-			{#if confirmingDisconnect}
-				<div class="confirm" role="group" aria-labelledby="disconnect-title">
-					<h3 id="disconnect-title" class="type-subtitle" tabindex="-1">Disconnect Google Classroom?</h3>
-					<p class="type-body muted">
-						Raven will forget your script and stop reading Classroom. Grades and attendance aren't affected.
-					</p>
-					{#if disconnectError}
-						<div class="alert-error" role="alert">{disconnectError}</div>
-					{/if}
-					<div class="actions">
-						<button type="button" class="btn btn-danger" onclick={disconnect} disabled={disconnecting}>
-							{disconnecting ? 'Disconnecting…' : 'Yes, disconnect'}
-						</button>
-						<button type="button" class="btn btn-secondary" onclick={cancelDisconnect} disabled={disconnecting}>
-							Keep connected
-						</button>
-					</div>
-				</div>
-			{/if}
-		</section>
 	{:else}
-		{#if !isDev}
+		{#if !isDev && !connected}
 			<section class="card stack mobile-gate" aria-labelledby="desktop-only-h">
-				<h2 id="desktop-only-h" class="type-title">Set up Google Classroom on a computer</h2>
-				<p class="type-body muted">
-					Google Apps Script requires a desktop browser. Open Raven on a computer to connect Classroom.
-				</p>
-				<div class="actions">
-					{#if onboarding}
-						<a href="/classes" class="btn btn-primary">Continue to your classes</a>
-					{:else}
-						<button type="button" class="btn btn-secondary" disabled>Set up Google Classroom</button>
-						<a href="/settings" class="btn btn-ghost">Back to settings</a>
-					{/if}
+				<div class="gate-icon" aria-hidden="true">
+					<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="11" rx="1.5" /><path d="M2 19h20" /></svg>
 				</div>
+				<h2 id="desktop-only-h" class="type-title">Set up Google Classroom on a computer</h2>
+				<p class="type-body muted">Google Apps Script only works in a desktop browser. It takes about 5 minutes.</p>
+				<div class="actions">
+					<a href={later.href} class="btn btn-primary">{later.label}</a>
+				</div>
+				{#if onboarding}
+					<p class="field-hint">You can connect it any time from Settings.</p>
+				{/if}
 			</section>
 		{/if}
 
-		<div class="desktop-wizard" class:any-screen={isDev}>
+		<div class="desktop-wizard" class:any-screen={isDev || connected}>
 			<aside class="card rail" aria-labelledby="rail-h">
-				<h2 id="rail-h" class="type-title">Setup in 4 steps</h2>
+				<h2 id="rail-h" class="type-title">Setup in 3 steps</h2>
 				<ol>
 					{#each steps as s (s.n)}
 						{@const state = stepState(s.n)}
+						{#if s.n === 2 && adding}
+							<li class="adding" role="status">
+								<span class="num spin" aria-hidden="true">
+									<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.55" /></svg>
+								</span>
+								<span class="rail-text"><span class="rail-title">Adding Raven’s code…</span></span>
+							</li>
+						{/if}
 						<li class={state} aria-current={state === 'current' ? 'step' : undefined}>
 							<button
 								type="button"
-								disabled={state !== 'done' || s.n === 2 || filling || connecting}
+								disabled={state !== 'done' || connected || adding || filling || connecting}
 								onclick={() => goTo(s.n)}
 							>
 								<span class="num tabular-nums" aria-hidden="true">{state === 'done' ? '✓' : s.n}</span>
 								<span class="rail-text">
 									<span class="rail-title">{s.title}</span>
 									<span class="rail-sub">
-										{state === 'done' ? 'Done' : state === 'current' ? 'Current step' : s.n === 4 ? 'Last step' : 'Up next'}
+										{state === 'done' ? 'Done' : state === 'current' ? 'Current step' : s.n === 3 ? 'Last step' : 'Up next'}
 									</span>
 								</span>
 							</button>
 						</li>
 					{/each}
 				</ol>
-				<p class="field-hint">About two minutes, once. Raven only reads Classroom; it never turns work in for you.</p>
+				<p class="field-hint">
+					About five minutes, once. Raven only reads Classroom; it never turns work in for you.{#if onboarding}
+						You can also do this later from Settings.{/if}
+				</p>
 			</aside>
 
-			<section class="card panel" aria-labelledby={`step-${step}-title`}>
-				{#if isDev}
-					<div class="dev-row" role="group" aria-label="Jump to step (dev)">
-						{#each steps as s (s.n)}
-							<button
-								type="button"
-								class="btn btn-dev btn-sm"
-								aria-pressed={step === s.n}
-								onclick={() => jumpToStep(s.n)}
-							>
-								Step {s.n}
-							</button>
-						{/each}
-					</div>
-				{/if}
-				<div class="progress-row">
-					<span class="type-label-md muted tabular-nums">Step {step} of 4</span>
-					<span class="progress" aria-hidden="true"><span style:width={`${step * 25}%`}></span></span>
-				</div>
-				<h2 id={`step-${step}-title`} class="type-headline step-heading" tabindex="-1">{current.title}</h2>
-
-				{#if step === 1}
-					<div class="step-body stack">
-						<ol class="how">
-							<li>
-								<a
-									href="https://script.new"
-									class="btn btn-secondary"
-									target="_blank"
-									rel="noopener noreferrer"
-								>
-									Open script.new<span class="sr-only"> (opens in a new tab)</span>
-								</a>
-								<p class="field-hint">Creates a blank script in your Google account.</p>
-							</li>
-							<li>
-								<p class="type-body">
-									Click <strong>Share</strong> and add this address as an <strong>Editor</strong>:
+			<section class="card panel" aria-labelledby={connected ? 'connected-h' : adding ? 'adding-h' : `step-${step}-title`}>
+				{#if connected}
+					<div class="done-body stack">
+						<span class="done-icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /><path d="m8 12.5 2.8 2.8L16 9.5" /></svg>
+						</span>
+						<div class="stack tight">
+							<h2 id="connected-h" class="type-headline step-heading">Connected</h2>
+							{#if connectedCount !== null}
+								<p class="type-body" role="status">
+									Raven found <span class="tabular-nums">{connectedCount}</span>
+									{connectedCount === 1 ? 'class' : 'classes'}.
 								</p>
-								{#if email}
-									<div class="email-row">
-										<code class="type-mono email" id="sa-email">{email}</code>
-										<button type="button" class="btn btn-secondary btn-sm" onclick={copyEmail} aria-describedby="sa-email">
-											Copy address
-										</button>
-									</div>
-									<p class="field-hint" role="status">{copied}</p>
-								{:else}
-									<div class="alert-info" role="status">
-										Google Classroom isn’t set up on this Raven server yet, so there’s no address to share with. Ask
-										whoever runs Raven to finish setup, then come back.
-									</div>
+							{:else}
+								<p class="type-body muted" role="status">Classes missing? Use <strong>Refresh classes</strong>.</p>
+							{/if}
+						</div>
+						{#if refreshError}
+							{#if refreshMissingPermissions}
+								{@render permissionsAlert(refreshError)}
+								{@render missingPermissionsSteps()}
+							{:else}
+								<div class="alert-error" role="alert">{refreshError}</div>
+							{/if}
+						{/if}
+						{#if status?.script_id_hint}
+							<p class="field-hint">Script <span class="type-mono">{status.script_id_hint}</span></p>
+						{/if}
+						<div class="actions">
+							<a href={onboarding ? '/onboarding/minga' : '/classes'} class="btn btn-primary">
+								{onboarding ? 'Continue' : 'Go to your classes'}
+							</a>
+							<button type="button" class="btn btn-secondary" onclick={refreshCourses} disabled={refreshing}>
+								{refreshing ? 'Refreshing…' : 'Refresh classes'}
+							</button>
+							{#if !confirmingDisconnect && !onboarding}
+								<button type="button" id="disconnect-open" class="btn btn-danger" onclick={askDisconnect}>
+									Disconnect
+								</button>
+							{/if}
+						</div>
+
+						{#if confirmingDisconnect}
+							<div class="confirm" role="group" aria-labelledby="disconnect-title">
+								<h3 id="disconnect-title" class="type-subtitle" tabindex="-1">Disconnect Google Classroom?</h3>
+								<p class="type-body muted">
+									Raven will forget your script and stop reading Classroom. Grades and attendance aren't affected.
+								</p>
+								{#if disconnectError}
+									<div class="alert-error" role="alert">{disconnectError}</div>
 								{/if}
-							</li>
-							<li>
-								<form id="script-form" class="stack" onsubmit={inspectScript}>
-									<div class="field">
-										<label class="field-label" for="script-link">Paste your script’s link</label>
-										<input
-											id="script-link"
-											class="input"
-											type="text"
-											inputmode="url"
-											autocomplete="off"
-											autocapitalize="off"
-											spellcheck="false"
-											placeholder="https://script.google.com/…"
-											bind:value={scriptInput}
-											oninput={() => {
-												inspected = null;
-												inspectError = null;
-											}}
-										/>
-									</div>
-									{#if inspectError}
-										<div class="alert-error" role="alert">{inspectError}</div>
+								<div class="actions">
+									<button type="button" class="btn btn-danger" onclick={disconnect} disabled={disconnecting}>
+										{disconnecting ? 'Disconnecting…' : 'Yes, disconnect'}
+									</button>
+									<button type="button" class="btn btn-secondary" onclick={cancelDisconnect} disabled={disconnecting}>
+										Keep connected
+									</button>
+								</div>
+							</div>
+						{/if}
+					</div>
+					<div class="foot">
+						<a href={later.href} class="link later">{later.label}</a>
+					</div>
+				{:else if adding}
+					<div class="adding-body">
+						<span class="spinner" aria-hidden="true"></span>
+						<h2 id="adding-h" class="type-body" role="status">Raven is adding its code to your script…</h2>
+					</div>
+					<div class="foot">
+						<a href={later.href} class="link later">{later.label}</a>
+					</div>
+				{:else}
+					{#if isDev}
+						<div class="dev-row" role="group" aria-label="Jump to step (dev)">
+							{#each steps as s (s.n)}
+								<button
+									type="button"
+									class="btn btn-dev btn-sm"
+									aria-pressed={step === s.n}
+									onclick={() => jumpToStep(s.n)}
+								>
+									Step {s.n}
+								</button>
+							{/each}
+						</div>
+					{/if}
+					<h2 id={`step-${step}-title`} class="type-headline step-heading" tabindex="-1">{current.title}</h2>
+
+					{#if step === 1}
+						<div class="step-body stack">
+							<ol class="how lettered">
+								<li>
+									<a
+										href="https://script.new"
+										class="btn btn-secondary"
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										Open script.new<span class="sr-only"> (opens in a new tab)</span>
+									</a>
+									<p class="field-hint">Creates a blank script in your Google account.</p>
+									<p class="field-hint">Keep this tab open and come back here after each step.</p>
+									{@render shot('blank-editor.png', 'Google Apps Script blank editor with Share icon at top right', [
+										{ n: 1, left: 84.3, top: 13.5 }
+									])}
+								</li>
+								<li>
+									<p class="type-body">
+										Click <strong>Share</strong> and add this address as an <strong>Editor</strong>:
+									</p>
+									{#if email}
+										<div class="email-row">
+											<code class="type-mono email" id="sa-email">{email}</code>
+											<button type="button" class="btn btn-secondary btn-sm" onclick={copyEmail} aria-describedby="sa-email">
+												Copy address
+											</button>
+										</div>
+										<p class="field-hint">This lets Raven put its code in your script. It can’t open anything else in your Google Drive.</p>
+										<p class="field-hint" role="status">{copied}</p>
+									{:else}
+										<div class="alert-info" role="status">
+											Google Classroom isn’t set up on this Raven server yet, so there’s no address to share with. Ask
+											whoever runs Raven to finish setup, then come back.
+										</div>
 									{/if}
-								</form>
-								{#if inspected}
-									<div class="inspect-card stack" role="region" aria-labelledby="inspect-confirm-title">
+									{@render shot('share-dialog.png', 'Google Apps Script share dialog with service account address entered', [
+										{ n: 1, left: 88, top: 26 }
+									])}
+									<p class="field-hint">If your school warns the address is external, click <strong>Share anyway</strong>.</p>
+									{@render shot('share-anyway.png', 'External sharing warning dialog with Share anyway button', [
+										{ n: 1, left: 83, top: 88 }
+									])}
+								</li>
+								<li>
+									<form id="script-form" class="stack" onsubmit={inspectScript}>
+										<div class="field">
+											<label class="field-label" for="script-link">Paste your script’s link</label>
+											<input
+												id="script-link"
+												class="input"
+												type="text"
+												inputmode="url"
+												autocomplete="off"
+												autocapitalize="off"
+												spellcheck="false"
+												placeholder="https://script.google.com/…"
+												bind:value={scriptInput}
+												oninput={() => {
+													inspected = null;
+													inspectError = null;
+												}}
+											/>
+										</div>
+										{#if inspectError}
+											<div class="alert-error" role="alert">{inspectError}</div>
+										{/if}
+									</form>
+								</li>
+							</ol>
+
+							{#if inspected}
+								<div class="inspect-card stack" role="region" aria-labelledby="inspect-confirm-title">
+									{#if !inspected.can_edit}
+										<h3 id="inspect-confirm-title" class="sr-only" tabindex="-1">Raven needs Editor access</h3>
+										<div class="alert-error" role="alert">
+											Raven can view this script, but needs <strong>Editor</strong> access to add its code. Share it
+											as <strong>Editor</strong> (not Viewer) with
+											<span class="type-mono">{email ?? 'Raven’s address'}</span>, then check again.
+										</div>
+										<div class="actions">
+											<button type="button" class="btn btn-primary" onclick={() => inspectScript()} disabled={inspecting}>
+												{inspecting ? 'Checking…' : 'Re-check access'}
+											</button>
+											<button type="button" class="btn btn-secondary" onclick={resetInspect} disabled={inspecting}>
+												Use a different link
+											</button>
+										</div>
+									{:else}
 										<h3 id="inspect-confirm-title" class="type-subtitle" tabindex="-1">Confirm this script</h3>
 										<dl class="summary">
 											<div>
@@ -717,130 +835,125 @@
 												<dd>{ownerLabel(inspected)}</dd>
 											</div>
 										</dl>
-										{#if !inspected.can_edit}
-											<div class="alert-error" role="alert">
-												Raven can view this script, but needs <strong>Editor</strong> access to add its code. Share it
-												as <strong>Editor</strong> (not Viewer) with
-												<span class="type-mono">{email ?? 'Raven’s address'}</span>, then check again.
-											</div>
-											<div class="actions">
-												<button type="button" class="btn btn-primary" onclick={() => inspectScript()} disabled={inspecting}>
-													{inspecting ? 'Checking…' : 'Re-check access'}
-												</button>
-												<button type="button" class="btn btn-secondary" onclick={resetInspect} disabled={inspecting}>
-													Use a different link
-												</button>
-											</div>
-										{:else}
-											<div class="actions">
-												<button type="button" class="btn btn-primary" onclick={confirmAndFill} disabled={filling}>
-													Confirm account &amp; fill script
-												</button>
-												<button type="button" class="btn btn-secondary" onclick={resetInspect} disabled={filling}>
-													Use a different link
-												</button>
-											</div>
+										{#if fillError}
+											<div class="alert-error" role="alert">{fillError}</div>
+											<ul class="checks">
+												<li>
+													The script is shared with <span class="type-mono">{email ?? 'Raven’s address'}</span> as
+													<strong>Editor</strong>, not Viewer.
+												</li>
+												<li>It’s a new, blank script, with nothing you wrote in it.</li>
+												<li>The link is from the script that’s open in your browser.</li>
+											</ul>
 										{/if}
-									</div>
-								{/if}
-							</li>
-						</ol>
-					</div>
-				{:else if step === 2}
-					<div class="step-body stack">
-						{#if fillError}
-							<div class="alert-error" role="alert">{fillError}</div>
-							<ul class="checks">
+										<div class="actions">
+											<button type="button" class="btn btn-primary" onclick={confirmAndFill} disabled={filling}>
+												Yes, this is my script
+											</button>
+											<button type="button" class="btn btn-secondary" onclick={resetInspect} disabled={filling}>
+												Use a different link
+											</button>
+										</div>
+									{/if}
+								</div>
+							{/if}
+						</div>
+					{:else if step === 2}
+						<div class="step-body stack">
+							<ol class="how numbered">
 								<li>
-									The script is shared with <span class="type-mono">{email ?? 'Raven’s address'}</span> as
-									<strong>Editor</strong>, not Viewer.
+									<p class="type-body">Open your script.</p>
+									{#if scriptEditorUrl}
+										<a
+											href={scriptEditorUrl}
+											class="btn btn-secondary"
+											target="_blank"
+											rel="noopener noreferrer"
+										>
+											Open your script<span class="sr-only"> (opens in a new tab)</span>
+										</a>
+									{/if}
 								</li>
-								<li>It’s a new, blank script, with nothing you wrote in it.</li>
-								<li>The link or ID is from the script that’s open in your browser.</li>
-							</ul>
-						{:else if isDev && !filling}
-							<p class="type-body muted">Nothing is running. Use “2. Fill script” below.</p>
-						{:else}
-							<p class="type-body muted" role="status">Raven is adding its code to your script…</p>
-						{/if}
-					</div>
-				{:else if step === 3}
-					<div class="step-body stack">
-						<ol class="how">
-							<li>
-								<p class="type-body">Open your script.</p>
-								{#if scriptEditorUrl}
-									<a
-										href={scriptEditorUrl}
-										class="btn btn-secondary"
-										target="_blank"
-										rel="noopener noreferrer"
-									>
-										Open your script<span class="sr-only"> (opens in a new tab)</span>
-									</a>
+								<li>
+									<p class="type-body">
+										Click <strong>Deploy → New deployment → Deploy</strong>. The settings are already filled in.
+									</p>
+									{@render shot('deploy-dialog.png', 'New deployment dialog with Deploy button highlighted', [
+										{ n: 1, left: 91.7, top: 94.5 }
+									])}
+								</li>
+								<li>
+									<p class="type-body">
+										Click <strong>Authorize access</strong>, tick <strong>Select all</strong> and click <strong>Continue</strong>.
+									</p>
+									{@render shot('authorize.png', 'Authorize access dialog and Select all checkbox', [
+										{ n: 1, left: 24, top: 22.5 },
+										{ n: 2, left: 54, top: 60.5 }
+									])}
+									{@render shot('consent-continue.png', 'Google consent screen with Continue button', [
+										{ n: 1, left: 73, top: 92 }
+									])}
+								</li>
+								<li>
+									<p class="type-body">
+										When Google shows <strong>Deployment successfully created</strong>, click <strong>Done</strong>.
+									</p>
+									{@render shot('deployed.png', 'Deployment successfully created dialog')}
+								</li>
+							</ol>
+						</div>
+					{:else}
+						<div class="step-body stack">
+							<p class="type-body">Raven checks your deployment and imports your classes.</p>
+							{#if connectError}
+								{#if connectMissingPermissions}
+									{@render permissionsAlert(connectError)}
+									{@render missingPermissionsSteps()}
+								{:else}
+									<div class="alert-error" role="alert">{connectError}</div>
+									<p class="field-hint">
+										If Raven can’t find it, make sure you finished <strong>Deploy → New deployment</strong> and allowed access
+										in step 2.
+									</p>
 								{/if}
-							</li>
-							<li class="type-body">
-								Click <strong>Deploy → New deployment → Deploy</strong>. The settings are already filled in.
-							</li>
-							<li class="type-body">
-								Allow access (read-only). If Google says it “hasn’t verified this app”, click
-								<strong>Advanced → Continue</strong>.
-							</li>
-						</ol>
-					</div>
-				{:else}
-					<div class="step-body stack">
-						<p class="type-body">Raven checks your deployment and imports your classes.</p>
-						{#if connectError}
-							<div class="alert-error" role="alert">{connectError}</div>
-							{#if connectMissingPermissions}
-								{@render missingPermissionsSteps()}
-							{:else}
-								<p class="field-hint">
-									If Raven can’t find it, make sure you finished <strong>Deploy → New deployment</strong> and allowed access
-									in step 3.
-								</p>
 							{/if}
-						{/if}
-					</div>
-				{/if}
+						</div>
+					{/if}
 
-				<div class="foot">
-					<div>
-						{#if step === 2 && !filling}
-							<button type="button" class="btn btn-secondary" onclick={() => goTo(1)}>Back to step 1</button>
-						{:else if step === 3}
-							<button type="button" class="btn btn-secondary" onclick={() => goTo(1)}>Back</button>
-						{:else if step === 4}
-							<button type="button" class="btn btn-secondary" onclick={() => goTo(3)} disabled={connecting}>Back</button>
-						{/if}
-					</div>
-					<div class="foot-right">
-						<a href={later.href} class="link later">{later.label}</a>
-						{#if step === 1}
-							{#if scriptId && !inspected}
-								<button type="button" class="btn btn-secondary" onclick={() => goTo(3)}>Continue to step 3</button>
+					<div class="foot">
+						<div>
+							{#if step === 2}
+								<button type="button" class="btn btn-secondary" onclick={() => goTo(1)}>Back</button>
+							{:else if step === 3}
+								<button type="button" class="btn btn-secondary" onclick={() => goTo(2)} disabled={connecting}>Back</button>
 							{/if}
-							{#if !inspected}
-								<button
-									type="submit"
-									form="script-form"
-									class="btn btn-primary"
-									disabled={!email || !scriptInput.trim() || inspecting || filling}
-								>
-									{inspecting ? 'Checking script…' : 'Check script'}
+						</div>
+						<div class="foot-right">
+							<a href={later.href} class="link later">{later.label}</a>
+							{#if step === 1}
+								{#if scriptId && !inspected}
+									<button type="button" class="btn btn-secondary" onclick={() => goTo(2)}>Continue to step 2</button>
+								{/if}
+								{#if !inspected}
+									<button
+										type="submit"
+										form="script-form"
+										class="btn btn-primary"
+										disabled={!email || !scriptInput.trim() || inspecting || filling}
+									>
+										{inspecting ? 'Checking script…' : 'Check script'}
+									</button>
+								{/if}
+							{:else if step === 2}
+								<button type="button" class="btn btn-primary" onclick={() => goTo(3)}>I’ve deployed it</button>
+							{:else}
+								<button type="button" class="btn btn-primary" onclick={connect} disabled={connecting}>
+									{connecting ? 'Connecting…' : 'Connect Google Classroom'}
 								</button>
 							{/if}
-						{:else if step === 3}
-							<button type="button" class="btn btn-primary" onclick={() => goTo(4)}>I’ve deployed it</button>
-						{:else if step === 4}
-							<button type="button" class="btn btn-primary" onclick={connect} disabled={connecting}>
-								{connecting ? 'Connecting…' : 'Connect Google Classroom'}
-							</button>
-						{/if}
+						</div>
 					</div>
-				</div>
+				{/if}
 			</section>
 		</div>
 	{/if}
@@ -1008,27 +1121,6 @@
 		color: var(--color-on-primary);
 	}
 
-	.progress-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-md);
-	}
-
-	.progress {
-		width: 128px;
-		height: 6px;
-		border-radius: var(--radius-full);
-		background-color: var(--color-surface-container-high);
-		overflow: hidden;
-	}
-
-	.progress span {
-		display: block;
-		height: 100%;
-		background-color: var(--color-primary);
-	}
-
 	.step-heading {
 		margin: 0;
 	}
@@ -1076,7 +1168,123 @@
 		list-style: lower-alpha;
 		display: flex;
 		flex-direction: column;
+		gap: var(--space-lg);
+	}
+
+	.how.numbered {
+		list-style: decimal;
+	}
+
+	.how > li::marker {
+		font-weight: 600;
+		color: var(--color-on-surface-variant);
+	}
+
+	.shot {
+		position: relative;
+		margin: var(--space-sm) 0 0;
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-md);
+		overflow: hidden;
+		background-color: var(--color-surface-container-lowest, var(--color-card));
+	}
+
+	.shot img {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+
+	.mark {
+		position: absolute;
+		transform: translate(-50%, -50%);
+		display: grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		border-radius: var(--radius-full);
+		background-color: var(--color-primary);
+		color: var(--color-on-primary);
+		border: 2px solid var(--color-primary);
+		box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 30%, transparent);
+		font-size: 12px;
+		font-weight: 600;
+		pointer-events: none;
+	}
+
+	.rail li.adding {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 8px;
+		color: var(--color-on-surface-variant);
+	}
+
+	.rail li.adding .num {
+		border-style: dashed;
+	}
+
+	.spin svg,
+	.spinner {
+		animation: classroom-spin 0.9s linear infinite;
+	}
+
+	.spinner {
+		width: 32px;
+		height: 32px;
+		border-radius: var(--radius-full);
+		border: 3px solid var(--color-outline-variant);
+		border-top-color: var(--color-primary);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.spin svg,
+		.spinner {
+			animation-duration: 3s;
+		}
+	}
+
+	@keyframes classroom-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	.adding-body {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
 		gap: var(--space-md);
+		padding: var(--space-xl) 0;
+		text-align: center;
+	}
+
+	.adding-body h2 {
+		margin: 0;
+		font-weight: 400;
+	}
+
+	.done-body {
+		align-items: flex-start;
+	}
+
+	.done-icon {
+		color: var(--color-primary);
+		display: inline-flex;
+	}
+
+	.tight {
+		gap: var(--space-xs);
+	}
+
+	.tight :global(h2),
+	.tight :global(p) {
+		margin: 0;
+	}
+
+	.gate-icon {
+		color: var(--color-primary);
 	}
 
 	.how p {

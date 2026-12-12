@@ -181,7 +181,7 @@
 									<span class="class-dot" style:background-color={accentVar(c.course_name)} aria-hidden="true"></span>
 									<span>{c.course_name}</span>
 								</span>
-								<span class="type-mono muted tabular-nums by-class-counts">
+								<span class="type-label-md muted tabular-nums by-class-counts">
 									{#if c.absences > 0 || c.tardies > 0}
 										{[
 											c.absences > 0 ? `${c.absences} abs` : null,
@@ -251,8 +251,9 @@
 	}
 
 	.stat-sub {
-		display: none;
-		font-size: 12px;
+		display: block;
+		font-size: 11px;
+		line-height: 1.25;
 		color: var(--color-on-surface-variant);
 	}
 
@@ -300,12 +301,16 @@
 	.record-body {
 		display: flex;
 		flex: 1;
-		flex-direction: column-reverse;
-		gap: 2px;
+		flex-direction: row;
+		align-items: flex-start;
+		gap: var(--space-sm);
 		min-width: 0;
 	}
 
 	.record-date {
+		width: 76px;
+		flex-shrink: 0;
+		padding-top: 2px;
 		font-size: 11px;
 		font-weight: 500;
 		color: var(--color-on-surface-variant);
@@ -395,6 +400,8 @@
 
 	.month-soon {
 		margin: 0;
+		padding-top: var(--space-sm);
+		border-top: 1px solid var(--color-outline-variant);
 		font-size: 12px;
 		color: var(--color-on-surface-variant);
 	}
@@ -419,7 +426,7 @@
 		}
 
 		.stat-sub {
-			display: block;
+			font-size: 12px;
 		}
 
 		.list-head,
@@ -428,15 +435,14 @@
 		}
 
 		.record-body {
-			flex-direction: row;
 			align-items: center;
 			gap: var(--space-md);
 		}
 
 		.record-date {
 			width: 96px;
+			padding-top: 0;
 			font-size: 12px;
-			flex-shrink: 0;
 		}
 
 		.att-pill {

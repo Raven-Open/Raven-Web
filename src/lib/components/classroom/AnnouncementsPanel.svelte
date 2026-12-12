@@ -94,7 +94,12 @@
 							</p>
 						{/if}
 						<p class="text type-body">{a.text || 'No text'}</p>
-						<MaterialsList materials={a.materials} label="Attached materials" />
+						{#if a.materials.length > 0}
+							<div class="materials-wrap">
+								<p class="materials-label">Attached materials</p>
+								<MaterialsList materials={a.materials} label="Attached materials" />
+							</div>
+						{/if}
 						{#if link}
 							<p class="open">
 								<a href={link} class="link" target="_blank" rel="noopener noreferrer">
@@ -116,7 +121,13 @@
 		padding: 0;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-md);
+		gap: var(--space-sm);
+	}
+
+	@media (min-width: 640px) {
+		.list {
+			gap: var(--space-md);
+		}
 	}
 
 	.actions {
@@ -127,14 +138,34 @@
 
 	.when {
 		margin: 0;
-		font-size: 12px;
+		font-size: 11px;
+		font-weight: 500;
 		color: var(--color-on-surface-variant);
+	}
+
+	@media (min-width: 640px) {
+		.when {
+			font-size: 12px;
+		}
 	}
 
 	.text {
 		margin: 0;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
+	}
+
+	.materials-wrap {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-xs);
+	}
+
+	.materials-label {
+		margin: 0;
+		font-size: 12px;
+		font-weight: 500;
+		color: var(--color-on-surface-variant);
 	}
 
 	.open {

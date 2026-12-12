@@ -97,16 +97,7 @@
 	<span class="item-main">
 		<span class="item-title">{item.title}</span>
 		<span class="item-meta tabular-nums">
-			<span>{itemTypeLabel(item.item_type)}</span>
-			{#if due}
-				<span class:overdue>Due {formatDateTime(due)}</span>
-			{/if}
-			{#if item.max_points !== null}
-				<span>{formatPoints(item.max_points)} points</span>
-			{/if}
-			{#if external}
-				<span>Opens Classroom ↗<span class="sr-only"> (new tab)</span></span>
-			{/if}
+			<span>{itemTypeLabel(item.item_type)}</span>{#if due}{' · '}<span class:overdue>Due {formatDateTime(due)}</span>{/if}{#if item.max_points !== null}{' · '}<span>{formatPoints(item.max_points)} points</span>{/if}{#if external}{' · '}<span>Opens Classroom ↗<span class="sr-only"> (new tab)</span></span>{/if}
 		</span>
 	</span>
 	<span class="item-badges">
@@ -139,14 +130,22 @@
 		</section>
 	{:else}
 		<div class="toolbar">
-			<input
-				class="input search"
-				type="search"
-				aria-label="Search classwork"
-				placeholder="Search classwork"
-				autocomplete="off"
-				bind:value={query}
-			/>
+			<div class="input-icon-wrap search-wrap">
+				<span class="input-icon" aria-hidden="true">
+					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+						<circle cx="11" cy="11" r="7" />
+						<path d="m20 20-3.5-3.5" />
+					</svg>
+				</span>
+				<input
+					class="input search"
+					type="search"
+					aria-label="Search classwork"
+					placeholder="Search classwork"
+					autocomplete="off"
+					bind:value={query}
+				/>
+			</div>
 			<FilterMenu label="Filter classwork" group="Type" options={filters} bind:value={type} />
 		</div>
 		<p class="sr-only" role="status">{resultText}</p>
@@ -216,9 +215,12 @@
 		margin-bottom: var(--space-md);
 	}
 
-	.search {
+	.search-wrap {
 		flex: 1;
-		max-width: 360px;
+		min-width: 0;
+	}
+
+	.search {
 		min-height: 40px;
 		padding-top: 8px;
 		padding-bottom: 8px;
@@ -257,15 +259,21 @@
 
 	.item {
 		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
+		align-items: flex-start;
 		justify-content: space-between;
 		gap: var(--space-sm) var(--space-md);
 		min-height: 56px;
-		padding: var(--space-sm) var(--space-md);
+		padding: var(--space-md);
 		color: inherit;
 		text-decoration: none;
 		transition: background-color var(--duration-state) var(--ease-state);
+	}
+
+	@media (min-width: 640px) {
+		.item {
+			align-items: center;
+			padding: var(--space-md) var(--space-lg);
+		}
 	}
 
 	.item-static {
@@ -286,7 +294,7 @@
 		flex-direction: column;
 		gap: 2px;
 		min-width: 0;
-		flex: 1 1 200px;
+		flex: 1 1 0%;
 	}
 
 	.item-title {
@@ -296,11 +304,9 @@
 	}
 
 	.item-meta {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 2px var(--space-md);
 		font-size: 12px;
 		color: var(--color-on-surface-variant);
+		overflow-wrap: anywhere;
 	}
 
 	.item-meta .overdue {
@@ -310,9 +316,19 @@
 
 	.item-badges {
 		display: flex;
-		flex-wrap: wrap;
+		flex-direction: column;
+		align-items: flex-end;
 		gap: var(--space-xs);
-		min-width: 0;
-		max-width: 100%;
+		flex-shrink: 0;
+		max-width: 45%;
+	}
+
+	@media (min-width: 640px) {
+		.item-badges {
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-items: center;
+			max-width: none;
+		}
 	}
 </style>
