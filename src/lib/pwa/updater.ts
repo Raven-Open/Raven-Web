@@ -2,11 +2,66 @@
  * PWA auto-updater: embeds the build commit hash (via SvelteKit's `kit.version`),
  * persists it in localStorage, and silently updates + reloads when on Wi-Fi
  * and `/_app/version.json` reports a newer commit hash.
+ *
+ * The service worker is SvelteKit's `/service-worker.js`, whose bytes change with every
+ * version. An update installs the new worker (which precaches its own shell, then
+ * activates itself), so the updater only waits for that to finish before reloading;
+ * it never touches the shell cache.
  */
 
 export const VERSION_STORAGE_KEY = 'raven-app-version';
 const RELOAD_GUARD_KEY = 'raven-updating-to';
 const CHECK_THROTTLE_MS = 2 * 60 * 1000;
+const WORKER_ACTIVATION_TIMEOUT_MS = 10_000;
+
+export interface WorkerLike {
+	state: string;
+	postMessage(message: unknown): void;
+	addEventListener(type: 'statechange', listener: () => void): void;
+	removeEventListener(type: 'statechange', listener: () => void): void;
+}
+
+/**
+ * Resolves once a freshly installing service worker has taken over (`activated`), failed
+ * to install (`redundant`), or `timeoutMs` passes. A worker that finishes installing and
+ * is left waiting is nudged with `SKIP_WAITING`.
+ */
+export function waitForWorkerActivation(
+	worker: WorkerLike,
+	timeoutMs = WORKER_ACTIVATION_TIMEOUT_MS
+): Promise<'activated' | 'redundant' | 'timeout'> {
+	return new Promise((resolve) => {
+		let nudged = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+
+		const finish = (result: 'activated' | 'redundant' | 'timeout') => {
+			clearTimeout(timer);
+			worker.removeEventListener('statechange', check);
+			resolve(result);
+		};
+		function check() {
+			if (worker.state === 'activated') return finish('activated');
+			if (worker.state === 'redundant') return finish('redundant');
+			if (worker.state === 'installed' && !nudged) {
+				nudged = true;
+				worker.postMessage({ type: 'SKIP_WAITING' });
+			}
+		}
+
+		timer = setTimeout(() => finish('timeout'), timeoutMs);
+		worker.addEventListener('statechange', check);
+		check();
+	});
+}
+
+/** Asks the browser for the newest `/service-worker.js` and waits for it to take over. */
+async function installLatestWorker(): Promise<void> {
+	const reg = await navigator.serviceWorker.getRegistration();
+	if (!reg) return;
+	await reg.update();
+	const worker = reg.installing ?? reg.waiting;
+	if (worker) await waitForWorkerActivation(worker);
+}
 
 export interface NetworkConnectionLike {
 	type?: string;
@@ -78,12 +133,9 @@ export function startPwaAutoUpdater(currentVersion: string): () => void {
 
 			if ('serviceWorker' in navigator) {
 				try {
-					const reg = await navigator.serviceWorker.getRegistration();
-					reg?.active?.postMessage({ type: 'CLEAR_SHELL_CACHE' });
-					await reg?.update();
-					reg?.waiting?.postMessage({ type: 'SKIP_WAITING' });
+					await installLatestWorker();
 				} catch {
-					// Reload will still pull fresh shell from network-first SW
+					// Reload anyway: the page still loads from the network or the old shell
 				}
 			}
 

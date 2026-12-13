@@ -1,4 +1,4 @@
-/** This browser's Web Push subscription. The service worker (`static/sw.js`) shows what arrives. */
+/** This browser's Web Push subscription. The service worker (`src/service-worker.ts`) shows what arrives. */
 import { deletePushSubscription, getPushKey, savePushSubscription } from '$lib/api/push';
 import { decodeKey, needsHomeScreen, sameKey } from './helpers';
 
@@ -54,7 +54,9 @@ export async function enablePush(publicKey: string): Promise<PushState> {
 	const permission = await Notification.requestPermission();
 	if (permission !== 'granted') return permission === 'denied' ? 'denied' : 'off';
 
-	await navigator.serviceWorker.register('/sw.js');
+	if (!(await navigator.serviceWorker.getRegistration())) {
+		await navigator.serviceWorker.register('/service-worker.js');
+	}
 	const { pushManager } = await navigator.serviceWorker.ready;
 	const key = decodeKey(publicKey);
 	let subscription = await pushManager.getSubscription();
