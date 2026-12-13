@@ -1,7 +1,9 @@
 /**
  * Synergy-style grade calculator (`txpapp_scripts.gb-calcs.js`) used by
  * hypothetical mode and validated against the shared Rust/TS test vectors in
- * `crates/raven-studentvue/tests/fixtures/calcs_vectors.json`.
+ * `calcs_vectors.json` (a byte-identical copy of
+ * `crates/raven-studentvue/tests/fixtures/calcs_vectors.json`; the Rust suite
+ * fails when the two differ).
  *
  * Pure TypeScript with no DOM or framework imports so it runs under
  * `node --test --experimental-strip-types`. Only erasable syntax here.
@@ -9,7 +11,9 @@
  * Rules (matching `crates/raven-studentvue/src/calcs.rs`):
  * - Excused and not-for-grading assignments are excluded.
  * - A missing, unscored assignment counts as a score of 0.
- * - An ungraded assignment (no score, not missing) is excluded.
+ * - An ungraded assignment (no score, not missing) is excluded. A score the
+ *   calculator can't value (`"Not Graded"`, `"Exempt"`, blank; see
+ *   `scoreIsRecognized`) is ungraded too, never a 0, unless marked missing.
  * - Extra credit uses `weight` as its point basis (falling back to `pointsPossible`
  *   when `weight` is absent/non-positive) and adds 0 to the denominator.
  *   `weight` is NOT a multiplier for normal assignments (Synergy stores
@@ -23,6 +27,11 @@
  * - Weighted mode: `sum(category weighted_percentage) / sum(active weights) * 100`.
  * - Unweighted mode: `sum(points_earned) / sum(points_possible) * 100`.
  * - Rounding: JS `toFixed` when `roundingOn` is true, truncation when false.
+ *
+ * Official grade: StudentVUE's grade is authoritative and Raven never shows its
+ * own number as the real grade. `checkOfficialGrade` sets `mismatch` when the two
+ * differ by more than `MISMATCH_TOLERANCE_PCT`; then what-if is uncertain
+ * (`evaluateWhatIf`) and the target solver (`solveTargetScore`) gives no number.
  */
 
 import type { SvAssignment } from '../api/studentvue.ts';
@@ -174,6 +183,11 @@ export interface CalcOptions {
 	/** The class's mark scale. Without one the letter falls back to a fixed A-F table. */
 	markScale?: MarkScale | null;
 	markType?: MarkType;
+	/**
+	 * StudentVUE's official percent (`null` when it shows none). When given, the
+	 * result's `check` compares it with the calculation; leave it out to skip that.
+	 */
+	officialPercent?: number | null;
 }
 
 export type AssignmentStatus =
@@ -206,12 +220,17 @@ export interface CategoryResult {
 }
 
 export interface GradeResult {
+	/** Rounded per the class settings, as Synergy shows it. */
 	percent: number | null;
+	/** Before rounding. */
+	rawPercent: number | null;
 	letter: string | null;
 	earned: number;
 	possible: number;
 	categories: CategoryResult[];
 	assignments: Record<string, AssignmentResult>;
+	/** Comparison with `CalcOptions.officialPercent`; null when none was given. */
+	check: GradeCheck | null;
 }
 
 /** Edit applied on top of a real assignment while hypothetical mode is on. */
@@ -344,6 +363,24 @@ export function assignmentCalcValue(
 	return output;
 }
 
+/**
+ * Whether `score` is something the calculator can value: a number (JS
+ * `parseFloat` finds a numeric prefix, so `"85%"`, `"17 / 20"` and
+ * `"8.5 out of 10"` all count) or a detail of its rubric score type. Display
+ * words such as `"Not Graded"`, `"Exempt"`, `"Excused"`, `"N/A"` or `"Missing"`,
+ * and blank or whitespace-only text, are not.
+ */
+export function scoreIsRecognized(
+	score: string,
+	scoreTypeId: number,
+	scoreTypes: ScoreTypeDef[]
+): boolean {
+	if (!Number.isNaN(Number.parseFloat(score))) return true;
+	if (scoreTypeId === SCORE_TYPE_PERCENTAGE || scoreTypeId === SCORE_TYPE_RAW) return false;
+	const def = scoreTypes.find((t) => t.id === scoreTypeId);
+	return !!def && (def.details ?? []).some((d) => d.score === score);
+}
+
 interface WorkItem {
 	id: string;
 	numId: number | null;
@@ -442,7 +479,9 @@ export function calculateClassGrade(input: ClassGradeInput): CalculatedGrade {
 		const penaltyPct = a.penalty_pct ?? 0;
 		const scoreTypeId = a.score_type_id ?? SCORE_TYPE_RAW;
 		const effectiveScore =
-			a.score !== null && a.score !== undefined && a.score !== ''
+			a.score !== null &&
+			a.score !== undefined &&
+			scoreIsRecognized(a.score, scoreTypeId, scoreTypes)
 				? a.score
 				: isMissing
 					? '0'
@@ -599,6 +638,241 @@ export function calculateClassGrade(input: ClassGradeInput): CalculatedGrade {
 }
 
 // ---------------------------------------------------------------------------
+// Official grade check & target solver (shared with calcs.rs)
+// ---------------------------------------------------------------------------
+
+/**
+ * Largest gap, in percentage points, between StudentVUE's official percent and
+ * Raven's calculated one that still counts as agreement. The official percent is
+ * compared with both the rounded and the unrounded calculated percent, so an
+ * official value shown at fewer or more places than the class setting still
+ * matches. Same as `MISMATCH_TOLERANCE_PCT` in calcs.rs.
+ */
+export const MISMATCH_TOLERANCE_PCT = 0.05;
+
+/** Float slack added to tolerances and targets. */
+const EPSILON = 1e-9;
+
+/** How StudentVUE's official percent compares with Raven's calculation. */
+export interface GradeCheck {
+	/** StudentVUE's percent (authoritative); null when it shows none. */
+	officialPercent: number | null;
+	/** Raven's percent, rounded per the class settings. */
+	calculatedPercent: number | null;
+	/**
+	 * True when exactly one side has a percent, or both do and the official one is
+	 * more than `MISMATCH_TOLERANCE_PCT` from both the rounded and the unrounded
+	 * calculated percent. What-if built on this baseline is uncertain.
+	 */
+	mismatch: boolean;
+	/** `calculated - official` (rounded calculated percent) when both exist. */
+	mismatchDelta: number | null;
+}
+
+/**
+ * Compares StudentVUE's official percent with a calculated grade (`rounded` as
+ * shown, `raw` before rounding). A non-finite official value counts as none.
+ */
+function compareOfficial(
+	official: number | null | undefined,
+	rounded: number | null,
+	raw: number | null
+): GradeCheck {
+	const o = finite(official) ? official : null;
+	if (o === null && rounded === null) {
+		return { officialPercent: null, calculatedPercent: null, mismatch: false, mismatchDelta: null };
+	}
+	if (o === null || rounded === null) {
+		return { officialPercent: o, calculatedPercent: rounded, mismatch: true, mismatchDelta: null };
+	}
+	const unrounded = raw ?? rounded;
+	const agrees =
+		Math.abs(rounded - o) <= MISMATCH_TOLERANCE_PCT + EPSILON ||
+		Math.abs(unrounded - o) <= MISMATCH_TOLERANCE_PCT + EPSILON;
+	return { officialPercent: o, calculatedPercent: rounded, mismatch: !agrees, mismatchDelta: rounded - o };
+}
+
+/** `raven_studentvue::calcs::check_official_grade`. */
+export function checkOfficialGrade(
+	official: number | null | undefined,
+	calculated: Pick<CalculatedGrade, 'percentage' | 'raw_percentage'>
+): GradeCheck {
+	return compareOfficial(official, calculated.percentage, calculated.raw_percentage);
+}
+
+/**
+ * The assignment whose score the target solver looks for (engine ids).
+ * `existing`: one already in the input, solved as a raw score out of its point
+ * basis, unexcused, not missing, without a late penalty. `new`: a normal
+ * assignment added to a category (`id` breaks drop ties; use an unused one).
+ */
+export type ClassTargetAssignment =
+	| { kind: 'existing'; id: number }
+	| { kind: 'new'; id: number; category_id: number; points_possible: number };
+
+/**
+ * - `reached`: any score, even 0, reaches the target.
+ * - `needed`: the required score or more reaches it.
+ * - `impossible`: not even full points reach it.
+ * - `uncertain`: StudentVUE's grade disagrees with Raven's math; no number given.
+ * - `unavailable`: unknown target, nothing to score against, not for grading, or
+ *   a non-finite target percent.
+ */
+export type TargetStatus = 'reached' | 'needed' | 'impossible' | 'uncertain' | 'unavailable';
+
+/** `raven_studentvue::calcs::TargetSolve`. */
+export interface ClassTargetSolve {
+	status: TargetStatus;
+	/**
+	 * Lowest score (to 0.01 point) from which every higher score up to full points
+	 * reaches the target; 0 when reached, null unless reached or needed.
+	 */
+	required_points: number | null;
+	/** `required_points` as a percent of `max_points`. */
+	required_percent: number | null;
+	/** The assignment's point basis (full points); 0 when unknown. */
+	max_points: number;
+}
+
+function noAnswer(status: TargetStatus, maxPoints: number): ClassTargetSolve {
+	return { status, required_points: null, required_percent: null, max_points: maxPoints };
+}
+
+/**
+ * Where the target's drop standing can change; within one interval the dropped
+ * set is fixed, so the grade only rises with the score. Mirrors calcs.rs.
+ */
+function intervalStarts(work: ClassGradeInput, index: number, last: number, basis: number): number[] {
+	const starts = [0];
+	const target = work.assignments[index];
+	const categoryId = target.category_id;
+	const drops = Math.trunc(work.categories.find((c) => c.id === categoryId)?.drop_scores ?? 0);
+	if (!(drops > 0) || target.is_extra_credit) return starts;
+	target.score = '0';
+	const grade = calculateClassGrade(work);
+	work.assignments.forEach((a, j) => {
+		const g = grade.assignments[j];
+		const counted = g.status === 'counted' || g.status === 'dropped';
+		if (j === index || a.category_id !== categoryId || a.is_extra_credit || !counted) return;
+		if (g.calc_value === null) return;
+		const at = Math.floor(g.calc_value * basis);
+		if (!Number.isFinite(at)) return;
+		for (let step = -1; step <= 2; step++) {
+			const k = at + step;
+			if (k >= 0 && k <= last) starts.push(k);
+		}
+	});
+	return [...new Set(starts)].sort((x, y) => x - y);
+}
+
+/** Lowest `k` from which `reaches` holds up to `last` (monotone per interval). */
+function lowestGuaranteed(
+	starts: number[],
+	last: number,
+	reaches: (k: number) => boolean
+): number | null {
+	if (!reaches(last)) return null;
+	let answer = last;
+	let hi = last;
+	for (let i = starts.length - 1; i >= 0; i--) {
+		const lo = starts[i];
+		if (lo > hi) continue;
+		if (hi !== answer && !reaches(hi)) break;
+		if (reaches(lo)) {
+			answer = lo;
+			hi = lo - 1;
+			continue;
+		}
+		let bad = lo;
+		let good = hi;
+		while (good - bad > 1) {
+			const mid = bad + Math.floor((good - bad) / 2);
+			if (reaches(mid)) good = mid;
+			else bad = mid;
+		}
+		answer = good;
+		break;
+	}
+	return answer;
+}
+
+/**
+ * `raven_studentvue::calcs::solve_class_target`: the score an assignment needs for
+ * the class grade, rounded as Synergy rounds it, to reach `targetPercent`.
+ *
+ * `baseline` is the check of the real (non-hypothetical) grade against
+ * StudentVUE's; on a mismatch the answer is `uncertain` with no number. Scores are
+ * searched in 0.01-point steps from 0 to full points. Drop rules can make the grade
+ * dip as a score rises, so the answer is the lowest score from which every higher
+ * score reaches the target. The input is not mutated.
+ */
+export function solveClassTarget(
+	input: ClassGradeInput,
+	target: ClassTargetAssignment,
+	targetPercent: number,
+	baseline: GradeCheck
+): ClassTargetSolve {
+	const work: ClassGradeInput = {
+		...input,
+		categories: input.categories.map((c) => ({ ...c })),
+		assignments: input.assignments.map((a) => ({ ...a }))
+	};
+	let index: number;
+	if (target.kind === 'existing') {
+		index = work.assignments.findIndex((a) => a.id === target.id);
+	} else {
+		work.assignments.push({
+			id: target.id,
+			category_id: target.category_id,
+			score: null,
+			score_type_id: SCORE_TYPE_RAW,
+			max_value: target.points_possible,
+			points_possible: target.points_possible,
+			weight: target.points_possible,
+			is_extra_credit: false,
+			is_for_grading: true,
+			is_excused: false,
+			is_missing: false,
+			penalty_pct: 0,
+			due_date: null
+		});
+		index = work.assignments.length - 1;
+	}
+	if (index < 0) return noAnswer('unavailable', 0);
+	const a = work.assignments[index];
+	const weight = a.weight ?? 0;
+	let basis = a.is_extra_credit && weight > 0 ? weight : a.points_possible;
+	if (!Number.isFinite(basis)) basis = 0;
+	a.score_type_id = SCORE_TYPE_RAW;
+	a.max_value = basis;
+	a.is_excused = false;
+	a.is_missing = false;
+	a.penalty_pct = 0;
+	if (!(a.is_for_grading ?? true) || !(basis > 0) || !Number.isFinite(targetPercent)) {
+		return noAnswer('unavailable', Math.max(0, basis));
+	}
+	if (baseline.mismatch) return noAnswer('uncertain', basis);
+
+	const last = Math.max(0, Math.ceil(basis * 100 - EPSILON));
+	const scoreAt = (k: number) => Math.min(k / 100, basis);
+	const starts = intervalStarts(work, index, last, basis);
+	const reaches = (k: number) => {
+		a.score = String(scoreAt(k));
+		const p = calculateClassGrade(work).percentage;
+		return p !== null && p >= targetPercent - EPSILON;
+	};
+	const k = lowestGuaranteed(starts, last, reaches);
+	if (k === null) return noAnswer('impossible', basis);
+	const required = scoreAt(k);
+	return {
+		status: k === 0 ? 'reached' : 'needed',
+		required_points: required,
+		required_percent: (required / basis) * 100,
+		max_points: basis
+	};
+}
+
+// ---------------------------------------------------------------------------
 // Hypothetical-mode helpers & calculator (used by classes/[id]/+page.svelte)
 // ---------------------------------------------------------------------------
 
@@ -683,59 +957,12 @@ export function calculateGrade(
 	assignments: CalcAssignment[],
 	options: CalcOptions
 ): GradeResult {
-	// Engine ids are numbers: known categories get 1..n, anything else is orphaned (0).
-	const categoryNumber = new Map<string, number>();
-	const engineCategories: VectorCategoryInput[] = [];
-	for (const c of categories) {
-		if (categoryNumber.has(c.id)) continue;
-		const n = categoryNumber.size + 1;
-		categoryNumber.set(c.id, n);
-		engineCategories.push({ id: n, name: c.name, weight: c.weight, drop_scores: c.dropScores });
-	}
-	const categoryKeys = new Map<number, string>([...categoryNumber].map(([key, n]) => [n, key]));
-
-	const engineAssignments: VectorAssignmentInput[] = assignments.map((a, index) => {
-		const hasEarned = finite(a.pointsEarned);
-		const earned = hasEarned ? Math.max(0, a.pointsEarned as number) : 0;
-		const possible = finite(a.pointsPossible) ? Math.max(0, a.pointsPossible) : 0;
-		const extraBasis = finite(a.weight) && a.weight > 0 ? a.weight : possible;
-		// The point basis the engine scales a score against.
-		let basis = a.isExtraCredit ? extraBasis : possible;
-		let pointsPossible = possible;
-		if (a.isExtraCredit && basis <= 0 && earned > 0) {
-			// Extra credit with no stated basis is worth what was typed.
-			basis = earned;
-			pointsPossible = earned;
-		}
-		const num = Number(a.id);
-		return {
-			// Only used to break drop ties ("lower id"); the result is mapped back by position.
-			id: Number.isInteger(num) ? num : Number.MAX_SAFE_INTEGER - (assignments.length - index),
-			category_id: (a.categoryId !== null && categoryNumber.get(a.categoryId)) || 0,
-			score: hasEarned ? String(earned) : null,
-			score_type_id: SCORE_TYPE_RAW,
-			max_value: basis,
-			points_possible: pointsPossible,
-			weight: a.isExtraCredit ? extraBasis : possible,
-			is_extra_credit: a.isExtraCredit,
-			is_for_grading: a.isForGrading,
-			is_excused: a.isExcused,
-			is_missing: a.isMissing,
-			penalty_pct: finite(a.penaltyPct) ? Math.min(100, Math.max(0, a.penaltyPct)) : 0,
-			due_date: a.dueDate ?? null
-		};
-	});
-
-	const hasMarkScale = !!options.markScale && options.markScale.ranges.length > 0;
-	const result = calculateClassGrade({
-		is_weighting_on: options.isWeightingOn,
-		percentage_rounding_on: options.roundingOn,
-		percentage_rounding_places: options.roundingPlaces,
-		categories: engineCategories,
-		assignments: engineAssignments,
-		mark_scale: hasMarkScale ? options.markScale : null,
-		mark_type: options.markType ?? 'alpha'
-	});
+	const { input, engineAssignments, categoryKeys, hasMarkScale } = buildEngineInput(
+		categories,
+		assignments,
+		options
+	);
+	const result = calculateClassGrade(input);
 
 	const statuses: Record<VectorAssignmentStatus, AssignmentStatus> = {
 		counted: 'counted',
@@ -781,10 +1008,212 @@ export function calculateGrade(
 
 	return {
 		percent: result.percentage,
+		rawPercent: result.raw_percentage,
 		letter: hasMarkScale ? result.mark : letterGrade(result.percentage),
 		earned: result.points_earned,
 		possible: result.points_possible,
 		categories: categoryResults,
-		assignments: assignmentResults
+		assignments: assignmentResults,
+		check:
+			options.officialPercent === undefined ? null : checkOfficialGrade(options.officialPercent, result)
+	};
+}
+
+interface EngineMapping {
+	input: ClassGradeInput;
+	engineAssignments: VectorAssignmentInput[];
+	/** Engine category number -> UI category id. */
+	categoryKeys: Map<number, string>;
+	/** UI category id -> engine category number. */
+	categoryNumbers: Map<string, number>;
+	hasMarkScale: boolean;
+}
+
+/**
+ * Maps the UI's categories and assignments into a `ClassGradeInput`. The
+ * student's typed points become a raw score out of the assignment's point basis
+ * (`pointsPossible`, or `weight` for extra credit), so one assignment is worth
+ * exactly the points typed.
+ */
+function buildEngineInput(
+	categories: CalcCategory[],
+	assignments: CalcAssignment[],
+	options: CalcOptions
+): EngineMapping {
+	// Engine ids are numbers: known categories get 1..n, anything else is orphaned (0).
+	const categoryNumbers = new Map<string, number>();
+	const engineCategories: VectorCategoryInput[] = [];
+	for (const c of categories) {
+		if (categoryNumbers.has(c.id)) continue;
+		const n = categoryNumbers.size + 1;
+		categoryNumbers.set(c.id, n);
+		engineCategories.push({ id: n, name: c.name, weight: c.weight, drop_scores: c.dropScores });
+	}
+	const categoryKeys = new Map<number, string>([...categoryNumbers].map(([key, n]) => [n, key]));
+
+	const engineAssignments: VectorAssignmentInput[] = assignments.map((a, index) => {
+		const hasEarned = finite(a.pointsEarned);
+		const earned = hasEarned ? Math.max(0, a.pointsEarned as number) : 0;
+		const possible = finite(a.pointsPossible) ? Math.max(0, a.pointsPossible) : 0;
+		const extraBasis = finite(a.weight) && a.weight > 0 ? a.weight : possible;
+		// The point basis the engine scales a score against.
+		let basis = a.isExtraCredit ? extraBasis : possible;
+		let pointsPossible = possible;
+		if (a.isExtraCredit && basis <= 0 && earned > 0) {
+			// Extra credit with no stated basis is worth what was typed.
+			basis = earned;
+			pointsPossible = earned;
+		}
+		const num = Number(a.id);
+		return {
+			// Only used to break drop ties ("lower id"); the result is mapped back by position.
+			id: Number.isInteger(num) ? num : Number.MAX_SAFE_INTEGER - (assignments.length - index),
+			category_id: (a.categoryId !== null && categoryNumbers.get(a.categoryId)) || 0,
+			score: hasEarned ? String(earned) : null,
+			score_type_id: SCORE_TYPE_RAW,
+			max_value: basis,
+			points_possible: pointsPossible,
+			weight: a.isExtraCredit ? extraBasis : possible,
+			is_extra_credit: a.isExtraCredit,
+			is_for_grading: a.isForGrading,
+			is_excused: a.isExcused,
+			is_missing: a.isMissing,
+			penalty_pct: finite(a.penaltyPct) ? Math.min(100, Math.max(0, a.penaltyPct)) : 0,
+			due_date: a.dueDate ?? null
+		};
+	});
+
+	const hasMarkScale = !!options.markScale && options.markScale.ranges.length > 0;
+	return {
+		input: {
+			is_weighting_on: options.isWeightingOn,
+			percentage_rounding_on: options.roundingOn,
+			percentage_rounding_places: options.roundingPlaces,
+			categories: engineCategories,
+			assignments: engineAssignments,
+			mark_scale: hasMarkScale ? options.markScale : null,
+			mark_type: options.markType ?? 'alpha'
+		},
+		engineAssignments,
+		categoryKeys,
+		categoryNumbers,
+		hasMarkScale
+	};
+}
+
+// ---------------------------------------------------------------------------
+// What-if and target grade (UI shapes)
+// ---------------------------------------------------------------------------
+
+export interface WhatIfInput {
+	categories: CalcCategory[];
+	/** The real assignments (no edits). */
+	assignments: CalcAssignment[];
+	edits: Record<string, HypotheticalEdit>;
+	additions: HypotheticalAddition[];
+	options: CalcOptions;
+	/** StudentVUE's official percent; null when it shows none. */
+	officialPercent: number | null;
+}
+
+export interface WhatIfResult {
+	/** Raven's calculation of the real grade; `real.check` compares it with StudentVUE's. */
+	real: GradeResult;
+	/** The grade with the edits and additions. */
+	hypothetical: GradeResult;
+	/** `real.check`, never null here. */
+	check: GradeCheck;
+	/**
+	 * True whenever StudentVUE's grade disagrees with Raven's calculation of the
+	 * real grade: label the what-if numbers uncertain.
+	 */
+	uncertain: boolean;
+	/** `hypothetical.percent - real.percent` when both exist. */
+	delta: number | null;
+	/** Whether any edit or addition is in effect. */
+	changed: boolean;
+}
+
+/** Runs a what-if, carrying the uncertain flag from the official-grade check. */
+export function evaluateWhatIf(w: WhatIfInput): WhatIfResult {
+	const options: CalcOptions = { ...w.options, officialPercent: w.officialPercent };
+	const real = calculateGrade(w.categories, w.assignments, options);
+	const hypothetical = calculateGrade(
+		w.categories,
+		applyHypothetical(w.assignments, w.edits, w.additions),
+		options
+	);
+	const check = real.check ?? compareOfficial(w.officialPercent, real.percent, real.rawPercent);
+	return {
+		real,
+		hypothetical,
+		check,
+		uncertain: check.mismatch,
+		delta:
+			hypothetical.percent !== null && real.percent !== null
+				? hypothetical.percent - real.percent
+				: null,
+		changed: Object.keys(w.edits).length > 0 || w.additions.length > 0
+	};
+}
+
+/** What to solve for: an existing assignment, or a new one in a category. */
+export type TargetSpec = { assignmentId: string } | { categoryId: string | null; possible: number };
+
+export interface TargetScoreInput {
+	categories: CalcCategory[];
+	/** The assignments to solve against (real, or with what-if edits applied). */
+	assignments: CalcAssignment[];
+	options: CalcOptions;
+	/** The real grade's check (`real.check` / `evaluateWhatIf(...).check`). */
+	check: GradeCheck;
+	target: TargetSpec;
+	/** The class percent wanted, e.g. 90. */
+	targetPercent: number;
+}
+
+export interface TargetScoreResult {
+	status: TargetStatus;
+	/** Points needed (0.01 steps); 0 when reached, null otherwise unless needed. */
+	requiredPoints: number | null;
+	/** `requiredPoints` as a percent of `maxPoints`. */
+	requiredPercent: number | null;
+	maxPoints: number;
+}
+
+/**
+ * Target-grade solver for the UI ("I want a 90 -> you need 84 on the final").
+ * Refuses a number (`uncertain`) when `check.mismatch` is true. See
+ * `solveClassTarget` for the rules.
+ */
+export function solveTargetScore(t: TargetScoreInput): TargetScoreResult {
+	const { input, engineAssignments, categoryNumbers } = buildEngineInput(
+		t.categories,
+		t.assignments,
+		t.options
+	);
+	let target: ClassTargetAssignment | null;
+	if ('assignmentId' in t.target) {
+		const id = t.target.assignmentId;
+		const index = t.assignments.findIndex((a) => a.id === id);
+		target = index >= 0 ? { kind: 'existing', id: engineAssignments[index].id } : null;
+	} else {
+		const possible = t.target.possible;
+		target = {
+			kind: 'new',
+			id: Number.MAX_SAFE_INTEGER,
+			category_id:
+				(t.target.categoryId !== null && categoryNumbers.get(t.target.categoryId)) || 0,
+			points_possible: finite(possible) ? possible : 0
+		};
+	}
+	const solved = target
+		? solveClassTarget(input, target, t.targetPercent, t.check)
+		: noAnswer('unavailable', 0);
+	return {
+		status: solved.status,
+		requiredPoints: solved.required_points,
+		requiredPercent: solved.required_percent,
+		maxPoints: solved.max_points
 	};
 }

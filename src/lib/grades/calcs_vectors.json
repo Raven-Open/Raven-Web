@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared test vectors for Synergy gb-calcs. Rust: crates/raven-studentvue/tests/calcs_vectors.rs. Field names match raven_studentvue::calcs (snake_case). Only the keys present in `expected` are checked; numbers compare within 1e-9.",
+  "_comment": "Shared test vectors for Synergy gb-calcs. Synthetic numbers only, never real student data. web/src/lib/grades/calcs_vectors.json and crates/raven-studentvue/tests/fixtures/calcs_vectors.json must stay byte-identical (the Rust suite checks). Rust: crates/raven-studentvue/tests/calcs_vectors.rs; TS: web/src/lib/grades/calcs.test.ts. Field names match raven_studentvue::calcs (snake_case). Only the keys present in `expected` are checked; numbers compare within 1e-9. Optional per vector: `official_percentage` (StudentVUE's percent, null = none) checks `mismatch`/`mismatch_delta`; `target` ({assignment, percent}) runs the target solver against that check.",
   "vectors": [
     {
       "name": "unweighted_total_points",
@@ -877,6 +877,1899 @@
       },
       "expected": {
         "percentage": 50.0
+      }
+    },
+    {
+      "name": "gc_edge_cases_normal_scaled_zero_extra_credit_not_for_grading",
+      "note": "Synergy score fields: Normal 3/4; Scaled score 3 of 4 worth 8 points -> 6/8; Not Graded (no score) and Not Graded with no points possible are ignored; zero with empty Point counts 0/4; Extra Credit 3 of 4 (points_possible 0, weight 4) adds 3 to the numerator only; Not For Grading is ignored. 12/16 = 75.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 1,
+            "category_id": 1,
+            "score": "3",
+            "max_value": 4,
+            "points_possible": 4
+          },
+          {
+            "id": 2,
+            "category_id": 1,
+            "score": "3",
+            "max_value": 4,
+            "points_possible": 8
+          },
+          {
+            "id": 3,
+            "category_id": 1,
+            "score": null,
+            "max_value": 4,
+            "points_possible": 4
+          },
+          {
+            "id": 4,
+            "category_id": 1,
+            "score": null,
+            "max_value": 0,
+            "points_possible": 0
+          },
+          {
+            "id": 5,
+            "category_id": 1,
+            "score": "0",
+            "max_value": 4,
+            "points_possible": 4
+          },
+          {
+            "id": 6,
+            "category_id": 1,
+            "score": "3",
+            "max_value": 4,
+            "points_possible": 0,
+            "weight": 4,
+            "is_extra_credit": true
+          },
+          {
+            "id": 7,
+            "category_id": 1,
+            "score": "3",
+            "max_value": 4,
+            "points_possible": 4,
+            "is_for_grading": false
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 75,
+        "points_earned": 12,
+        "points_possible": 16,
+        "assignment_points": {
+          "1": 3,
+          "2": 6,
+          "5": 0,
+          "6": 3
+        },
+        "statuses": {
+          "1": "counted",
+          "2": "counted",
+          "3": "ungraded",
+          "4": "ungraded",
+          "5": "counted",
+          "6": "counted",
+          "7": "not_for_grading"
+        }
+      }
+    },
+    {
+      "name": "score_strings_numbers_words_and_blanks",
+      "note": "JS parseFloat takes the numeric prefix: '85%' (percentage type) = 85, '17 / 20' raw of 20 = 85%, '8.5 out of 10' = 85%. Words ('Not Graded', 'Exempt', 'Excused', 'N/A'), whitespace and '' are ungraded, never 0; 'Missing' text on a missing assignment counts 0; '0' counts 0. (85+17+8.5+0+0)/150 = 73.67.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 11,
+            "category_id": 1,
+            "score": "85%",
+            "max_value": 100,
+            "points_possible": 100,
+            "score_type_id": 1
+          },
+          {
+            "id": 12,
+            "category_id": 1,
+            "score": "17 / 20",
+            "max_value": 20,
+            "points_possible": 20
+          },
+          {
+            "id": 13,
+            "category_id": 1,
+            "score": "8.5 out of 10",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 14,
+            "category_id": 1,
+            "score": "Not Graded",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 15,
+            "category_id": 1,
+            "score": "Exempt",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 16,
+            "category_id": 1,
+            "score": "Excused",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 17,
+            "category_id": 1,
+            "score": "N/A",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 18,
+            "category_id": 1,
+            "score": "Missing",
+            "max_value": 10,
+            "points_possible": 10,
+            "is_missing": true
+          },
+          {
+            "id": 19,
+            "category_id": 1,
+            "score": "   ",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 20,
+            "category_id": 1,
+            "score": "0",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 21,
+            "category_id": 1,
+            "score": "",
+            "max_value": 10,
+            "points_possible": 10
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 73.67,
+        "points_earned": 110.5,
+        "points_possible": 150,
+        "missing_counts": {
+          "1": 1
+        },
+        "calc_values": {
+          "11": 85,
+          "12": 85,
+          "13": 85,
+          "18": 0,
+          "20": 0
+        },
+        "statuses": {
+          "11": "counted",
+          "12": "counted",
+          "13": "counted",
+          "14": "ungraded",
+          "15": "ungraded",
+          "16": "ungraded",
+          "17": "ungraded",
+          "18": "counted",
+          "19": "ungraded",
+          "20": "counted",
+          "21": "ungraded"
+        }
+      }
+    },
+    {
+      "name": "rubric_letter_only_scores",
+      "note": "Rubric (max 4: E=4, M=3, A=2, B=1) on 10-point assignments: M = 7.5, E = 10, numeric '2' = 5; a word that is not a rubric detail ('Exempt') is ungraded. 22.5/30 = 75.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 31,
+            "category_id": 1,
+            "score": "M",
+            "max_value": 4,
+            "points_possible": 10,
+            "score_type_id": 5
+          },
+          {
+            "id": 32,
+            "category_id": 1,
+            "score": "E",
+            "max_value": 4,
+            "points_possible": 10,
+            "score_type_id": 5
+          },
+          {
+            "id": 33,
+            "category_id": 1,
+            "score": "Exempt",
+            "max_value": 4,
+            "points_possible": 10,
+            "score_type_id": 5
+          },
+          {
+            "id": 34,
+            "category_id": 1,
+            "score": "2",
+            "max_value": 4,
+            "points_possible": 10,
+            "score_type_id": 5
+          }
+        ],
+        "score_types": [
+          {
+            "id": 5,
+            "name": "Rubric",
+            "max": 4,
+            "details": [
+              {
+                "score": "E",
+                "value": 4
+              },
+              {
+                "score": "M",
+                "value": 3
+              },
+              {
+                "score": "A",
+                "value": 2
+              },
+              {
+                "score": "B",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 75,
+        "points_earned": 22.5,
+        "points_possible": 30,
+        "calc_values": {
+          "31": 75,
+          "32": 100,
+          "34": 50
+        },
+        "statuses": {
+          "31": "counted",
+          "32": "counted",
+          "33": "ungraded",
+          "34": "counted"
+        }
+      }
+    },
+    {
+      "name": "earned_above_possible_and_zero_point_items",
+      "note": "12 of 10 counts as 12/10 (120%). A normal assignment with 0 points possible and extra credit scored 0 are 'no_points'. 22/20 = 110.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 41,
+            "category_id": 1,
+            "score": "12",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 42,
+            "category_id": 1,
+            "score": "5",
+            "max_value": 0,
+            "points_possible": 0
+          },
+          {
+            "id": 43,
+            "category_id": 1,
+            "score": "10",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 44,
+            "category_id": 1,
+            "score": "0",
+            "max_value": 5,
+            "points_possible": 0,
+            "weight": 5,
+            "is_extra_credit": true
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 110,
+        "points_earned": 22,
+        "points_possible": 20,
+        "statuses": {
+          "41": "counted",
+          "42": "no_points",
+          "43": "counted",
+          "44": "no_points"
+        }
+      }
+    },
+    {
+      "name": "unweighted_extra_credit_only_course",
+      "note": "Only extra credit: nothing has points possible, so the grade is N/A even with points earned.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 51,
+            "category_id": 1,
+            "score": "5",
+            "max_value": 5,
+            "points_possible": 0,
+            "weight": 5,
+            "is_extra_credit": true
+          }
+        ],
+        "mark_scale": {
+          "id": 1,
+          "name": "Letter",
+          "max": 100,
+          "ranges": [
+            {
+              "score": "A",
+              "low_score": 90,
+              "high_score": 100
+            },
+            {
+              "score": "B",
+              "low_score": 80,
+              "high_score": 89.99
+            },
+            {
+              "score": "C",
+              "low_score": 70,
+              "high_score": 79.99
+            },
+            {
+              "score": "F",
+              "low_score": 0,
+              "high_score": 69.99
+            }
+          ]
+        }
+      },
+      "expected": {
+        "percentage": null,
+        "mark": null,
+        "points_earned": 5,
+        "points_possible": 0,
+        "statuses": {
+          "51": "counted"
+        }
+      }
+    },
+    {
+      "name": "weighted_extra_credit_inside_regular_category",
+      "note": "Extra credit in Homework lifts it to (8+2)/10 = 100%; Tests 70%. 0.4*100 + 0.6*70 = 82.",
+      "input": {
+        "is_weighting_on": true,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 40,
+            "drop_scores": 0
+          },
+          {
+            "id": 2,
+            "name": "Tests",
+            "weight": 60,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 61,
+            "category_id": 1,
+            "score": "8",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 62,
+            "category_id": 1,
+            "score": "2",
+            "max_value": 2,
+            "points_possible": 0,
+            "weight": 2,
+            "is_extra_credit": true
+          },
+          {
+            "id": 63,
+            "category_id": 2,
+            "score": "70",
+            "max_value": 100,
+            "points_possible": 100
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 82,
+        "total_weight": 100,
+        "categories": {
+          "1": 100,
+          "2": 70
+        }
+      }
+    },
+    {
+      "name": "weighted_weights_not_summing_to_100",
+      "note": "Weights 30 + 30 are rescaled: (0.9*30 + 0.6*30) / 60 = 75; each is 50% of the grade.",
+      "input": {
+        "is_weighting_on": true,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Classwork",
+            "weight": 30,
+            "drop_scores": 0
+          },
+          {
+            "id": 2,
+            "name": "Quizzes",
+            "weight": 30,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 71,
+            "category_id": 1,
+            "score": "9",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 72,
+            "category_id": 2,
+            "score": "6",
+            "max_value": 10,
+            "points_possible": 10
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 75,
+        "total_weight": 60,
+        "normalized_weights": {
+          "1": 50,
+          "2": 50
+        }
+      }
+    },
+    {
+      "name": "weighted_all_zero_weights_synergy_quirk",
+      "note": "Weighted with every active weight 0: Synergy reports 0, not the points average.",
+      "input": {
+        "is_weighting_on": true,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Classwork",
+            "weight": 0,
+            "drop_scores": 0
+          },
+          {
+            "id": 2,
+            "name": "Quizzes",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 81,
+            "category_id": 1,
+            "score": "9",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 82,
+            "category_id": 2,
+            "score": "5",
+            "max_value": 10,
+            "points_possible": 10
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 0,
+        "total_weight": 0,
+        "normalized_weights": {
+          "1": null,
+          "2": null
+        },
+        "categories": {
+          "1": 90,
+          "2": 50
+        }
+      }
+    },
+    {
+      "name": "weighted_undeclared_category_has_no_weight",
+      "note": "Category 9 is referenced but missing from the class metadata: weight 0, so it does not move the weighted grade (80).",
+      "input": {
+        "is_weighting_on": true,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 100,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 91,
+            "category_id": 1,
+            "score": "8",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 92,
+            "category_id": 9,
+            "score": "0",
+            "max_value": 10,
+            "points_possible": 10
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 80,
+        "total_weight": 100,
+        "categories": {
+          "1": 80,
+          "9": 0
+        },
+        "normalized_weights": {
+          "1": 100,
+          "9": 0
+        }
+      }
+    },
+    {
+      "name": "drop_more_than_graded_empties_category",
+      "note": "Drop 2 with only 2 graded quizzes drops both; the empty category is rescaled out (Tests 90% is the grade). The ungraded quiz is never dropped.",
+      "input": {
+        "is_weighting_on": true,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Quizzes",
+            "weight": 50,
+            "drop_scores": 2
+          },
+          {
+            "id": 2,
+            "name": "Tests",
+            "weight": 50,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 101,
+            "category_id": 1,
+            "score": "6",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 102,
+            "category_id": 1,
+            "score": "8",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 103,
+            "category_id": 1,
+            "score": null,
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 104,
+            "category_id": 2,
+            "score": "45",
+            "max_value": 50,
+            "points_possible": 50
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 90,
+        "total_weight": 50,
+        "categories": {
+          "1": null,
+          "2": 90
+        },
+        "normalized_weights": {
+          "1": null,
+          "2": 100
+        },
+        "statuses": {
+          "101": "dropped",
+          "102": "dropped",
+          "103": "ungraded",
+          "104": "counted"
+        }
+      }
+    },
+    {
+      "name": "drop_full_tie_lower_id",
+      "note": "Equal percent, points possible and due date: the lower id drops, whatever the input order. (8+10)/20 = 90.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Quizzes",
+            "weight": 0,
+            "drop_scores": 1
+          }
+        ],
+        "assignments": [
+          {
+            "id": 112,
+            "category_id": 1,
+            "score": "8",
+            "max_value": 10,
+            "points_possible": 10,
+            "due_date": "2026-09-01"
+          },
+          {
+            "id": 111,
+            "category_id": 1,
+            "score": "8",
+            "max_value": 10,
+            "points_possible": 10,
+            "due_date": "2026-09-01"
+          },
+          {
+            "id": 113,
+            "category_id": 1,
+            "score": "10",
+            "max_value": 10,
+            "points_possible": 10,
+            "due_date": "2026-09-02"
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 90,
+        "statuses": {
+          "111": "dropped",
+          "112": "counted",
+          "113": "counted"
+        }
+      }
+    },
+    {
+      "name": "drop_skips_zero_point_and_extra_credit",
+      "note": "Drop 1: the 0-point item (no_points) and the extra credit (50%) are skipped, so the 60% quiz drops. (9 + 1 extra) / 10 = 100.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Quizzes",
+            "weight": 0,
+            "drop_scores": 1
+          }
+        ],
+        "assignments": [
+          {
+            "id": 121,
+            "category_id": 1,
+            "score": "0",
+            "max_value": 0,
+            "points_possible": 0
+          },
+          {
+            "id": 122,
+            "category_id": 1,
+            "score": "1",
+            "max_value": 2,
+            "points_possible": 0,
+            "weight": 2,
+            "is_extra_credit": true
+          },
+          {
+            "id": 123,
+            "category_id": 1,
+            "score": "6",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 124,
+            "category_id": 1,
+            "score": "9",
+            "max_value": 10,
+            "points_possible": 10
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 100,
+        "points_earned": 10,
+        "points_possible": 10,
+        "statuses": {
+          "121": "no_points",
+          "122": "counted",
+          "123": "dropped",
+          "124": "counted"
+        }
+      }
+    },
+    {
+      "name": "late_penalty_full_partial_and_on_missing",
+      "note": "100% penalty leaves 0 (still counted); 10% penalty on 10/10 leaves 9; a missing assignment is 0 whatever its penalty. 9/30 = 30.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 131,
+            "category_id": 1,
+            "score": "10",
+            "max_value": 10,
+            "points_possible": 10,
+            "penalty_pct": 100
+          },
+          {
+            "id": 132,
+            "category_id": 1,
+            "score": "10",
+            "max_value": 10,
+            "points_possible": 10,
+            "penalty_pct": 10
+          },
+          {
+            "id": 133,
+            "category_id": 1,
+            "score": null,
+            "max_value": 10,
+            "points_possible": 10,
+            "is_missing": true,
+            "penalty_pct": 50
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 30,
+        "points_earned": 9,
+        "points_possible": 30,
+        "statuses": {
+          "131": "counted",
+          "132": "counted",
+          "133": "counted"
+        }
+      }
+    },
+    {
+      "name": "rounding_one_place_on",
+      "note": "2/3 rounded to 1 place: 66.7.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 1,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 141,
+            "category_id": 1,
+            "score": "2",
+            "max_value": 3,
+            "points_possible": 3
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 66.7
+      }
+    },
+    {
+      "name": "rounding_one_place_off",
+      "note": "2/3 truncated to 1 place: 66.6.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": false,
+        "percentage_rounding_places": 1,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 151,
+            "category_id": 1,
+            "score": "2",
+            "max_value": 3,
+            "points_possible": 3
+          }
+        ]
+      },
+      "expected": {
+        "percentage": 66.6
+      }
+    },
+    {
+      "name": "rounding_off_zero_places_never_rounds_up",
+      "note": "89.999 truncated to 0 places is 89, a B, not an A.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": false,
+        "percentage_rounding_places": 0,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 161,
+            "category_id": 1,
+            "score": "89.999",
+            "max_value": 100,
+            "points_possible": 100
+          }
+        ],
+        "mark_scale": {
+          "id": 1,
+          "name": "Letter",
+          "max": 100,
+          "ranges": [
+            {
+              "score": "A",
+              "low_score": 90,
+              "high_score": 100
+            },
+            {
+              "score": "B",
+              "low_score": 80,
+              "high_score": 89.99
+            },
+            {
+              "score": "C",
+              "low_score": 70,
+              "high_score": 79.99
+            },
+            {
+              "score": "F",
+              "low_score": 0,
+              "high_score": 69.99
+            }
+          ]
+        }
+      },
+      "expected": {
+        "percentage": 89,
+        "mark": "B"
+      }
+    },
+    {
+      "name": "mark_rounding_on_rounds_before_lookup",
+      "note": "89.6 at 2 places, then mark rounding to 0 places gives 90, an A.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 171,
+            "category_id": 1,
+            "score": "448",
+            "max_value": 500,
+            "points_possible": 500
+          }
+        ],
+        "mark_rounding_on": true,
+        "mark_rounding_places": 0,
+        "mark_scale": {
+          "id": 1,
+          "name": "Letter",
+          "max": 100,
+          "ranges": [
+            {
+              "score": "A",
+              "low_score": 90,
+              "high_score": 100
+            },
+            {
+              "score": "B",
+              "low_score": 80,
+              "high_score": 89.99
+            },
+            {
+              "score": "C",
+              "low_score": 70,
+              "high_score": 79.99
+            },
+            {
+              "score": "F",
+              "low_score": 0,
+              "high_score": 69.99
+            }
+          ]
+        }
+      },
+      "expected": {
+        "percentage": 90,
+        "mark": "A"
+      }
+    },
+    {
+      "name": "mark_rounding_off_keeps_places",
+      "note": "Same 89.6 without mark rounding stays 89.6, a B.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 181,
+            "category_id": 1,
+            "score": "448",
+            "max_value": 500,
+            "points_possible": 500
+          }
+        ],
+        "mark_scale": {
+          "id": 1,
+          "name": "Letter",
+          "max": 100,
+          "ranges": [
+            {
+              "score": "A",
+              "low_score": 90,
+              "high_score": 100
+            },
+            {
+              "score": "B",
+              "low_score": 80,
+              "high_score": 89.99
+            },
+            {
+              "score": "C",
+              "low_score": 70,
+              "high_score": 79.99
+            },
+            {
+              "score": "F",
+              "low_score": 0,
+              "high_score": 69.99
+            }
+          ]
+        }
+      },
+      "expected": {
+        "percentage": 89.6,
+        "mark": "B"
+      }
+    },
+    {
+      "name": "official_matches_exactly",
+      "note": "StudentVUE says 86 and Raven computes 86: no mismatch.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 1,
+            "category_id": 1,
+            "score": "43",
+            "max_value": 50,
+            "points_possible": 50
+          },
+          {
+            "id": 2,
+            "category_id": 1,
+            "score": "43",
+            "max_value": 50,
+            "points_possible": 50
+          }
+        ]
+      },
+      "official_percentage": 86,
+      "expected": {
+        "percentage": 86,
+        "mismatch": false,
+        "mismatch_delta": 0
+      }
+    },
+    {
+      "name": "official_within_tolerance",
+      "note": "0.05 points apart is within MISMATCH_TOLERANCE_PCT: no mismatch.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 1,
+            "category_id": 1,
+            "score": "43",
+            "max_value": 50,
+            "points_possible": 50
+          },
+          {
+            "id": 2,
+            "category_id": 1,
+            "score": "43",
+            "max_value": 50,
+            "points_possible": 50
+          }
+        ]
+      },
+      "official_percentage": 86.05,
+      "expected": {
+        "mismatch": false,
+        "mismatch_delta": -0.05
+      }
+    },
+    {
+      "name": "official_just_outside_tolerance",
+      "note": "0.06 points apart is a mismatch.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 1,
+            "category_id": 1,
+            "score": "43",
+            "max_value": 50,
+            "points_possible": 50
+          },
+          {
+            "id": 2,
+            "category_id": 1,
+            "score": "43",
+            "max_value": 50,
+            "points_possible": 50
+          }
+        ]
+      },
+      "official_percentage": 86.06,
+      "expected": {
+        "mismatch": true,
+        "mismatch_delta": -0.06
+      }
+    },
+    {
+      "name": "official_unrounded_vs_zero_places",
+      "note": "Class rounds to 0 places (67) but StudentVUE reports the unrounded 66.6667: it matches the unrounded calculation, so no mismatch.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 0,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 191,
+            "category_id": 1,
+            "score": "2",
+            "max_value": 3,
+            "points_possible": 3
+          }
+        ]
+      },
+      "official_percentage": 66.6667,
+      "expected": {
+        "percentage": 67,
+        "mismatch": false,
+        "mismatch_delta": 0.3333
+      }
+    },
+    {
+      "name": "official_hidden_teacher_adjustment",
+      "note": "Raven computes 86 but StudentVUE shows 91.5 (a hidden adjustment or curve): mismatch.",
+      "input": {
+        "is_weighting_on": true,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 40,
+            "drop_scores": 0
+          },
+          {
+            "id": 2,
+            "name": "Tests",
+            "weight": 60,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 201,
+            "category_id": 1,
+            "score": "8",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 202,
+            "category_id": 2,
+            "score": "90",
+            "max_value": 100,
+            "points_possible": 100
+          }
+        ]
+      },
+      "official_percentage": 91.5,
+      "expected": {
+        "percentage": 86,
+        "mismatch": true,
+        "mismatch_delta": -5.5
+      }
+    },
+    {
+      "name": "official_reflects_unexposed_drop_rule",
+      "note": "The portal did not expose the drop rule, so Raven counts all three (80) while StudentVUE dropped the 5/10 (95): mismatch.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Quizzes",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 211,
+            "category_id": 1,
+            "score": "5",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 212,
+            "category_id": 1,
+            "score": "9",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 213,
+            "category_id": 1,
+            "score": "10",
+            "max_value": 10,
+            "points_possible": 10
+          }
+        ]
+      },
+      "official_percentage": 95,
+      "expected": {
+        "percentage": 80,
+        "mismatch": true,
+        "mismatch_delta": -15
+      }
+    },
+    {
+      "name": "official_missing_but_calculated",
+      "note": "StudentVUE shows no percent while Raven computes 86: mismatch with no delta.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 1,
+            "category_id": 1,
+            "score": "43",
+            "max_value": 50,
+            "points_possible": 50
+          },
+          {
+            "id": 2,
+            "category_id": 1,
+            "score": "43",
+            "max_value": 50,
+            "points_possible": 50
+          }
+        ]
+      },
+      "official_percentage": null,
+      "expected": {
+        "mismatch": true,
+        "mismatch_delta": null
+      }
+    },
+    {
+      "name": "official_and_calculated_both_missing",
+      "note": "Nothing graded and StudentVUE shows nothing: they agree.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 221,
+            "category_id": 1,
+            "score": null,
+            "max_value": 10,
+            "points_possible": 10
+          }
+        ]
+      },
+      "official_percentage": null,
+      "expected": {
+        "percentage": null,
+        "mismatch": false,
+        "mismatch_delta": null
+      }
+    },
+    {
+      "name": "official_present_calculated_missing",
+      "note": "StudentVUE shows 100 but Raven can't compute one (only extra credit): mismatch.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 231,
+            "category_id": 1,
+            "score": "5",
+            "max_value": 5,
+            "points_possible": 0,
+            "weight": 5,
+            "is_extra_credit": true
+          }
+        ]
+      },
+      "official_percentage": 100,
+      "expected": {
+        "percentage": null,
+        "mismatch": true,
+        "mismatch_delta": null
+      }
+    },
+    {
+      "name": "target_weighted_new_final_honors_rounding",
+      "note": "HW 90% (40), Tests 80/100 (60) = 84. A new 100-point test for an 85: Tests needs 81.66%, i.e. 83.32 (84.996 rounds to 85.00 at 2 places; 83.31 gives 84.99).",
+      "input": {
+        "is_weighting_on": true,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 40,
+            "drop_scores": 0
+          },
+          {
+            "id": 2,
+            "name": "Tests",
+            "weight": 60,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 241,
+            "category_id": 1,
+            "score": "9",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 242,
+            "category_id": 2,
+            "score": "80",
+            "max_value": 100,
+            "points_possible": 100
+          }
+        ]
+      },
+      "official_percentage": 84,
+      "target": {
+        "assignment": {
+          "kind": "new",
+          "id": 999,
+          "category_id": 2,
+          "points_possible": 100
+        },
+        "percent": 85
+      },
+      "expected": {
+        "percentage": 84,
+        "mismatch": false,
+        "target": {
+          "status": "needed",
+          "required_points": 83.32
+        }
+      }
+    },
+    {
+      "name": "target_points_existing_final_truncated",
+      "note": "Total points, truncated: 170/200 now, final out of 100. An 88 needs (170 + x)/300 >= 0.88, x = 94 (93.99 truncates to 87.99).",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": false,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 201,
+            "category_id": 1,
+            "score": "170",
+            "max_value": 200,
+            "points_possible": 200
+          },
+          {
+            "id": 202,
+            "category_id": 1,
+            "score": null,
+            "max_value": 100,
+            "points_possible": 100
+          }
+        ]
+      },
+      "official_percentage": 85,
+      "target": {
+        "assignment": {
+          "kind": "existing",
+          "id": 202
+        },
+        "percent": 88
+      },
+      "expected": {
+        "percentage": 85,
+        "mismatch": false,
+        "target": {
+          "status": "needed",
+          "required_points": 94
+        }
+      }
+    },
+    {
+      "name": "target_impossible_above_full_points",
+      "note": "A 99 would need more than 100/100 on the final: impossible.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": false,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 201,
+            "category_id": 1,
+            "score": "170",
+            "max_value": 200,
+            "points_possible": 200
+          },
+          {
+            "id": 202,
+            "category_id": 1,
+            "score": null,
+            "max_value": 100,
+            "points_possible": 100
+          }
+        ]
+      },
+      "official_percentage": 85,
+      "target": {
+        "assignment": {
+          "kind": "existing",
+          "id": 202
+        },
+        "percent": 99
+      },
+      "expected": {
+        "mismatch": false,
+        "target": {
+          "status": "impossible",
+          "required_points": null
+        }
+      }
+    },
+    {
+      "name": "target_already_reached_at_zero",
+      "note": "A 50 holds even with 0 on the final (170/300 = 56.66): reached, 0 needed.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": false,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 201,
+            "category_id": 1,
+            "score": "170",
+            "max_value": 200,
+            "points_possible": 200
+          },
+          {
+            "id": 202,
+            "category_id": 1,
+            "score": null,
+            "max_value": 100,
+            "points_possible": 100
+          }
+        ]
+      },
+      "official_percentage": 85,
+      "target": {
+        "assignment": {
+          "kind": "existing",
+          "id": 202
+        },
+        "percent": 50
+      },
+      "expected": {
+        "mismatch": false,
+        "target": {
+          "status": "reached",
+          "required_points": 0
+        }
+      }
+    },
+    {
+      "name": "target_refused_on_mismatch",
+      "note": "StudentVUE shows 90 but Raven computes 85: the solver refuses a number.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": false,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 201,
+            "category_id": 1,
+            "score": "170",
+            "max_value": 200,
+            "points_possible": 200
+          },
+          {
+            "id": 202,
+            "category_id": 1,
+            "score": null,
+            "max_value": 100,
+            "points_possible": 100
+          }
+        ]
+      },
+      "official_percentage": 90,
+      "target": {
+        "assignment": {
+          "kind": "existing",
+          "id": 202
+        },
+        "percent": 88
+      },
+      "expected": {
+        "mismatch": true,
+        "mismatch_delta": -5,
+        "target": {
+          "status": "uncertain",
+          "required_points": null
+        }
+      }
+    },
+    {
+      "name": "target_drop_dip_needs_guaranteed_score",
+      "note": "Drop 1: 5/10 and 100/100 (the 5/10 drops: 100% now), then a new 1000-point item. Under 50% the new item is the one dropped (105/110 = 95.45%); above 50% the 5/10 drops and the grade is (100 + x)/1100. A 90 is guaranteed only from x = 890, not from 0.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": false,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Quizzes",
+            "weight": 0,
+            "drop_scores": 1
+          }
+        ],
+        "assignments": [
+          {
+            "id": 251,
+            "category_id": 1,
+            "score": "5",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 252,
+            "category_id": 1,
+            "score": "100",
+            "max_value": 100,
+            "points_possible": 100
+          }
+        ]
+      },
+      "official_percentage": 100,
+      "target": {
+        "assignment": {
+          "kind": "new",
+          "id": 999,
+          "category_id": 1,
+          "points_possible": 1000
+        },
+        "percent": 90
+      },
+      "expected": {
+        "percentage": 100,
+        "mismatch": false,
+        "target": {
+          "status": "needed",
+          "required_points": 890
+        }
+      }
+    },
+    {
+      "name": "target_existing_extra_credit",
+      "note": "16/20 plus an ungraded extra credit worth 5: a 90 needs (16 + x)/20 >= 0.9, x = 2 of 5.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 261,
+            "category_id": 1,
+            "score": "16",
+            "max_value": 20,
+            "points_possible": 20
+          },
+          {
+            "id": 262,
+            "category_id": 1,
+            "score": null,
+            "max_value": 5,
+            "points_possible": 0,
+            "weight": 5,
+            "is_extra_credit": true
+          }
+        ]
+      },
+      "official_percentage": 80,
+      "target": {
+        "assignment": {
+          "kind": "existing",
+          "id": 262
+        },
+        "percent": 90
+      },
+      "expected": {
+        "percentage": 80,
+        "mismatch": false,
+        "target": {
+          "status": "needed",
+          "required_points": 2
+        }
+      }
+    },
+    {
+      "name": "target_zero_weight_category_reached",
+      "note": "Weighted; the new item goes in a 0-weight category, so it cannot move the 90 and an 85 is already reached.",
+      "input": {
+        "is_weighting_on": true,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Tests",
+            "weight": 100,
+            "drop_scores": 0
+          },
+          {
+            "id": 2,
+            "name": "Practice",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 271,
+            "category_id": 1,
+            "score": "9",
+            "max_value": 10,
+            "points_possible": 10
+          }
+        ]
+      },
+      "official_percentage": 90,
+      "target": {
+        "assignment": {
+          "kind": "new",
+          "id": 999,
+          "category_id": 2,
+          "points_possible": 10
+        },
+        "percent": 85
+      },
+      "expected": {
+        "percentage": 90,
+        "mismatch": false,
+        "target": {
+          "status": "reached",
+          "required_points": 0
+        }
+      }
+    },
+    {
+      "name": "target_not_for_grading_unavailable",
+      "note": "A not-for-grading assignment can't move the grade: no answer.",
+      "input": {
+        "is_weighting_on": false,
+        "percentage_rounding_on": true,
+        "percentage_rounding_places": 2,
+        "categories": [
+          {
+            "id": 1,
+            "name": "Homework",
+            "weight": 0,
+            "drop_scores": 0
+          }
+        ],
+        "assignments": [
+          {
+            "id": 281,
+            "category_id": 1,
+            "score": "8",
+            "max_value": 10,
+            "points_possible": 10
+          },
+          {
+            "id": 282,
+            "category_id": 1,
+            "score": null,
+            "max_value": 10,
+            "points_possible": 10,
+            "is_for_grading": false
+          }
+        ]
+      },
+      "official_percentage": 80,
+      "target": {
+        "assignment": {
+          "kind": "existing",
+          "id": 282
+        },
+        "percent": 90
+      },
+      "expected": {
+        "mismatch": false,
+        "target": {
+          "status": "unavailable",
+          "required_points": null
+        }
       }
     }
   ]
