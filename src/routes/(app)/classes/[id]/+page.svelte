@@ -29,6 +29,8 @@
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { runDevManualAudit } from '$lib/api/classroom';
 	import AnnouncementsPanel from '$lib/components/classroom/AnnouncementsPanel.svelte';
+	import ContextualPrompt from '$lib/components/ContextualPrompt.svelte';
+	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import ClassroomUnlinked from '$lib/components/classroom/ClassroomUnlinked.svelte';
 	import ClassworkPanel from '$lib/components/classroom/ClassworkPanel.svelte';
 	import FilterMenu from '$lib/components/FilterMenu.svelte';
@@ -754,6 +756,18 @@
 		class="panel stack"
 		style:--accent={accent}
 	>
+		<!-- Classroom offer beside missing work (#46); desktop only, and only while Classroom isn't connected. -->
+		<ContextualPrompt
+			only="classroom"
+			facts={{
+				mingaConnected: null,
+				flextime: null,
+				classroomConnected: classroomStore.connected ? true : classroomStore.notConnected ? false : null,
+				studentVueClasses: studentVueStore.courses.filter((c) => c.source === 'sv').length,
+				missingCount: data.assignments.filter((a) => a.is_missing).length
+			}}
+		/>
+
 		<!-- Grading period, filter and suggestions. -->
 		<div class="grades-toolbar">
 			{#if data.periods.length > 1}

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { dismissNextSteps } from '$lib/api/auth';
+	import { recordFunnelEvent } from '$lib/api/funnel';
 	import { getMingaStatus } from '$lib/api/minga';
 	import { loadPush } from '$lib/push/subscription';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
@@ -8,6 +9,8 @@
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { shouldShowNextSteps, type NextStepsState } from '$lib/classes/nextSteps';
+	import ClassroomSetupCard from './classroom/ClassroomSetupCard.svelte';
+	import InstallHelp from './InstallHelp.svelte';
 	import Modal from './Modal.svelte';
 
 	/** Omits the Connect Google Classroom row (the page shows its own setup card). */
@@ -21,6 +24,8 @@
 	let mingaConnected = $state<boolean | null>(null);
 	let pushSubscribed = $state<boolean | null>(null);
 	let installHelp = $state(false);
+	/** Phones can't set up Classroom, so the row opens the "send me this link" help instead. */
+	let classroomHandoff = $state(false);
 
 	onMount(() => {
 		if (dismissed) return;
@@ -49,7 +54,10 @@
 			classroom: hideClassroom || classroomStore.connected,
 			minga: mingaConnected,
 			notifications: pushSubscribed,
-			installed: uiStore.installed
+			// Standalone ticks it by itself; older iOS Home Screen apps only set `navigator.standalone`.
+			installed:
+				uiStore.installed ||
+				(typeof navigator !== 'undefined' && (navigator as Navigator & { standalone?: boolean }).standalone === true)
 		};
 	});
 
@@ -77,6 +85,7 @@
 	async function commitDismiss() {
 		try {
 			await dismissNextSteps();
+			recordFunnelEvent('next_steps_dismissed');
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
 			// Not saved: the card comes back with a note, and the next dismissal tries again.
@@ -146,12 +155,13 @@
 							</span>
 							{@render chevronRight()}
 						</a>
-						<div class="step-row disabled mobile-only" aria-disabled="true">
+						<button type="button" class="step-row mobile-only" aria-haspopup="dialog" onclick={() => (classroomHandoff = true)}>
 							<span class="step-left">
 								{@render checkbox(false)}
-								<span class="step-label">Connect Google Classroom (on a computer)</span>
+								<span class="step-label">Connect Google Classroom</span>
 							</span>
-						</div>
+							{@render chevronRight()}
+						</button>
 					{/if}
 				</li>
 			{/if}
@@ -185,7 +195,7 @@
 						</span>
 					</div>
 				{:else}
-					<button type="button" class="step-row" onclick={install}>
+					<button type="button" class="step-row" aria-haspopup={uiStore.installPrompt ? undefined : 'dialog'} onclick={install}>
 						<span class="step-left">
 							{@render checkbox(false)}
 							<span class="step-label">Install Raven</span>
@@ -200,11 +210,13 @@
 
 {#if installHelp}
 	<Modal title="Install Raven" width="narrow" onClose={() => (installHelp = false)}>
-		<ul class="install-steps">
-			<li><strong>iPhone or iPad:</strong> tap Share, then <strong>Add to Home Screen</strong>.</li>
-			<li><strong>Chrome or Edge:</strong> open the browser menu and choose <strong>Install Raven</strong>.</li>
-			<li><strong>Safari on a Mac:</strong> choose <strong>File → Add to Dock</strong>.</li>
-		</ul>
+		<InstallHelp onInstalled={() => (installHelp = false)} />
+	</Modal>
+{/if}
+
+{#if classroomHandoff}
+	<Modal title="Connect Google Classroom" width="narrow" onClose={() => (classroomHandoff = false)}>
+		<ClassroomSetupCard bare />
 	</Modal>
 {/if}
 
@@ -289,13 +301,8 @@
 		color: var(--color-primary);
 	}
 
-	.step-row.done,
-	.step-row.disabled {
+	.step-row.done {
 		color: var(--color-on-surface-variant);
-	}
-
-	.step-row.disabled {
-		cursor: default;
 	}
 
 	div.step-row.done {
@@ -345,15 +352,6 @@
 
 	.mobile-only {
 		display: flex;
-	}
-
-	.install-steps {
-		margin: 0;
-		padding-left: 1.2em;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-sm);
-		font-size: 14px;
 	}
 
 	@media (min-width: 640px) {

@@ -17,3 +17,8 @@ export function savePushSubscription(body: PushSubscriptionBody): Promise<void> 
 export function deletePushSubscription(endpoint: string, signal?: AbortSignal): Promise<void> {
 	return apiRequest('/api/v1/push/subscription', { method: 'DELETE', body: { endpoint }, signal });
 }
+
+export function sendClassroomHandoffPush(excludeEndpoint?: string): Promise<{ sent: number }> {
+	const body = excludeEndpoint ? { exclude_endpoint: excludeEndpoint } : {};
+	return apiRequest('/api/v1/push/handoff', { method: 'POST', body });
+}
