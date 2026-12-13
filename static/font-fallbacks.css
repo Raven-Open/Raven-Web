@@ -1,0 +1,59 @@
+/* Metric-adjusted local fallbacks for the self-hosted faces, so first paint doesn't
+ * shift when Commissioner, Red Hat Display and Spline Sans Mono swap in.
+ * Computed from the @fontsource latin 400/700 files against Arial / Arial Bold /
+ * Courier New (Liberation and Arimo/Cousine are metric-compatible). local() only:
+ * no download, and font-display stays swap on the real faces (never optional).
+ * Put the fallback name right after the real family in tokens.css's --font-* stacks. */
+
+@font-face {
+	font-family: 'Commissioner Fallback';
+	font-style: normal;
+	font-weight: 100 600;
+	src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Arimo'), local('Helvetica');
+	size-adjust: 101.45%;
+	ascent-override: 100.25%;
+	descent-override: 20.31%;
+	line-gap-override: 0%;
+}
+@font-face {
+	font-family: 'Commissioner Fallback';
+	font-style: normal;
+	font-weight: 700 900;
+	src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Arimo Bold'), local('Helvetica Bold');
+	size-adjust: 95.2%;
+	ascent-override: 106.82%;
+	descent-override: 21.64%;
+	line-gap-override: 0%;
+}
+
+@font-face {
+	font-family: 'Red Hat Display Fallback';
+	font-style: normal;
+	font-weight: 100 600;
+	src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Arimo'), local('Helvetica');
+	size-adjust: 99.43%;
+	ascent-override: 102.39%;
+	descent-override: 30.68%;
+	line-gap-override: 0%;
+}
+@font-face {
+	font-family: 'Red Hat Display Fallback';
+	font-style: normal;
+	font-weight: 700 900;
+	src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Arimo Bold'), local('Helvetica Bold');
+	size-adjust: 96.73%;
+	ascent-override: 105.24%;
+	descent-override: 31.53%;
+	line-gap-override: 0%;
+}
+
+@font-face {
+	font-family: 'Spline Sans Mono Fallback';
+	font-style: normal;
+	font-weight: 100 900;
+	src: local('Courier New'), local('CourierNewPSMT'), local('Liberation Mono'), local('Cousine'), local('Courier');
+	size-adjust: 99.98%;
+	ascent-override: 96.37%;
+	descent-override: 23.65%;
+	line-gap-override: 0%;
+}
