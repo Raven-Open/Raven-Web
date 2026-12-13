@@ -13,6 +13,7 @@ import { applyAppBadge } from '$lib/pwa/badge';
 import { clearRealGradesSeen } from '$lib/push/prompt';
 import { removePush } from '$lib/push/subscription';
 import { classroomStore } from '$lib/stores/classroom.svelte';
+import { ignoredDueStore } from '$lib/stores/ignoredDue.svelte';
 import { notificationsStore } from '$lib/stores/notifications.svelte';
 import { studentVueStore } from '$lib/stores/studentvue.svelte';
 import { todayStore } from '$lib/stores/today.svelte';
@@ -62,6 +63,7 @@ class AuthStore {
 			this.persistent = profile.session_persistent ?? this.persistent;
 			this.remember(profile);
 			privacyStore.hydrateFromUser(profile, this.persistent);
+			ignoredDueStore.syncUser(profile.id);
 			uiStore.recordStandaloneLaunch();
 			return profile;
 		} catch (err) {
@@ -90,6 +92,7 @@ class AuthStore {
 		this.persistent = options?.persistent ?? profile.session_persistent ?? this.persistent;
 		this.remember(profile);
 		privacyStore.hydrateFromUser(profile, this.persistent);
+		ignoredDueStore.syncUser(profile.id);
 	}
 
 	/** Updates fields of the signed-in user after the server accepted the change. */
@@ -122,6 +125,7 @@ class AuthStore {
 		classroomStore.reset();
 		notificationsStore.reset();
 		todayStore.reset();
+		ignoredDueStore.reset();
 		clearRealGradesSeen();
 		void applyAppBadge(0);
 	}

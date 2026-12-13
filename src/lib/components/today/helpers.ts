@@ -4,6 +4,14 @@
  * percentage or a letter, and never "Booked" unless Minga confirmed it.
  */
 
+import {
+	addDays,
+	formatFullDateLabel,
+	isAssessmentTitle,
+	toSchoolDateKey,
+	weekdayOf
+} from './weekAhead.ts';
+
 export type DueBucket = 'overdue' | 'today' | 'tomorrow' | 'later';
 
 /** The few fields of a merged due item Today reads. */
@@ -66,13 +74,102 @@ export function isTodayClear(items: readonly DueItemLike[]): boolean {
 
 export const EMPTY_MESSAGE = 'Nothing due today or tomorrow.';
 
-/** "3:00 PM" for today and tomorrow, "Mon" for an overdue item. */
+/** "3:00 PM" for today and tomorrow, "Mon" for an overdue item. Date-only strings skip misleading times. */
 export function formatDueTime(dueAt: string | null, bucket: DueBucket): string {
 	if (!dueAt) return '';
-	const d = new Date(dueAt);
+	const trimmed = dueAt.trim();
+	const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+	if (dateOnly) {
+		if (bucket === 'overdue') {
+			return weekdayOf(trimmed);
+		}
+		return '';
+	}
+	const d = new Date(trimmed);
 	if (Number.isNaN(d.getTime())) return '';
 	if (bucket === 'overdue') return d.toLocaleDateString('en-US', { weekday: 'short' });
 	return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+export interface ProjectedToday<T extends DueItemLike = DueItemLike> {
+	isToday: boolean;
+	heading: string;
+	groups: TodayGroup<T>[];
+	summary: string;
+	isClear: boolean;
+}
+
+/**
+ * Projects Today's due list for real today or a clicked day from Week Ahead.
+ * When `selectedDateKey` is null or matches `todayDateKey`, returns normal Overdue / Today / Tomorrow.
+ * When another day `D` is selected, shows items due on `D` and `D + 1` as if `D` were today.
+ */
+export function projectTodayForDate<T extends DueItemLike>(
+	items: readonly T[],
+	selectedDateKey: string | null,
+	todayDateKey: string
+): ProjectedToday<T> {
+	if (!selectedDateKey || selectedDateKey === todayDateKey) {
+		const groups = groupDue(items);
+		return {
+			isToday: true,
+			heading: 'Today',
+			groups,
+			summary: dueSummary(items),
+			isClear: groups.length === 0
+		};
+	}
+
+	const nextDateKey = addDays(selectedDateKey, 1);
+	const dayFull = formatFullDateLabel(selectedDateKey);
+	const dayShort = weekdayOf(selectedDateKey);
+	const nextShort = weekdayOf(nextDateKey);
+
+	const dayItems = items
+		.filter((i) => toSchoolDateKey(i.due_at) === selectedDateKey)
+		.sort((a, b) => dueMs(a) - dueMs(b));
+	const nextItems = items
+		.filter((i) => toSchoolDateKey(i.due_at) === nextDateKey)
+		.sort((a, b) => dueMs(a) - dueMs(b));
+
+	const groups: TodayGroup<T>[] = [];
+	if (dayItems.length > 0) {
+		groups.push({ bucket: 'today', label: dayFull, items: dayItems });
+	}
+	if (nextItems.length > 0) {
+		groups.push({ bucket: 'tomorrow', label: `Next day · ${nextShort}`, items: nextItems });
+	}
+
+	let summary: string;
+	if (dayItems.length === 0 && nextItems.length === 0) {
+		summary = `Nothing due ${dayShort} or ${nextShort}.`;
+	} else {
+		const parts: string[] = [];
+		if (dayItems.length > 0) {
+			const tests = dayItems.filter((i) => isAssessmentTitle(i.title)).length;
+			const other = dayItems.length - tests;
+			const testWord = tests === 1 ? 'test' : 'tests';
+			if (tests > 0 && other > 0) {
+				parts.push(`${tests} ${testWord} · ${other} other due ${dayShort}`);
+			} else if (tests > 0) {
+				parts.push(`${tests} ${testWord} due ${dayShort}`);
+			} else {
+				parts.push(`${dayItems.length} due ${dayShort}`);
+			}
+		}
+		if (nextItems.length > 0) {
+			parts.push(`${nextItems.length} due ${nextShort}`);
+		}
+		summary = parts.join(' · ');
+	}
+
+	return {
+		isToday: false,
+		heading: dayFull,
+		groups,
+		summary,
+		isClear: groups.length === 0
+	};
 }
 
 /** One plain line summarizing what's due, linking to /due. */

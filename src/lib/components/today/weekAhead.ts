@@ -24,6 +24,13 @@ const weekdayFormatter = new Intl.DateTimeFormat('en-US', {
 	weekday: 'short'
 });
 
+const fullDateFormatter = new Intl.DateTimeFormat('en-US', {
+	timeZone: 'UTC',
+	weekday: 'long',
+	month: 'short',
+	day: 'numeric'
+});
+
 export interface WeekAheadItemLike {
 	title: string;
 	due_at: string | null;
@@ -82,7 +89,7 @@ export function toSchoolDateKey(value: string | null | undefined): string | null
 	return schoolDateFormatter.format(parsed);
 }
 
-function addDays(dateKey: string, days: number): string {
+export function addDays(dateKey: string, days: number): string {
 	const m = DATE_ONLY_RE.exec(dateKey);
 	if (!m) return dateKey;
 	const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + days, 12));
@@ -92,11 +99,19 @@ function addDays(dateKey: string, days: number): string {
 	return `${y}-${mo}-${day}`;
 }
 
-function weekdayOf(dateKey: string): string {
+export function weekdayOf(dateKey: string): string {
 	const m = DATE_ONLY_RE.exec(dateKey);
 	if (!m) return '';
 	const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
 	return weekdayFormatter.format(d);
+}
+
+/** Formats `YYYY-MM-DD` as `"Thursday, Dec 17"` without timezone shifts. */
+export function formatFullDateLabel(dateKey: string): string {
+	const m = DATE_ONLY_RE.exec(dateKey);
+	if (!m) return dateKey;
+	const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
+	return Number.isNaN(d.getTime()) ? dateKey : fullDateFormatter.format(d);
 }
 
 export function formatDaySummary(tests: number, total: number): string {

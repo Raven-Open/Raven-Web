@@ -1,5 +1,13 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
+	import { slide } from 'svelte/transition';
+
+	/** Collapse time for a dismissed card; instant under reduced motion. */
+	const collapse = {
+		get duration() {
+			return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180;
+		}
+	};
 	import {
 		controlLabel,
 		formatUpdated,
@@ -130,9 +138,9 @@
 		</span>
 	{/if}
 {:else if issues.length > 0}
-	<div class="banners">
+	<div class="banners" out:slide={collapse}>
 		{#each issues as issue (issue.id)}
-			<div class="banner" class:error={issue.severity === 'error'} role={issue.severity === 'error' ? 'alert' : 'status'}>
+			<div class="banner" out:slide={collapse} class:error={issue.severity === 'error'} role={issue.severity === 'error' ? 'alert' : 'status'}>
 				<p>
 					<strong>{issue.title}</strong>
 					{issue.reason}

@@ -65,9 +65,9 @@
 					{/if}
 				</span>
 			</div>
-			<button type="button" class="btn btn-secondary btn-sm reset" onclick={onReset}>Reset what-if</button>
+			<button type="button" class="btn btn-secondary btn-sm reset" onclick={onReset}>Reset</button>
 		{:else}
-			<p class="hint type-body-sm muted">Tap a score to try a different one.</p>
+			<p class="hint type-body-sm muted">Change any score below to try it.</p>
 		{/if}
 	</div>
 

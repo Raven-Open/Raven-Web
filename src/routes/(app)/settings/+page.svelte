@@ -1,17 +1,21 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { version as appVersion } from '$app/environment';
 	import { goto } from '$app/navigation';
 	import { getMe, getSessions, resetNextSteps, revokeSession, type SessionInfo } from '$lib/api/auth';
+	import { getDevVersion } from '$lib/api/dev';
 	import { ApiError } from '$lib/api/client';
 	import { errorMessage, goToLogin, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { getClassroomStatus, refreshClassroomCourses, type ClassroomStatus } from '$lib/api/classroom';
 	import { getCourseMatching } from '$lib/api/matching';
 	import { getPushPreferences, updatePushPreferences, type GradeAlertsMode } from '$lib/api/push';
+	import type { PushState } from '$lib/push/subscription';
 	import { VERSION_STORAGE_KEY } from '$lib/pwa/updater';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { themeStore } from '$lib/stores/theme.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
 	import MingaSettings from '$lib/components/flextime/MingaSettings.svelte';
 	import PasswordInput from '$lib/components/PasswordInput.svelte';
 	import SettingsStatus from '$lib/components/SettingsStatus.svelte';
@@ -35,6 +39,8 @@
 	let digestTime = $state('18:00');
 	let pushPrefsError = $state<string | null>(null);
 	let pushPrefsSaving = $state(false);
+	let devicePushState = $state<PushState | null>(null);
+	const gradeAlertsDisabled = $derived(devicePushState !== null && devicePushState !== 'on');
 
 	/** Shows the change at once; if the save fails it goes back and says so. */
 	async function toggleBlur() {
@@ -215,6 +221,44 @@
 		},
 		{ label: 'Run course matching', task: () => getCourseMatching() },
 		{
+			label: 'Get server & PWA versions',
+			task: async () => {
+				const server = await getDevVersion();
+				let versionJson: unknown = null;
+				try {
+					const res = await fetch('/_app/version.json', { cache: 'no-store' });
+					versionJson = res.ok ? await res.json() : { status: res.status };
+				} catch (err) {
+					versionJson = { error: errorMessage(err, 'Failed to fetch version.json') };
+				}
+				let serviceWorker: Record<string, unknown> | null = null;
+				try {
+					if (typeof navigator !== 'undefined' && navigator.serviceWorker) {
+						const reg = await navigator.serviceWorker.getRegistration();
+						if (reg) {
+							const active = reg.active ?? reg.waiting ?? reg.installing;
+							serviceWorker = {
+								scope: reg.scope,
+								state: active?.state ?? null,
+								scriptURL: active?.scriptURL ?? null,
+								hasWaiting: reg.waiting !== null
+							};
+						}
+					}
+				} catch (err) {
+					serviceWorker = { error: errorMessage(err, 'Failed to inspect service worker') };
+				}
+				return {
+					server,
+					pwa: {
+						sveltekit_version: appVersion,
+						version_json: versionJson,
+						service_worker: serviceWorker
+					}
+				};
+			}
+		},
+		{
 			label: 'Clear PWA version key',
 			task: async () => {
 				localStorage.removeItem(VERSION_STORAGE_KEY);
@@ -224,6 +268,7 @@
 	];
 
 	let deleteOpen = $state(false);
+	let deleteModal = $state<ReturnType<typeof Modal> | undefined>();
 	let deletePassword = $state('');
 	let deleting = $state(false);
 	let deleteError = $state<string | null>(null);
@@ -303,14 +348,6 @@
 			</dl>
 		</section>
 
-		<section class="card row" aria-labelledby="attendance-h">
-			<div class="row-text">
-				<h2 id="attendance-h" class="type-subtitle">Attendance</h2>
-				<p class="field-hint">Absences and tardies from StudentVUE.</p>
-			</div>
-			<a href="/attendance" class="btn btn-secondary">Open attendance</a>
-		</section>
-
 		<section class="card row" aria-labelledby="appearance-h">
 			<div class="row-text">
 				<h2 id="appearance-h" class="type-subtitle">Appearance</h2>
@@ -356,13 +393,17 @@
 			{/if}
 		</section>
 
-		<NotificationsControl variant="setting" />
+		<NotificationsControl variant="setting" onStateChange={(s) => (devicePushState = s)} />
 
-		<section class="card stack grade-alerts-card" aria-labelledby="grade-alerts-h">
+		<section class="card stack grade-alerts-card" class:disabled={gradeAlertsDisabled} aria-labelledby="grade-alerts-h">
 			<div class="row grade-alerts-row">
 				<div class="row-text">
 					<h2 id="grade-alerts-h" class="type-subtitle">Grade alerts</h2>
-					<p id="grade-alerts-hint" class="field-hint">Grade alerts show the class name, never scores.</p>
+					<p id="grade-alerts-hint" class="field-hint">
+						{gradeAlertsDisabled
+							? 'Notifications required for grade digests. Notifications are a per-device setting.'
+							: 'Grade alerts show the class name, never scores. Notifications are a per-device setting.'}
+					</p>
 				</div>
 				<div
 					class="segmented"
@@ -370,9 +411,11 @@
 					aria-labelledby="grade-alerts-h"
 					aria-describedby="grade-alerts-hint"
 					aria-busy={pushPrefsSaving}
+					aria-disabled={gradeAlertsDisabled}
 				>
 					<button
 						type="button"
+						disabled={gradeAlertsDisabled}
 						aria-pressed={gradeAlertsMode === 'instant'}
 						onclick={() => setGradeAlertsMode('instant')}
 					>
@@ -380,6 +423,7 @@
 					</button>
 					<button
 						type="button"
+						disabled={gradeAlertsDisabled}
 						aria-pressed={gradeAlertsMode === 'digest'}
 						onclick={() => setGradeAlertsMode('digest')}
 					>
@@ -395,6 +439,7 @@
 						type="time"
 						class="digest-time-input tabular-nums"
 						value={digestTime}
+						disabled={gradeAlertsDisabled}
 						onchange={saveDigestTime}
 					/>
 				</div>
@@ -427,7 +472,7 @@
 				<a href="/settings/classroom" data-sveltekit-preload-data="hover" class="btn btn-secondary btn-sm">
 					Manage<span class="sr-only"> Google Classroom</span>
 				</a>
-			{:else if isDev}
+			{:else if isDev && !uiStore.hideDevButtons}
 				<a href="/settings/classroom" data-sveltekit-preload-data="hover" class="btn btn-dev btn-sm">
 					Set up<span class="sr-only"> Google Classroom</span>
 				</a>
@@ -507,7 +552,7 @@
 		</section>
 
 		{#if deleteOpen}
-			<Modal title="Delete your account?" width="narrow" onClose={closeDelete}>
+			<Modal bind:this={deleteModal} title="Delete your account?" width="narrow" onClose={closeDelete}>
 				<form class="stack" onsubmit={deleteMyAccount}>
 					<p class="type-body delete-text">
 						This deletes your grades, attendance, saved school logins, class pairings and your edits to
@@ -530,7 +575,7 @@
 						<div id="delete-error" class="alert-error" role="alert">{deleteError}</div>
 					{/if}
 					<div class="actions delete-actions">
-						<button type="button" class="btn btn-secondary" onclick={closeDelete} disabled={deleting}>Cancel</button>
+						<button type="button" class="btn btn-secondary" onclick={() => deleteModal?.close()} disabled={deleting}>Cancel</button>
 						<button type="submit" class="btn btn-danger" disabled={deleting || !deletePassword}>
 							{deleting ? 'Deleting…' : 'Delete my account'}
 						</button>
@@ -542,21 +587,41 @@
 		{#if isDev}
 			<section class="card dev-card stack" aria-labelledby="dev-h">
 				<h2 id="dev-h" class="type-subtitle">Dev tools</h2>
-				<div class="dev-row">
-					{#each devSteps as s (s.label)}
-						<button type="button" class="btn btn-dev" disabled={devBusy} onclick={() => runDev(s.label, s.task)}>
-							{s.label}
-						</button>
-					{/each}
-					<a href="/onboarding/studentvue?restart" data-sveltekit-preload-data="tap" class="btn btn-dev">Restart onboarding</a>
-					<button type="button" class="btn btn-dev" disabled={devBusy} onclick={() => runDev('Show Next steps again', resetNextSteps)}>
-						Show Next steps again
+				<div class="row blur-row">
+					<div class="row-text">
+						<span id="hide-dev-h" class="type-label">Hide dev buttons</span>
+						<p id="hide-dev-hint" class="field-hint">Hide developer action buttons on this device.</p>
+					</div>
+					<button
+						type="button"
+						role="switch"
+						aria-checked={uiStore.hideDevButtons}
+						aria-labelledby="hide-dev-h"
+						aria-describedby="hide-dev-hint"
+						class="switch hit"
+						class:on={uiStore.hideDevButtons}
+						onclick={() => uiStore.toggleHideDevButtons()}
+					>
+						<span class="switch-knob" aria-hidden="true"></span>
 					</button>
 				</div>
-				<p class="dev-status" role="status">{devSummary}</p>
-				{#if devOutput}
-					<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard users need to scroll it) -->
-					<pre class="dev-log" role="region" aria-label="Dev tool output" tabindex="0">{devOutput}</pre>
+				{#if !uiStore.hideDevButtons}
+					<div class="dev-row">
+						{#each devSteps as s (s.label)}
+							<button type="button" class="btn btn-dev" disabled={devBusy} onclick={() => runDev(s.label, s.task)}>
+								{s.label}
+							</button>
+						{/each}
+						<a href="/onboarding/studentvue?restart" data-sveltekit-preload-data="tap" class="btn btn-dev">Restart onboarding</a>
+						<button type="button" class="btn btn-dev" disabled={devBusy} onclick={() => runDev('Show Next steps again', resetNextSteps)}>
+							Show Next steps again
+						</button>
+					</div>
+					<p class="dev-status" role="status">{devSummary}</p>
+					{#if devOutput}
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard users need to scroll it) -->
+						<pre class="dev-log" role="region" aria-label="Dev tool output" tabindex="0">{devOutput}</pre>
+					{/if}
 				{/if}
 			</section>
 		{/if}
@@ -585,6 +650,17 @@
 
 	.blur-row .switch {
 		flex-shrink: 0;
+	}
+
+	/* Dim only the controls; the heading and hint keep full contrast. */
+	.grade-alerts-card.disabled .segmented,
+	.grade-alerts-card.disabled .digest-time-field {
+		opacity: 0.55;
+	}
+
+	.grade-alerts-card.disabled .segmented,
+	.grade-alerts-card.disabled .digest-time-input {
+		pointer-events: none;
 	}
 
 	.grade-alerts-row {

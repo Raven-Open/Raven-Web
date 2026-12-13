@@ -88,7 +88,7 @@ describe('ShortcutController', () => {
 		const cases: Array<[string, string]> = [
 			['t', '/home'],
 			['c', '/classes'],
-			['d', '/due'],
+			['d', '/classes/due'],
 			['f', '/flextime'],
 			['a', '/attendance'],
 			['s', '/settings']

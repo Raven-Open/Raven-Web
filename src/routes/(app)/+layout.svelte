@@ -29,6 +29,7 @@
 	function isClassRoute(pathname: string | undefined): 'list' | 'detail' | null {
 		if (!pathname) return null;
 		if (pathname === '/classes') return 'list';
+		if (pathname === '/classes/due') return null;
 		if (pathname.startsWith('/classes/') && pathname.length > '/classes/'.length) return 'detail';
 		return null;
 	}
@@ -105,9 +106,21 @@
 		}
 	}
 
+	let lastPrefsRefreshAt = 0;
+	const PREFS_REFRESH_MS = 15_000;
+
+	function refreshPrefsQuietly() {
+		if (!ready || !confirmed) return;
+		const now = Date.now();
+		if (now - lastPrefsRefreshAt < PREFS_REFRESH_MS) return;
+		lastPrefsRefreshAt = now;
+		void authStore.refreshMe().catch(() => {});
+	}
+
 	function autoSync() {
 		void studentVueStore.autoSyncIfStale();
 		void classroomStore.autoSyncIfStale();
+		refreshPrefsQuietly();
 	}
 
 	/** Each source honors its own cooldown, and a paused StudentVUE doesn't hold up Classroom. */

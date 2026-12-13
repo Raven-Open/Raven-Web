@@ -3,6 +3,8 @@ import {
 	classColorsEqual,
 	clearAllPrefs,
 	normalizePrefs,
+	parsePrefs,
+	prefsKey,
 	readPrefs,
 	sanitizeClassColors,
 	withClassColor,
@@ -35,6 +37,25 @@ class PrivacyStore {
 	/** Saves still in flight per field. A late `/auth/me` must not overwrite a field that is saving. */
 	private pendingBlur = 0;
 	private pendingColors = 0;
+
+	constructor() {
+		if (typeof window === 'undefined') return;
+		window.addEventListener('storage', (event) => {
+			if (!this.userId || event.key !== prefsKey(this.userId)) return;
+			const parsed = parsePrefs(event.newValue, this.userId);
+			if (!parsed) return;
+			if (this.pendingBlur === 0) {
+				this.blurGrades = parsed.blurGrades;
+				this.confirmedBlur = parsed.blurGrades;
+				this.blurSeq += 1;
+			}
+			if (this.pendingColors === 0) {
+				this.classColors = parsed.classColors;
+				this.confirmedColors = parsed.classColors;
+				this.colorsSeq += 1;
+			}
+		});
+	}
 
 	/** Applies this device's cached prefs for `userId` before the server has answered. */
 	openHint(userId: string): void {

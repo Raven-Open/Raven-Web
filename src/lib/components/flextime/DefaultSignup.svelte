@@ -174,8 +174,8 @@
 				<div class="alert-error" role="alert">{error}</div>
 			{/if}
 		</form>
-		{#snippet footer()}
-			<button type="button" class="btn btn-secondary" disabled={saving} onclick={close}>Cancel</button>
+		{#snippet footer(requestClose)}
+			<button type="button" class="btn btn-secondary" disabled={saving} onclick={requestClose}>Cancel</button>
 			<button type="submit" form="default-form" class="btn btn-primary" disabled={saving}>
 				{saving ? 'Saving…' : 'Save default'}
 			</button>

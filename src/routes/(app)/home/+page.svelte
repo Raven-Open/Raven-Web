@@ -1,24 +1,64 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { authStore } from '$lib/stores/auth.svelte';
+	import { ignoredDueStore } from '$lib/stores/ignoredDue.svelte';
 	import { todayStore } from '$lib/stores/today.svelte';
 	import { notificationsStore } from '$lib/stores/notifications.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
 	import { formatSynced } from '$lib/format';
+	import { isIgnorableOverdueSv } from '$lib/due/ignored';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import ChangedTodayRow from '$lib/components/today/ChangedTodayRow.svelte';
 	import FlexTimeCard from '$lib/components/today/FlexTimeCard.svelte';
-	import { dueSummary, EMPTY_MESSAGE, isTodayClear, missingLabel } from '$lib/components/today/helpers';
+	import { missingLabel, projectTodayForDate } from '$lib/components/today/helpers';
+	import { toSchoolDateKey } from '$lib/components/today/weekAhead';
 	import TodayDueList from '$lib/components/today/TodayDueList.svelte';
 	import WeekAhead from '$lib/components/today/WeekAhead.svelte';
+
+	let selectedDateKey = $state<string | null>(null);
+
+	$effect(() => {
+		ignoredDueStore.syncUser(authStore.user?.id ?? null);
+	});
+
+	let nowMs = $state(Date.now());
 
 	onMount(() => {
 		void todayStore.load();
 		void notificationsStore.load();
+
+		const updateNow = () => {
+			nowMs = Date.now();
+		};
+		const intervalId = window.setInterval(updateNow, 60_000);
+		const onVisibilityChange = () => {
+			if (document.visibilityState === 'visible') {
+				updateNow();
+			}
+		};
+		document.addEventListener('visibilitychange', onVisibilityChange);
+
+		return () => {
+			window.clearInterval(intervalId);
+			document.removeEventListener('visibilitychange', onVisibilityChange);
+		};
 	});
 
+	const todayDateKey = $derived(
+		toSchoolDateKey(new Date(Math.max(nowMs, todayStore.fetchedAt ?? 0)).toISOString()) ?? ''
+	);
 	const data = $derived(todayStore.data);
 	const loadError = $derived(todayStore.error);
-	const clear = $derived(data ? isTodayClear(data.due_items) : false);
+
+	const visibleDueItems = $derived(
+		data
+			? data.due_items.filter(
+					(item) => !(isIgnorableOverdueSv(item) && ignoredDueStore.isIgnored(item.id))
+				)
+			: []
+	);
+	const projected = $derived(projectTodayForDate(visibleDueItems, selectedDateKey, todayDateKey));
 	const missing = $derived(data ? missingLabel(data.missing_items.length) : null);
 	const gcError = $derived(data?.sources_status?.classroom === 'error');
 	const svError = $derived(data?.sources_status?.studentvue === 'error');
@@ -34,18 +74,46 @@
 		todayStore.fetchedAt ? `Updated ${formatSynced(new Date(todayStore.fetchedAt).toISOString())}` : ''
 	);
 
+	function handleSelectDay(dateKey: string) {
+		if (dateKey === todayDateKey || dateKey === selectedDateKey) {
+			selectedDateKey = null;
+		} else {
+			selectedDateKey = dateKey;
+		}
+	}
+
+	function handleIgnore(item: { id: string }) {
+		ignoredDueStore.ignore(item.id);
+		uiStore.showToast({
+			message: 'Ignored overdue assignment.',
+			undoLabel: 'Undo',
+			onUndo: () => ignoredDueStore.restore(item.id)
+		});
+	}
+
 	function retry() {
 		void todayStore.load(true);
 	}
 </script>
 
 <svelte:head>
-	<title>Today — Raven</title>
+	<title>{projected.heading} — Raven</title>
 </svelte:head>
 
 <div class="today">
 	<header class="today-header">
-		<h1 class="type-headline">Today</h1>
+		<div class="header-row">
+			<h2 class="type-headline">{projected.heading}</h2>
+			{#if !projected.isToday}
+				<button
+					type="button"
+					class="btn btn-ghost btn-sm back-today-btn"
+					onclick={() => (selectedDateKey = null)}
+				>
+					Back to Today
+				</button>
+			{/if}
+		</div>
 		{#if updatedLabel}
 			<p class="type-body-sm muted tabular-nums updated">{updatedLabel}</p>
 		{/if}
@@ -67,18 +135,21 @@
 					</div>
 				{/if}
 
-				{#if clear && !partialError}
-					<EmptyState message={EMPTY_MESSAGE} />
-				{:else if !clear}
-					<a class="summary type-body" href="/due" data-sveltekit-preload-data="hover" data-sveltekit-preload-code="viewport">
-						<span>{dueSummary(data.due_items)}</span>
+				{#if projected.isClear && !partialError}
+					<EmptyState message={projected.summary} />
+				{:else if !projected.isClear}
+					<a class="summary type-body" href="/classes/due" data-sveltekit-preload-data="hover" data-sveltekit-preload-code="viewport">
+						<span>{projected.summary}</span>
 						<span class="all">See all due</span>
 					</a>
-					<TodayDueList items={data.due_items} />
+					<TodayDueList
+						groups={projected.groups}
+						onIgnore={projected.isToday ? handleIgnore : undefined}
+					/>
 				{/if}
 
 				{#if missing}
-					<a class="missing type-body-sm" href="/due#missing" data-sveltekit-preload-data="hover">{missing}</a>
+					<a class="missing type-body-sm" href="/classes/due#missing" data-sveltekit-preload-data="hover">{missing}</a>
 				{/if}
 
 				<ChangedTodayRow items={notificationsStore.items} />
@@ -90,7 +161,11 @@
 					mingaStatus={data.sources_status?.minga ?? 'ok'}
 					onRetry={retry}
 				/>
-				<WeekAhead items={data.due_items} />
+				<WeekAhead
+					items={visibleDueItems}
+					selectedDateKey={selectedDateKey}
+					onSelectDay={handleSelectDay}
+				/>
 			</aside>
 		</div>
 	{/if}
@@ -112,7 +187,20 @@
 		min-width: 0;
 	}
 
-	h1,
+	.header-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-sm);
+		min-width: 0;
+	}
+
+	.back-today-btn {
+		min-height: 44px;
+		padding-inline: var(--space-sm);
+	}
+
+	h2,
 	.updated {
 		margin: 0;
 	}

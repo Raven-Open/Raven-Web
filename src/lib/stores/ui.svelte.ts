@@ -5,6 +5,7 @@ import { ToastController, type ToastOptions, type ToastState } from '$lib/ui/toa
 
 const SIDEBAR_KEY = 'raven-sidebar-collapsed';
 const WIDTH_KEY = 'raven-sidebar-width';
+const HIDE_DEV_KEY = 'raven-hide-dev-buttons';
 export const SIDEBAR_MIN = 180;
 export const SIDEBAR_MAX = 360;
 
@@ -50,6 +51,8 @@ class UiStore {
 	/** Set by a page while it's open, and cleared when it's left. */
 	pageFooter = $state<PageFooter | null>(null);
 	sidebarCollapsed = $state(readFlag(SIDEBAR_KEY));
+	/** Hides dev action buttons for dev accounts while leaving the Settings toggle visible. */
+	hideDevButtons = $state(readFlag(HIDE_DEV_KEY));
 	/** The width the student dragged the sidebar to; `null` sizes it to the window. */
 	sidebarWidth = $state<number | null>(readWidth());
 	pairOpen = $state(false);
@@ -81,6 +84,11 @@ class UiStore {
 			this.installed = true;
 			this.installPrompt = null;
 			recordFunnelEvent('pwa_installed');
+		});
+		window.addEventListener('storage', (event) => {
+			if (event.key === HIDE_DEV_KEY) {
+				this.hideDevButtons = event.newValue === '1';
+			}
 		});
 	}
 
@@ -149,6 +157,19 @@ class UiStore {
 		} catch {
 			// The choice just isn't remembered.
 		}
+	}
+
+	setHideDevButtons(hidden: boolean): void {
+		this.hideDevButtons = hidden;
+		try {
+			localStorage.setItem(HIDE_DEV_KEY, hidden ? '1' : '0');
+		} catch {
+			// The choice just isn't remembered.
+		}
+	}
+
+	toggleHideDevButtons(): void {
+		this.setHideDevButtons(!this.hideDevButtons);
 	}
 }
 

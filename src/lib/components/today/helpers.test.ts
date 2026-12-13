@@ -4,9 +4,11 @@ import {
 	dueSummary,
 	EMPTY_MESSAGE,
 	flexTimeView,
+	formatDueTime,
 	groupDue,
 	isTodayClear,
 	missingLabel,
+	projectTodayForDate,
 	type DueItemLike,
 	type FlexTimeLike
 } from './helpers.ts';
@@ -113,4 +115,48 @@ test('Today copy never carries grades or scores', () => {
 		flexTimeView(flex({ planned_pick: 'Lab' })).headline
 	].join(' ');
 	assert.ok(!/\d%|grade|score|points/i.test(copy));
+});
+
+test('formatDueTime avoids misleading times for date-only YYYY-MM-DD values', () => {
+	assert.equal(formatDueTime('2026-12-17', 'today'), '');
+	assert.equal(formatDueTime('2026-12-17', 'tomorrow'), '');
+	assert.equal(formatDueTime('2026-12-17', 'overdue'), 'Thu');
+	assert.equal(formatDueTime('not-a-date', 'today'), '');
+});
+
+test('projectTodayForDate returns normal Today when selectedDateKey is null or today', () => {
+	const items = [item('o1', 'overdue', '2026-12-10'), item('t1', 'today', '2026-12-14')];
+	const real = projectTodayForDate(items, null, '2026-12-14');
+	assert.equal(real.isToday, true);
+	assert.equal(real.heading, 'Today');
+	assert.deepEqual(real.groups.map((g) => g.label), ['Overdue', 'Today']);
+	assert.equal(real.summary, '1 overdue · 1 due today');
+
+	const same = projectTodayForDate(items, '2026-12-14', '2026-12-14');
+	assert.equal(same.isToday, true);
+});
+
+test('projectTodayForDate projects selected day D and D+1 as if D were today', () => {
+	const items: DueItemLike[] = [
+		{ ...item('thu-test', 'later', '2026-12-18T02:00:00Z'), title: 'Unit 4 Test' }, // Thu Dec 17 PST
+		{ ...item('thu-hw', 'later', '2026-12-17'), title: 'HW 4.1' },
+		{ ...item('fri-1', 'later', '2026-12-18'), title: 'Essay Draft' },
+		{ ...item('sat-1', 'later', '2026-12-19'), title: 'Weekend Reading' }
+	];
+	const projected = projectTodayForDate(items, '2026-12-17', '2026-12-14');
+	assert.equal(projected.isToday, false);
+	assert.equal(projected.heading, 'Thursday, Dec 17');
+	assert.equal(projected.isClear, false);
+	assert.deepEqual(
+		projected.groups.map((g) => ({ bucket: g.bucket, label: g.label, ids: g.items.map((i) => i.id) })),
+		[
+			{ bucket: 'today', label: 'Thursday, Dec 17', ids: ['thu-hw', 'thu-test'] },
+			{ bucket: 'tomorrow', label: 'Next day · Fri', ids: ['fri-1'] }
+		]
+	);
+	assert.equal(projected.summary, '1 test · 1 other due Thu · 1 due Fri');
+
+	const empty = projectTodayForDate(items, '2026-12-15', '2026-12-14');
+	assert.equal(empty.isClear, true);
+	assert.equal(empty.summary, 'Nothing due Tue or Wed.');
 });

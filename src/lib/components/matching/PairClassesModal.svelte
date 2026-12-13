@@ -373,8 +373,8 @@
 	{/if}
 </div>
 
-	{#snippet footer()}
-		<button type="button" class="btn btn-primary" onclick={onClose}>Done</button>
+	{#snippet footer(close)}
+		<button type="button" class="btn btn-primary" onclick={close}>Done</button>
 	{/snippet}
 </Modal>
 

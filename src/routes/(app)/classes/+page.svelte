@@ -10,10 +10,8 @@
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { classTitleTransitionName, resolveClassColorVar } from '$lib/styles/classColors';
 	import { gradeText, officialDisplay } from '$lib/components/grades/helpers';
-	import GpaSummary from '$lib/components/grades/GpaSummary.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import type { CourseListItem } from '$lib/api/studentvue';
-	import { getOfficialGpa, type OfficialGpa } from '$lib/api/gpa';
 	import { refreshClassroomCourses } from '$lib/api/classroom';
 	import { getCourseMatching } from '$lib/api/matching';
 	import FilterMenu from '$lib/components/FilterMenu.svelte';
@@ -40,7 +38,6 @@
 	let devStatus = $state('');
 	let revealAll = $state(false);
 	let colorPickerCourse = $state<CourseListItem | null>(null);
-	let gpas = $state<OfficialGpa[]>([]);
 
 	const filters: { value: Source; label: string }[] = [
 		{ value: 'all', label: 'All' },
@@ -142,25 +139,6 @@
 		if (!store.loaded && !store.loading && !loadError) void reload();
 	});
 
-	/** Load official report-card GPAs quietly when StudentVUE is connected; clear on logout/switch. */
-	const hasSvCourses = $derived(store.courses.some((c) => c.source === 'sv'));
-	$effect(() => {
-		const userId = authStore.user?.id ?? null;
-		if (!userId || !store.loaded || !hasSvCourses) {
-			gpas = [];
-			return;
-		}
-		const controller = new AbortController();
-		void getOfficialGpa(controller.signal)
-			.then((res) => {
-				if (!controller.signal.aborted) gpas = res.gpas;
-			})
-			.catch(() => {
-				// Stay silent: Classes never fails or slows down because of GPA.
-			});
-		return () => controller.abort();
-	});
-
 	/** First real grades on screen: time the signup funnel once, and make the soft notification prompt eligible. */
 	let gradesMarked = false;
 	$effect(() => {
@@ -209,6 +187,8 @@
 	// A source label only tells you something when the list mixes both sources.
 	const mixedSources = $derived(new Set(store.courses.map((c) => c.source)).size > 1);
 	const canPair = $derived(mixedSources || store.courseSuggestionsCount > 0);
+	/** With nothing suggested, Pair classes is a quiet button at the bottom, next to Hidden classes. */
+	const showBottomPair = $derived(canPair && store.courseSuggestionsCount === 0);
 
 	/** Only a class that lives in one place needs saying which. */
 	function sourceLabel(course: CourseListItem): string | null {
@@ -235,6 +215,25 @@
 	<title>Classes — Raven</title>
 </svelte:head>
 
+{#snippet pairButton(suggested: number)}
+	<button
+		type="button"
+		class={['btn pair-btn', suggested > 0 ? 'btn-primary' : 'btn-secondary']}
+		aria-haspopup="dialog"
+		onclick={() => (uiStore.pairOpen = true)}
+	>
+		<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2" />
+		</svg>
+		<span>Pair <span class="pair-long">classes</span></span>
+		{#if suggested > 0}
+			<span class="pair-count tabular-nums">
+				{suggested}<span class="sr-only"> suggested</span>
+			</span>
+		{/if}
+	</button>
+{/snippet}
+
 <div class="classes-page">
 	{#if authStore.notice}
 		<div class="alert-info notice">
@@ -245,7 +244,7 @@
 		</div>
 	{/if}
 
-	{#if authStore.user?.is_dev === true}
+	{#if authStore.user?.is_dev === true && !uiStore.hideDevButtons}
 		<div class="dev-tools">
 			<div class="dev-row" role="group" aria-label="Dev tools">
 				<button type="button" class="btn btn-dev btn-sm" disabled={devBusy} onclick={syncSv}>Sync SV</button>
@@ -293,30 +292,12 @@
 			</button>
 		{/if}
 
-		{#if canPair}
-			{@const suggested = store.courseSuggestionsCount}
-			<button
-				type="button"
-				class={['btn pair-btn', suggested > 0 ? 'btn-primary' : 'btn-secondary']}
-				aria-haspopup="dialog"
-				onclick={() => (uiStore.pairOpen = true)}
-			>
-				<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-					<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2" />
-				</svg>
-				<span>Pair <span class="pair-long">classes</span></span>
-				{#if suggested > 0}
-					<span class="pair-count tabular-nums">
-						{suggested}<span class="sr-only"> suggested</span>
-					</span>
-				{/if}
-			</button>
+		{#if canPair && store.courseSuggestionsCount > 0}
+			{@render pairButton(store.courseSuggestionsCount)}
 		{/if}
 
-		<a href="/attendance" class="btn btn-secondary attendance-link">Attendance</a>
+		<a href="/classes/due" class="btn btn-secondary due-link" data-sveltekit-preload-data="hover">Due</a>
 	</div>
-
-	<GpaSummary {gpas} />
 
 	{#if hideError}
 		<div class="alert-error" role="alert">{hideError}</div>
@@ -411,20 +392,27 @@
 
 	<NextSteps hideClassroom={showClassroomSetup} />
 
-	{#if hidden.length > 0}
-		<details class="hidden-classes">
-			<summary>Hidden classes (<span class="tabular-nums">{hidden.length}</span>)</summary>
-			<ul>
-				{#each hidden as course (course.id)}
-					<li>
-						<a href={`/classes/${encodeURIComponent(course.id)}`}>{course.name}</a>
-						<button type="button" class="btn btn-secondary btn-sm" onclick={() => setHidden(course, false)}>
-							Unhide<span class="sr-only"> {course.name}</span>
-						</button>
-					</li>
-				{/each}
-			</ul>
-		</details>
+	{#if hidden.length > 0 || showBottomPair}
+		<div class="bottom-actions">
+			{#if hidden.length > 0}
+			<details class="hidden-classes">
+				<summary>Hidden classes (<span class="tabular-nums">{hidden.length}</span>)</summary>
+				<ul>
+					{#each hidden as course (course.id)}
+						<li>
+							<a href={`/classes/${encodeURIComponent(course.id)}`}>{course.name}</a>
+							<button type="button" class="btn btn-secondary btn-sm" onclick={() => setHidden(course, false)}>
+								Unhide<span class="sr-only"> {course.name}</span>
+							</button>
+						</li>
+					{/each}
+				</ul>
+			</details>
+			{/if}
+			{#if showBottomPair}
+				{@render pairButton(0)}
+			{/if}
+		</div>
 	{/if}
 
 	{#if colorPickerCourse}
@@ -436,8 +424,8 @@
 			onClose={() => (colorPickerCourse = null)}
 		>
 			<ClassColorPicker courseId={activeCourse.id} courseName={activeCourse.name} />
-			{#snippet footer()}
-				<button type="button" class="btn btn-primary" onclick={() => (colorPickerCourse = null)}>
+			{#snippet footer(close)}
+				<button type="button" class="btn btn-primary" onclick={close}>
 					Done
 				</button>
 			{/snippet}
@@ -513,21 +501,29 @@
 		}
 	}
 
-	.attendance-link {
+	.due-link {
+		flex-shrink: 0;
 		min-height: 44px;
 		text-decoration: none;
 		white-space: nowrap;
 	}
 
-	@media (min-width: 1024px) {
-		.attendance-link {
-			display: none;
-		}
+	.bottom-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		gap: var(--space-sm) var(--space-md);
+	}
+
+	.bottom-actions .hidden-classes {
+		flex: 0 1 auto;
+		min-width: min(100%, 14rem);
 	}
 
 	@media (min-width: 768px) {
 		.search-input,
 		.reveal-all-btn,
+		.due-link,
 		.pair-btn {
 			min-height: 40px;
 		}

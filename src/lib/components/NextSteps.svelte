@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { slide } from 'svelte/transition';
 	import { dismissNextSteps } from '$lib/api/auth';
 	import { recordFunnelEvent } from '$lib/api/funnel';
 	import { getMingaStatus } from '$lib/api/minga';
@@ -12,6 +13,13 @@
 	import ClassroomSetupCard from './classroom/ClassroomSetupCard.svelte';
 	import InstallHelp from './InstallHelp.svelte';
 	import Modal from './Modal.svelte';
+
+	/** Collapse time for a dismissed card; instant under reduced motion. */
+	const collapse = {
+		get duration() {
+			return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180;
+		}
+	};
 
 	/** Omits the Connect Google Classroom row (the page shows its own setup card). */
 	let { hideClassroom = false }: { hideClassroom?: boolean } = $props();
@@ -130,7 +138,7 @@
 {/snippet}
 
 {#if visible && stepState}
-	<section class="next-steps" aria-labelledby="next-steps-title">
+	<section class="next-steps" aria-labelledby="next-steps-title" out:slide={collapse}>
 		<div class="head">
 			<h2 id="next-steps-title" class="type-subtitle">Next steps</h2>
 			<button type="button" class="dismiss-btn" aria-label="Dismiss next steps" onclick={dismiss}>

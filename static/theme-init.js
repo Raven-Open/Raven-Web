@@ -6,6 +6,7 @@
 		var pref = localStorage.getItem('raven-theme');
 		if (pref === 'light' || pref === 'dark') {
 			document.documentElement.setAttribute('data-theme', pref);
+			document.documentElement.style.colorScheme = pref;
 			var color = pref === 'dark' ? '#141313' : '#FDF8F8';
 			var metas = document.querySelectorAll('meta[name="theme-color"]');
 			for (var i = 0; i < metas.length; i++) {

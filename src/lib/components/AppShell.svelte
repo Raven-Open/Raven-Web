@@ -8,6 +8,8 @@
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
+	import { todayStore } from '$lib/stores/today.svelte';
+	import { notificationsStore } from '$lib/stores/notifications.svelte';
 	import { SIDEBAR_MAX, SIDEBAR_MIN, uiStore } from '$lib/stores/ui.svelte';
 	import { deriveSyncSnapshot, type FlexTimeAttempt, type SyncIssueKind } from '$lib/sync/status';
 	import { ShortcutController } from '$lib/actions/shortcuts';
@@ -65,14 +67,13 @@
 
 	const mainNav: NavItem[] = [
 		{ href: '/home', label: 'Today', icon: 'home' },
-		{ href: '/due', label: 'Due', icon: 'due' },
 		{ href: '/classes', label: 'Classes', icon: 'classes' },
 		{ href: '/attendance', label: 'Attendance', icon: 'attendance' },
 		{ href: '/flextime', label: 'FlexTime', icon: 'flextime' }
 	];
 	const settingsItem: NavItem = { href: '/settings', label: 'Settings', icon: 'settings' };
-	// Phones: five labelled items at most (DESIGN.md §2). Attendance stays in the sidebar.
-	const mobileNav: NavItem[] = [mainNav[0], mainNav[2], mainNav[1], mainNav[4], settingsItem];
+	// Phones: five labelled items at most (DESIGN.md §2). Attendance stays in the sidebar; Due lives under Classes.
+	const mobileNav: NavItem[] = [mainNav[0], mainNav[1], mainNav[3], settingsItem];
 
 	const path = $derived(page.url.pathname);
 	const notifyContext = $derived(notificationPromptContext(path));
@@ -114,6 +115,7 @@
 				{ label: uiStore.crumbLeaf ?? 'Assignment' }
 			];
 		}
+		if (path === '/classes/due') return [classes, { label: 'Due' }];
 		if (path.startsWith('/classes/')) {
 			return [classes, { label: course?.name ?? 'Class', accent: course && resolveClassColorVar(course.id, course.name, privacyStore.classColors), switcher: true }];
 		}
@@ -124,12 +126,12 @@
 		}
 		if (path.startsWith('/settings')) return [{ label: 'Settings' }];
 		if (path.startsWith('/flextime')) return [{ label: 'FlexTime' }];
-		if (path.startsWith('/home')) return [{ label: 'Home' }];
+		if (path.startsWith('/home')) return [{ label: 'Today' }];
 		return [{ label: 'Raven' }];
 	});
 
 	/** Class and assignment pages have their own `<h1>`; elsewhere the last crumb is it. */
-	const crumbIsHeading = $derived(!path.startsWith('/classes/'));
+	const crumbIsHeading = $derived(!path.startsWith('/classes/') || path === '/classes/due');
 
 	/** Every class that has its own card, for the breadcrumb switcher. */
 	const switchable = $derived.by(() => {
@@ -311,6 +313,17 @@
 	);
 	/** Shown once: in the top bar on phones, in the footer on desktop. A page with its own footer syncs itself. */
 	const own = $derived(uiStore.pageFooter);
+
+	/** Anything fetching, skeletons included: the quiet ring beside the bell. */
+	const isLoadingInfo = $derived(
+		syncing ||
+			studentVueStore.loading ||
+			studentVueStore.syncing ||
+			classroomStore.syncing ||
+			todayStore.loading ||
+			notificationsStore.loading ||
+			Boolean(own?.syncing)
+	);
 	const controlShown = $derived(Boolean(own) || (freshnessPage && snapshot.ageText !== ''));
 
 	/** A page's own screen already says what its banner would. */
@@ -532,6 +545,13 @@
 				{#if controlShown}
 					<SyncStatus variant="control" placement="top" {snapshot} {now} {own} {onSync} />
 				{/if}
+				<span class="loading-slot" class:on={isLoadingInfo}>
+					<span class="loading-ring" role={isLoadingInfo ? 'status' : undefined} aria-label={isLoadingInfo ? 'Loading' : undefined} aria-hidden={isLoadingInfo ? undefined : 'true'}>
+						<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true" focusable="false">
+							<path d="M12 3a9 9 0 1 0 9 9" />
+						</svg>
+					</span>
+				</span>
 				<NotificationBell />
 			</div>
 		</header>
@@ -647,6 +667,53 @@
 		align-items: center;
 		gap: var(--space-xs);
 		flex-shrink: 0;
+	}
+
+	/* Fixed width so the ring fading in never shifts the bell. */
+	.loading-slot {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 20px;
+		height: 20px;
+		color: var(--color-on-surface-variant);
+		opacity: 0;
+		transform: scale(0.8);
+		transition:
+			opacity var(--duration-exit) var(--ease-state),
+			transform var(--duration-exit) var(--ease-state);
+		pointer-events: none;
+	}
+
+	.loading-slot.on {
+		opacity: 1;
+		transform: scale(1);
+	}
+
+	.loading-ring {
+		display: inline-flex;
+	}
+
+	.loading-slot.on .loading-ring {
+		animation: loading-spin 800ms linear infinite;
+	}
+
+	@keyframes loading-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.loading-slot,
+		.loading-slot.on {
+			transform: none;
+			transition: none;
+		}
+
+		.loading-slot.on .loading-ring {
+			animation: none;
+		}
 	}
 
 	.mobile-brand {
@@ -864,9 +931,26 @@
 		transition: color var(--duration-state) var(--ease-state);
 	}
 
+	.bottom-nav a {
+		position: relative;
+	}
+
 	.bottom-nav a.active {
 		color: var(--color-primary);
 		font-weight: 600;
+		background-color: color-mix(in srgb, var(--color-primary) 12%, transparent);
+	}
+
+	.bottom-nav a.active::before {
+		content: '';
+		position: absolute;
+		top: 0;
+		left: 50%;
+		width: 28px;
+		height: 3px;
+		transform: translateX(-50%);
+		border-radius: 0 0 var(--radius-full) var(--radius-full);
+		background-color: var(--color-primary);
 	}
 
 	/* Desktop: collapsible left sidebar, thin top bar and status footer */
@@ -1040,9 +1124,27 @@
 			color: var(--color-on-surface);
 		}
 
+		.nav-link {
+			position: relative;
+			border: 1px solid transparent;
+		}
+
 		.nav-link.active {
-			background-color: color-mix(in srgb, var(--color-primary) 13%, transparent);
-			color: var(--color-on-surface);
+			background-color: color-mix(in srgb, var(--color-primary) 16%, transparent);
+			border-color: color-mix(in srgb, var(--color-primary) 24%, transparent);
+			color: var(--color-primary);
+			font-weight: 600;
+		}
+
+		.nav-link.active::before {
+			content: '';
+			position: absolute;
+			left: -1px;
+			top: 7px;
+			bottom: 7px;
+			width: 3px;
+			border-radius: var(--radius-full);
+			background-color: var(--color-primary);
 		}
 
 		.nav-link.active .nav-icon {

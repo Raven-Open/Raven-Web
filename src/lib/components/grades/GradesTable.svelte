@@ -2,10 +2,11 @@
 	/**
 	 * Category breakdown and assignment table for the Grades tab (CHANGES.md #16, #27).
 	 * Right-aligned tabular numbers, hairlines between rows only, a sticky header on desktop and
-	 * two-line rows on phones. Any score can be edited in place; edited and added rows keep the
-	 * real score visible and muted beside the hypothetical one.
+	 * two-line rows on phones. With the page's single Hypothetical switch on, every score becomes an
+	 * inline editor; edited and added rows keep the real score visible and muted beside it.
 	 */
 	import { tick, type Snippet } from 'svelte';
+	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import type { AssignmentLinkDto } from '$lib/api/matching';
 	import type { CourseGradesResponse, SvAssignment } from '$lib/api/studentvue';
 	import GradeValue from '$lib/components/GradeValue.svelte';
@@ -27,6 +28,8 @@
 		edits: Record<string, HypotheticalEdit>;
 		additions: HypotheticalAddition[];
 		filter: GradeFilter;
+		/** The page's Hypothetical switch: scores are inline editors and rows can be added. */
+		hypoOn: boolean;
 		/** Paired Classroom items per StudentVUE assignment id. */
 		classroomLinks: Map<string, AssignmentLinkDto[]>;
 		/** Applies a hypothetical change to a real assignment or an added one. */
@@ -35,13 +38,13 @@
 		onRemove: (id: string) => void;
 		/** Adds a hypothetical assignment; returns its id. */
 		onAdd: (a: Omit<HypotheticalAddition, 'id'>) => string;
-		/** Called when an inline editor closes, so the page can announce the result. */
+		/** Called when an inline edit is committed, so the page can announce the result. */
 		onCommit: () => void;
 		/** Rendered between the category breakdown and the assignments (what-if bar, solver). */
 		between?: Snippet;
 	}
 
-	let { data, whatIf, edits, additions, filter, classroomLinks, onPatch, onRemove, onAdd, onCommit, between }: Props =
+	let { data, whatIf, edits, additions, filter, hypoOn, classroomLinks, onPatch, onRemove, onAdd, onCommit, between }: Props =
 		$props();
 
 	const uid = $props.id();
@@ -185,121 +188,91 @@
 		return out;
 	});
 
-	// ---- Inline editor ----
+	// ---- Inline editing (Hypothetical on) ----
 
-	let openId = $state<string | null>(null);
-	let earnedRaw = $state('');
-	let possibleRaw = $state('');
-	let editError = $state<string | null>(null);
-	let snapshot: { earned: number | null; possible: number | null } | null = null;
-
-	const openRow = $derived(openId ? (rows.find((r) => r.id === openId) ?? null) : null);
-
-	$effect(() => {
-		// The row went away (removed, reset, period change): close its editor.
-		if (openId && !openRow) openId = null;
-	});
+	/** Per-row note for a score that can't be read; the last good value stays applied. */
+	let rowErrors = $state<Record<string, string>>({});
 
 	const domId = (kind: string, id: string) => `${uid}-${kind}-${id.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
 
-	async function openEditor(r: Row) {
-		if (openId === r.id) return;
-		if (openId) closeEditor(false);
-		openId = r.id;
-		snapshot = { earned: r.calc.pointsEarned, possible: r.calc.pointsPossible };
-		earnedRaw = r.calc.pointsEarned === null ? '' : formatPoints(r.calc.pointsEarned);
-		possibleRaw = r.calc.pointsPossible === null ? '' : formatPoints(r.calc.pointsPossible);
-		editError = null;
-		await tick();
-		const input = document.getElementById(domId('earned', r.id)) as HTMLInputElement | null;
-		input?.focus();
-		input?.select();
+	function setRowError(id: string, message: string | null) {
+		if (message) rowErrors[id] = message;
+		else delete rowErrors[id];
 	}
 
-	function closeEditor(focusTrigger = true) {
-		const id = openId;
-		openId = null;
-		editError = null;
-		snapshot = null;
-		onCommit();
-		if (focusTrigger && id) void tick().then(() => document.getElementById(domId('edit', id))?.focus());
+	function inputValue(n: number | null): string {
+		return n === null ? '' : formatPoints(n);
 	}
 
-	function cancelEditor() {
-		if (openId && snapshot) onPatch(openId, { earned: snapshot.earned, possible: snapshot.possible });
-		closeEditor();
+	/** What the student is typing, per row, so a field never rewrites itself mid-keystroke. */
+	let earnedDrafts = $state<Record<string, string>>({});
+	let possibleDrafts = $state<Record<string, string>>({});
+	/** The input currently focused (`earned:<id>`); it is shown clearly even with Blur grades on. */
+	let focusedField = $state<string | null>(null);
+
+	// Drafts never outlive the editors or the data they were typed against.
+	$effect(() => {
+		void data;
+		if (!hypoOn) {
+			earnedDrafts = {};
+			possibleDrafts = {};
+			focusedField = null;
+		}
+	});
+
+	$effect(() => {
+		void data;
+		earnedDrafts = {};
+		possibleDrafts = {};
+	});
+
+	function endDraft(id: string) {
+		delete earnedDrafts[id];
+		delete possibleDrafts[id];
+		focusedField = null;
 	}
 
-	function currentPossible(r: Row): number | null {
-		const t = possibleRaw.trim();
-		const n = Number(t);
-		return t !== '' && Number.isFinite(n) && n >= 0 ? n : r.calc.pointsPossible;
+	/** With Blur grades on, a real (unedited) score stays hidden until the student taps into it. */
+	function earnedBlurred(r: Row): boolean {
+		return privacyStore.blurGrades && !r.edited && !r.added && focusedField !== `earned:${r.id}`;
 	}
 
 	function onEarnedInput(r: Row, raw: string) {
-		earnedRaw = raw;
-		const parsed = parseScoreInput(raw, currentPossible(r));
+		const parsed = parseScoreInput(raw, r.calc.pointsPossible);
 		if (parsed.kind === 'invalid') {
-			editError = parsed.message;
+			setRowError(r.id, parsed.message);
 			return;
 		}
-		editError = null;
+		setRowError(r.id, null);
 		if (parsed.kind === 'empty') {
 			onPatch(r.id, { earned: null });
 			return;
 		}
 		const patch: HypotheticalEdit = { earned: parsed.earned };
-		if (parsed.possible !== null) {
-			patch.possible = parsed.possible;
-			possibleRaw = formatPoints(parsed.possible);
-		}
+		if (parsed.possible !== null) patch.possible = parsed.possible;
 		onPatch(r.id, patch);
 	}
 
 	function onPossibleInput(r: Row, raw: string) {
-		possibleRaw = raw;
 		const t = raw.trim();
 		if (t === '') {
-			editError = null;
+			setRowError(r.id, null);
 			onPatch(r.id, { possible: null });
 			return;
 		}
 		const n = Number(t);
 		if (!Number.isFinite(n) || n < 0) {
-			editError = 'Enter points possible as a number, 0 or more.';
+			setRowError(r.id, 'Enter points possible as a number, 0 or more.');
 			return;
 		}
-		editError = null;
+		setRowError(r.id, null);
 		onPatch(r.id, { possible: n });
 	}
 
-	function onEditorKey(event: KeyboardEvent) {
-		if (event.key === 'Escape') {
-			event.preventDefault();
-			cancelEditor();
-		} else if (event.key === 'Enter' && (event.target as HTMLElement).tagName === 'INPUT') {
-			event.preventDefault();
-			closeEditor();
-		}
-	}
-
 	function removeRow(r: Row) {
-		const wasOpen = openId === r.id;
-		openId = null;
-		snapshot = null;
+		setRowError(r.id, null);
 		onRemove(r.id);
-		if (wasOpen) {
-			void tick().then(() => {
-				const trigger = document.getElementById(domId('edit', r.id));
-				(trigger ?? document.getElementById(`${uid}-add`))?.focus();
-			});
-		}
-	}
-
-	function onScoreCellClick(r: Row, event: MouseEvent) {
-		// A blurred grade's reveal button stops propagation; anything else in the cell opens the editor.
-		if ((event.target as HTMLElement).closest('button, a, input')) return;
-		void openEditor(r);
+		void tick().then(() => document.getElementById(`${uid}-add`)?.focus());
 	}
 
 	// ---- Add a hypothetical assignment ----
@@ -440,8 +413,7 @@
 					{@const score = shownScore(r)}
 					{@const pct = rowPercent(r)}
 					{@const hypo = r.edited || r.added}
-					{@const isOpen = openId === r.id}
-					<tr class="asg-row" class:hypo class:open={isOpen}>
+					<tr class="asg-row" class:hypo>
 						<th scope="row" class="name-cell">
 							<span class="asg-name">{title}</span>
 							{#if r.category || r.due}
@@ -472,17 +444,79 @@
 								<span class="note type-body-sm"><span class="muted">Teacher note:</span> {r.sv.notes}</span>
 							{/if}
 						</th>
-						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-						<td class="num score-cell" onclick={(e) => onScoreCellClick(r, e)}>
-							<span class="score-line">
-								<span class="score-stack">
-									<GradeValue
-										value={score}
-										ariaLabel={`Reveal ${hypo ? 'what-if score' : 'score'} for ${title}`}
-										class={['score', hypo && 'score-hypo', r.calc.isMissing && 'score-missing', isDropped(r) && 'score-dropped']
-											.filter(Boolean)
-											.join(' ')}
-									/>
+						<td class="num score-cell">
+							{#if hypoOn}
+								<div class="inline-edit" role="group" aria-label={`What-if score for ${title}`}>
+									<div class="pair">
+										<input
+											id={domId('earned', r.id)}
+											class="input num-input tabular-nums"
+											type="text"
+											inputmode="decimal"
+											autocomplete="off"
+											enterkeyhint="done"
+											aria-label={`Earned for ${title}`}
+											class:blurred={earnedBlurred(r)}
+											value={earnedDrafts[r.id] ?? inputValue(r.calc.pointsEarned)}
+											aria-invalid={rowErrors[r.id] ? 'true' : undefined}
+											aria-describedby={rowErrors[r.id] ? domId('err', r.id) : undefined}
+											onfocus={() => (focusedField = `earned:${r.id}`)}
+											onblur={() => endDraft(r.id)}
+											oninput={(e) => {
+												earnedDrafts[r.id] = e.currentTarget.value;
+												onEarnedInput(r, e.currentTarget.value);
+											}}
+											onchange={onCommit}
+										/>
+										<span class="slash" aria-hidden="true">/</span>
+										<input
+											id={domId('possible', r.id)}
+											class="input num-input tabular-nums"
+											type="text"
+											inputmode="decimal"
+											autocomplete="off"
+											enterkeyhint="done"
+											aria-label={`Possible for ${title}`}
+											value={possibleDrafts[r.id] ?? inputValue(r.calc.pointsPossible)}
+											aria-invalid={rowErrors[r.id] ? 'true' : undefined}
+											aria-describedby={rowErrors[r.id] ? domId('err', r.id) : undefined}
+											onblur={() => endDraft(r.id)}
+											oninput={(e) => {
+												possibleDrafts[r.id] = e.currentTarget.value;
+												onPossibleInput(r, e.currentTarget.value);
+											}}
+											onchange={onCommit}
+										/>
+									</div>
+									<div class="toggles">
+										{#if !r.added}
+											<button
+												type="button"
+												class="chip"
+												aria-pressed={r.calc.isExcused}
+												onclick={() => onPatch(r.id, { excused: !r.calc.isExcused })}
+											>
+												Excused<span class="sr-only">: {title}</span>
+											</button>
+											<button
+												type="button"
+												class="chip"
+												aria-pressed={r.calc.isMissing}
+												onclick={() => onPatch(r.id, { missing: !r.calc.isMissing })}
+											>
+												Missing<span class="sr-only">: {title}</span>
+											</button>
+										{/if}
+										{#if r.added}
+											<button type="button" class="chip" onclick={() => removeRow(r)}>
+												Remove<span class="sr-only"> {title}</span>
+											</button>
+										{:else if r.edited}
+											<button type="button" class="chip" onclick={() => removeRow(r)}>
+												Undo edit<span class="sr-only"> for {title}</span>
+											</button>
+										{/if}
+									</div>
 									{#if r.edited}
 										<span class="real-score muted">
 											Real <GradeValue value={realScore(r)} ariaLabel={`Reveal real score for ${title}`} />
@@ -493,110 +527,37 @@
 											<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`} />
 										</span>
 									{/if}
+									{#if rowErrors[r.id]}
+										<p id={domId('err', r.id)} class="field-error type-body-sm" role="alert">{rowErrors[r.id]}</p>
+									{/if}
+								</div>
+							{:else}
+								<span class="score-stack">
+									<GradeValue
+										value={score}
+										ariaLabel={`Reveal score for ${title}`}
+										class={['score', r.calc.isMissing && 'score-missing', isDropped(r) && 'score-dropped']
+											.filter(Boolean)
+											.join(' ')}
+									/>
+									{#if pct}
+										<span class="pct-inline muted">
+											<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`} />
+										</span>
+									{/if}
 								</span>
-								<button
-									type="button"
-									id={domId('edit', r.id)}
-									class="edit-btn"
-									aria-expanded={isOpen}
-									aria-controls={isOpen ? domId('editor', r.id) : undefined}
-									aria-label={`Try a score for ${title}`}
-									onclick={() => (isOpen ? closeEditor() : openEditor(r))}
-								>
-									<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-										<path d="M4 20h4L19 9l-4-4L4 16v4z" />
-										<path d="M13.5 6.5l4 4" />
-									</svg>
-								</button>
-							</span>
+							{/if}
 						</td>
 						<td class="num col-pct tabular-nums">
 							{#if pct}<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`} />{/if}
 						</td>
 					</tr>
-					{#if isOpen}
-						<tr class="editor-row">
-							<td colspan="3">
-								<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-								<div
-									id={domId('editor', r.id)}
-									class="editor"
-									role="group"
-									aria-label={`What-if score for ${title}`}
-									onkeydown={onEditorKey}
-								>
-									<div class="pair">
-										<div class="field">
-											<label class="field-label" for={domId('earned', r.id)}>Earned</label>
-											<input
-												id={domId('earned', r.id)}
-												class="input num-input tabular-nums"
-												type="text"
-												inputmode="text"
-												autocomplete="off"
-												placeholder="18, 18/20 or 90%"
-												value={earnedRaw}
-												aria-invalid={editError ? 'true' : undefined}
-												aria-describedby={editError ? domId('err', r.id) : undefined}
-												oninput={(e) => onEarnedInput(r, e.currentTarget.value)}
-											/>
-										</div>
-										<span class="slash" aria-hidden="true">/</span>
-										<div class="field">
-											<label class="field-label" for={domId('possible', r.id)}>Possible</label>
-											<input
-												id={domId('possible', r.id)}
-												class="input num-input tabular-nums"
-												type="text"
-												inputmode="decimal"
-												autocomplete="off"
-												value={possibleRaw}
-												aria-invalid={editError ? 'true' : undefined}
-												aria-describedby={editError ? domId('err', r.id) : undefined}
-												oninput={(e) => onPossibleInput(r, e.currentTarget.value)}
-											/>
-										</div>
-									</div>
-									{#if !r.added}
-										<div class="toggles">
-											<button
-												type="button"
-												class="chip"
-												aria-pressed={r.calc.isExcused}
-												onclick={() => onPatch(r.id, { excused: !r.calc.isExcused })}
-											>
-												Excused
-											</button>
-											<button
-												type="button"
-												class="chip"
-												aria-pressed={r.calc.isMissing}
-												onclick={() => onPatch(r.id, { missing: !r.calc.isMissing })}
-											>
-												Missing
-											</button>
-										</div>
-									{/if}
-									<div class="editor-actions">
-										{#if r.added}
-											<button type="button" class="btn btn-ghost btn-sm" onclick={() => removeRow(r)}>Remove</button>
-										{:else if r.edited}
-											<button type="button" class="btn btn-ghost btn-sm" onclick={() => removeRow(r)}>Remove edit</button>
-										{/if}
-										<button type="button" class="btn btn-secondary btn-sm" onclick={() => closeEditor()}>Done</button>
-									</div>
-									{#if editError}
-										<p id={domId('err', r.id)} class="field-error type-body-sm" role="alert">{editError}</p>
-									{/if}
-								</div>
-							</td>
-						</tr>
-					{/if}
 				{/each}
 			</tbody>
 		</table>
 	{/if}
 
+	{#if hypoOn}
 	<div class="add">
 		{#if adding}
 			<form class="add-form" onsubmit={submitAdd} aria-labelledby={`${uid}-add-h`} novalidate>
@@ -664,6 +625,7 @@
 			</button>
 		{/if}
 	</div>
+	{/if}
 </section>
 
 <style>
@@ -812,16 +774,6 @@
 		color: var(--color-on-secondary-container);
 	}
 
-	.score-cell {
-		cursor: pointer;
-	}
-
-	.score-line {
-		display: inline-flex;
-		align-items: flex-start;
-		gap: var(--space-xs);
-	}
-
 	.score-stack {
 		display: flex;
 		flex-direction: column;
@@ -832,10 +784,6 @@
 	.score-stack :global(.score) {
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
-	}
-
-	.score-stack :global(.score-hypo) {
-		color: var(--color-primary);
 	}
 
 	.score-stack :global(.score-missing) {
@@ -851,42 +799,6 @@
 	.pct-inline {
 		font-size: 12px;
 		line-height: 1.3;
-	}
-
-	.edit-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 44px;
-		min-height: 44px;
-		margin: -12px -12px -12px 0;
-		border: none;
-		border-radius: var(--radius-sm);
-		background: transparent;
-		color: var(--color-on-surface-variant);
-		cursor: pointer;
-	}
-
-	.edit-btn:focus-visible {
-		outline: 2px solid var(--color-primary);
-		outline-offset: -4px;
-	}
-
-	.edit-btn[aria-expanded='true'] {
-		color: var(--color-primary);
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		.edit-btn {
-			min-width: 32px;
-			min-height: 32px;
-			margin: -6px -8px -6px 0;
-		}
-
-		.edit-btn:hover {
-			background-color: var(--color-surface-container);
-			color: var(--color-on-surface);
-		}
 	}
 
 	/* Phones: two-line rows; the percent moves under the score. */
@@ -913,27 +825,50 @@
 		}
 	}
 
-	.asg-row.open > * {
-		background-color: var(--color-surface-container-low);
-	}
-
-	.editor-row td {
-		border-top: none;
-		padding-top: 0;
-		background-color: var(--color-surface-container-low);
-	}
-
-	.editor {
+	.inline-edit {
 		display: flex;
-		flex-wrap: wrap;
+		flex-direction: column;
 		align-items: flex-end;
-		gap: var(--space-sm) var(--space-md);
+		gap: var(--space-xs);
 	}
 
 	.pair {
 		display: flex;
-		align-items: flex-end;
-		gap: var(--space-sm);
+		align-items: center;
+		gap: var(--space-xs);
+	}
+
+	.slash {
+		color: var(--color-on-surface-variant);
+	}
+
+	/* Compact, but never under a 44px touch target on phones; 16px so iOS doesn't zoom. */
+	.num-input {
+		width: 4.5rem;
+		min-height: 44px;
+		padding-inline: var(--space-sm);
+		text-align: right;
+		font-size: 16px;
+	}
+
+	/* Blur grades: the same neutral block GradeValue draws; the digits are not painted or selectable. */
+	.num-input.blurred {
+		color: transparent;
+		background-color: var(--color-surface-container-high);
+		user-select: none;
+		-webkit-user-select: none;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.num-input {
+			width: 5rem;
+			min-height: 36px;
+			font-size: 14px;
+		}
+	}
+
+	.toggles {
+		justify-content: flex-end;
 	}
 
 	.field {
@@ -943,27 +878,11 @@
 		min-width: 0;
 	}
 
-	.slash {
-		display: inline-flex;
-		align-items: center;
-		min-height: 44px;
-		color: var(--color-on-surface-variant);
-	}
-
-	.num-input {
-		width: 8.5rem;
-	}
-
 	.toggles,
-	.editor-actions,
 	.add-actions {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-sm);
-	}
-
-	.editor-actions {
-		margin-left: auto;
 	}
 
 	.field-error {
@@ -1051,18 +970,9 @@
 			padding-inline: var(--space-compact);
 		}
 
-		.num-input {
-			width: 7rem;
-		}
-
 		.input,
 		.select {
 			font-size: 16px;
-		}
-
-		.editor-actions {
-			margin-left: 0;
-			width: 100%;
 		}
 	}
 </style>

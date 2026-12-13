@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
+	addDays,
 	buildWeekAhead,
 	formatDaySummary,
+	formatFullDateLabel,
 	isAssessmentTitle,
-	toSchoolDateKey
+	toSchoolDateKey,
+	weekdayOf
 } from './weekAhead.ts';
 
 describe('isAssessmentTitle', () => {
@@ -115,5 +118,13 @@ describe('buildWeekAhead', () => {
 		assert.equal(fri.total, 2);
 		assert.equal(fri.loadPct, 40);
 		assert.equal(fri.label, 'Fri: 2 due');
+	});
+});
+
+describe('date formatting helpers', () => {
+	test('addDays, weekdayOf, and formatFullDateLabel stay unshifted', () => {
+		assert.equal(addDays('2026-12-17', 1), '2026-12-18');
+		assert.equal(weekdayOf('2026-12-17'), 'Thu');
+		assert.equal(formatFullDateLabel('2026-12-17'), 'Thursday, Dec 17');
 	});
 });

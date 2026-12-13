@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { MergedDueItem } from '$lib/api/today';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import { isIgnorableOverdueSv } from '$lib/due/ignored';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { resolveClassColorVar } from '$lib/styles/classColors';
 	import {
@@ -19,12 +20,18 @@
 		items: readonly MergedDueItem[];
 		emptyMessage?: string;
 		showFilters?: boolean;
+		onIgnore?: (item: MergedDueItem) => void;
 	}
 
-	let { items, emptyMessage = 'Nothing due.', showFilters = true }: Props = $props();
+	let { items, emptyMessage = 'Nothing due.', showFilters = true, onIgnore }: Props = $props();
 
 	let classFilter = $state('all');
 	let sourceFilter = $state<'all' | DueSource>('all');
+	let collapsedBuckets = $state<Record<string, boolean>>({});
+
+	function toggleBucket(bucket: string) {
+		collapsedBuckets = { ...collapsedBuckets, [bucket]: !collapsedBuckets[bucket] };
+	}
 
 	const classOptions = $derived(extractClassOptions(items));
 	const multiSource = $derived(hasMultipleSources(items));
@@ -95,101 +102,143 @@
 		{:else}
 			<div class="bucket-groups">
 				{#each groups as group (group.bucket)}
+					{@const collapsed = !!collapsedBuckets[group.bucket]}
 					<section class="bucket" aria-labelledby={`due-bucket-${group.bucket}`}>
-						<div class="bucket-head">
-							<h2 id={`due-bucket-${group.bucket}`} class="type-title bucket-title">
-								{group.label}
-							</h2>
-							<span class="type-body-sm muted tabular-nums">{group.items.length}</span>
-						</div>
+						<h2 id={`due-bucket-${group.bucket}`} class="section-heading type-title bucket-title">
+							<button
+								type="button"
+								class="section-toggle"
+								aria-expanded={!collapsed}
+								aria-controls={`due-bucket-panel-${group.bucket}`}
+								onclick={() => toggleBucket(group.bucket)}
+							>
+								<span class="section-label">{group.label}</span>
+								<span class="toggle-meta">
+									<span class="type-body-sm muted tabular-nums">{group.items.length}</span>
+									<svg
+										class="chevron"
+										class:is-collapsed={collapsed}
+										viewBox="0 0 24 24"
+										width="18"
+										height="18"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="1.75"
+										stroke-linecap="round"
+										stroke-linejoin="round"
+										aria-hidden="true"
+									>
+										<path d="m6 9 6 6 6-6" />
+									</svg>
+								</span>
+							</button>
+						</h2>
 
-						<ul class="due-list">
-							{#each group.items as item (item.id)}
-								{@const dueText = formatDueDate(item.due_at, item.bucket)}
-								{@const srcText = sourceIndicator(item.sources, multiSource)}
-								{@const status = dueRowStatusLabel(item)}
-								{@const classroomHref = safeHttpUrl(item.classroom_url)}
-								{@const dotColor = resolveClassColorVar(item.course_id, item.class_name, privacyStore.classColors)}
-								<li>
-									<div class="due-row">
-										<span
-											class="class-dot row-dot"
-											style:background-color={dotColor}
-											aria-hidden="true"
-										></span>
-
-										<div class="row-main">
-											<div class="row-line-1">
-												<a
-													class="row-title row-link"
-													href={item.assignment_href}
-													data-sveltekit-preload-data="hover"
-												>
-													{item.title}
-												</a>
-												{#if status}
-													<span
-														class={[
-															'badge',
-															status.tone === 'error' && 'badge-error',
-															status.tone === 'primary' && 'badge-primary'
-														]}
-													>
-														{status.label}
-													</span>
-												{/if}
-											</div>
-
-											<div class="row-meta">
-												<span>{item.class_name}</span>
-												{#if dueText}
-													<span aria-hidden="true">·</span>
-													<span
-														class={[
-															'tabular-nums',
-															item.bucket === 'overdue' && 'overdue-text'
-														]}
-													>
-														{dueText}
-													</span>
-												{/if}
-												{#if srcText}
-													<span aria-hidden="true">·</span>
-													<span>{srcText}</span>
-												{/if}
-											</div>
-										</div>
-
-										{#if classroomHref}
-											<a
-												class="row-action"
-												href={classroomHref}
-												target="_blank"
-												rel="noopener noreferrer"
-											>
-												<span>Open in Classroom</span>
-												<svg
-													viewBox="0 0 24 24"
-													width="16"
-													height="16"
-													fill="none"
-													stroke="currentColor"
-													stroke-width="1.75"
-													stroke-linecap="round"
-													stroke-linejoin="round"
+						<div
+							id={`due-bucket-panel-${group.bucket}`}
+							class="collapsible-body"
+							class:is-collapsed={collapsed}
+						>
+							<div class="collapsible-inner" inert={collapsed || undefined}>
+								<ul class="due-list">
+									{#each group.items as item (item.id)}
+										{@const dueText = formatDueDate(item.due_at, item.bucket)}
+										{@const srcText = sourceIndicator(item.sources, multiSource)}
+										{@const status = dueRowStatusLabel(item)}
+										{@const classroomHref = safeHttpUrl(item.classroom_url)}
+										{@const ignorable = !!onIgnore && isIgnorableOverdueSv(item)}
+										{@const dotColor = resolveClassColorVar(item.course_id, item.class_name, privacyStore.classColors)}
+										<li>
+											<div class="due-row">
+												<span
+													class="class-dot row-dot"
+													style:background-color={dotColor}
 													aria-hidden="true"
-													class="ext-icon"
-												>
-													<path d="M7 17 17 7" />
-													<path d="M8 7h9v9" />
-												</svg>
-												<span class="sr-only"> (opens in new tab)</span>
-											</a>
-										{/if}
-									</div>
-								</li>
-							{/each}
-						</ul>
+												></span>
+
+												<div class="row-main">
+													<div class="row-line-1">
+														<a
+															class="row-title row-link"
+															href={item.assignment_href}
+															data-sveltekit-preload-data="hover"
+														>
+															{item.title}
+														</a>
+														{#if status}
+															<span
+																class={[
+																	'badge',
+																	status.tone === 'error' && 'badge-error',
+																	status.tone === 'primary' && 'badge-primary'
+																]}
+															>
+																{status.label}
+															</span>
+														{/if}
+													</div>
+
+													<div class="row-meta">
+														<span>{item.class_name}</span>
+														{#if dueText}
+															<span aria-hidden="true">·</span>
+															<span
+																class={[
+																	'tabular-nums',
+																	item.bucket === 'overdue' && 'overdue-text'
+																]}
+															>
+																{dueText}
+															</span>
+														{/if}
+														{#if srcText}
+															<span aria-hidden="true">·</span>
+															<span>{srcText}</span>
+														{/if}
+													</div>
+												</div>
+
+												{#if classroomHref}
+													<a
+														class="row-action"
+														href={classroomHref}
+														target="_blank"
+														rel="noopener noreferrer"
+													>
+														<span>Open in Classroom</span>
+														<svg
+															viewBox="0 0 24 24"
+															width="16"
+															height="16"
+															fill="none"
+															stroke="currentColor"
+															stroke-width="1.75"
+															stroke-linecap="round"
+															stroke-linejoin="round"
+															aria-hidden="true"
+															class="ext-icon"
+														>
+															<path d="M7 17 17 7" />
+															<path d="M8 7h9v9" />
+														</svg>
+														<span class="sr-only"> (opens in new tab)</span>
+													</a>
+												{:else if ignorable}
+													<button
+														type="button"
+														class="btn btn-ghost btn-sm ignore-btn"
+														aria-label={`Ignore ${item.title}`}
+														onclick={() => onIgnore?.(item)}
+													>
+														Ignore
+													</button>
+												{/if}
+											</div>
+										</li>
+									{/each}
+								</ul>
+							</div>
+						</div>
 					</section>
 				{/each}
 			</div>
@@ -244,15 +293,95 @@
 		min-width: 0;
 	}
 
-	.bucket-head {
+	.section-heading {
+		margin: 0;
+	}
+
+	.section-toggle {
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-sm);
+		width: calc(100% + var(--space-sm) * 2);
+		margin-inline: calc(var(--space-sm) * -1);
+		min-height: 44px;
+		padding: var(--space-xs) var(--space-sm);
+		border: 0;
+		border-radius: var(--radius-md);
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+		transition: background-color var(--duration-state) var(--ease-state);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.section-toggle:hover {
+			background-color: var(--color-surface-container-low);
+		}
+	}
+
+	.section-toggle:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: -2px;
+	}
+
+	.toggle-meta {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-sm);
+		color: var(--color-on-surface-variant);
+		flex-shrink: 0;
+	}
+
+	.chevron {
+		display: block;
+		transform: rotate(0deg);
+		transition: transform var(--duration-state) var(--ease-state);
+	}
+
+	.chevron.is-collapsed {
+		transform: rotate(-90deg);
+	}
+
+	.collapsible-body {
+		display: grid;
+		grid-template-rows: 1fr;
+		opacity: 1;
+		transition:
+			grid-template-rows var(--duration-enter) var(--ease-enter),
+			opacity var(--duration-enter) var(--ease-enter);
+	}
+
+	.collapsible-body.is-collapsed {
+		grid-template-rows: 0fr;
+		opacity: 0;
+		transition:
+			grid-template-rows var(--duration-exit) var(--ease-state),
+			opacity var(--duration-exit) var(--ease-state);
+	}
+
+	.collapsible-inner {
+		overflow: hidden;
+		min-height: 0;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.section-toggle,
+		.chevron,
+		.collapsible-body,
+		.collapsible-body.is-collapsed {
+			transition: none;
+		}
 	}
 
 	.bucket-title {
 		margin: 0;
+		text-wrap: balance;
+	}
+
+	.section-label {
 		text-wrap: balance;
 	}
 
@@ -374,6 +503,15 @@
 		.row-action:hover {
 			text-decoration-thickness: 2px;
 		}
+	}
+
+	.ignore-btn {
+		position: relative;
+		z-index: 1;
+		min-height: 44px;
+		padding-inline: var(--space-sm);
+		flex-shrink: 0;
+		white-space: nowrap;
 	}
 
 	.ext-icon {

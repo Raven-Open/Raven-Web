@@ -1,5 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { slide } from 'svelte/transition';
+
+	/** Collapse time for a dismissed card; instant under reduced motion. */
+	const collapse = {
+		get duration() {
+			return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180;
+		}
+	};
 	import {
 		contextualPrompt,
 		readContextualDismissals,
@@ -38,7 +46,7 @@
 </script>
 
 {#if prompt}
-	<section class="contextual" aria-label={prompt.cta}>
+	<section class="contextual" aria-label={prompt.cta} out:slide={collapse}>
 		<p class="type-body message">{prompt.message}</p>
 		<div class="actions">
 			<a href={prompt.href} class="btn btn-secondary">{prompt.cta}</a>

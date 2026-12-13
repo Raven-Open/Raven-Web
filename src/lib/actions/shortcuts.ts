@@ -32,7 +32,7 @@ const EDITABLE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 const G_CHORD_ROUTES: Record<string, string> = {
 	t: '/home',
 	c: '/classes',
-	d: '/due',
+	d: '/classes/due',
 	f: '/flextime',
 	a: '/attendance',
 	s: '/settings'

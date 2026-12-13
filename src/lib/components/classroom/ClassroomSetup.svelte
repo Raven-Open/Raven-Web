@@ -89,6 +89,7 @@
 	let notice = $state('');
 
 	const isDev = $derived(authStore.user?.is_dev === true);
+	const showDev = $derived(isDev && !uiStore.hideDevButtons);
 	let devBusy = $state(false);
 	let devSummary = $state('');
 	let devLog = $state<string[]>([]);
@@ -759,7 +760,7 @@
 						<a href={later.href} class="link later">{later.label}</a>
 					</div>
 				{:else}
-					{#if isDev}
+					{#if showDev}
 						<div class="dev-row" role="group" aria-label="Jump to step (dev)">
 							{#each steps as s (s.n)}
 								<button
@@ -1025,7 +1026,7 @@
 		</div>
 	{/if}
 
-	{#if isDev && !(loading && !status)}
+	{#if showDev && !(loading && !status)}
 		<section class="card dev-card stack" aria-labelledby="dev-steps-h">
 			<h2 id="dev-steps-h" class="type-subtitle">Dev step-by-step</h2>
 			<div class="field">

@@ -46,12 +46,23 @@ test('groupCourses handles many-to-many links, unlinked classes and unknown ids'
 		groups.map((g) => [g.course.id, g.linked.map((l) => l.course.id), g.available.map((c) => c.id)]),
 		[
 			['s1', ['g1', 'g2'], ['g3']],
-			['s2', ['g1'], ['g2', 'g3']],
-			['s3', [], ['g1', 'g2', 'g3']]
+			['s2', ['g1'], ['g3']],
+			['s3', [], ['g3']]
 		]
 	);
 	assert.deepEqual(classroomOnly.map((c) => c.id), ['g3']);
 	assert.deepEqual(suggestions.map((s) => s.gc.id), ['g3']);
+});
+
+test('a Classroom class linked to one StudentVUE class is not offered to another', () => {
+	const { groups } = groupCourses({
+		...data,
+		links: [{ sv_course_id: 's1', gc_course_id: 'g1', source: 'manual' }]
+	});
+	const available = (id: string) => groups.find((g) => g.course.id === id)?.available.map((c) => c.id);
+	assert.deepEqual(available('s1'), ['g2', 'g3']);
+	assert.deepEqual(available('s2'), ['g2', 'g3']);
+	assert.ok(!available('s2')?.includes('g1'));
 });
 
 test('groupCourses keeps Classroom classes when there are no StudentVUE classes', () => {

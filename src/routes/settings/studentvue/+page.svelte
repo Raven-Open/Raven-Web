@@ -9,6 +9,7 @@
 	import { errorMessage, goToLogin, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import ManageCard from '$lib/components/ManageCard.svelte';
 	import PasswordInput from '$lib/components/PasswordInput.svelte';
@@ -20,6 +21,7 @@
 	let connectedAs = $state<string | null>(null);
 
 	const isDev = $derived(authStore.user?.is_dev === true);
+	const showDev = $derived(isDev && !uiStore.hideDevButtons);
 	let username = $state('');
 	let password = $state('');
 	let skipVerify = $state(false);
@@ -68,9 +70,9 @@
 		notice = '';
 		const started = performance.now();
 		// An unverified save says nothing about whether the worker can log in.
-		const skipped = isDev && skipVerify;
+		const skipped = showDev && skipVerify;
 		try {
-			if (isDev) {
+			if (showDev) {
 				const saved = await updateStudentVueCredentials({
 					username: username.trim() || undefined,
 					password,
@@ -90,7 +92,7 @@
 			if (!skipped) studentVueStore.workerNeedsRelogin = false;
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
-			if (isDev) {
+			if (showDev) {
 				error = `${describeError(err)} (${elapsed(started)} ms)`;
 				return;
 			}
@@ -147,7 +149,7 @@
 			ok={!studentVueStore.workerNeedsRelogin}
 		>
 			<form class="stack form" onsubmit={save}>
-				<h3 class="type-subtitle">{isDev ? 'StudentVUE login' : 'Update password'}</h3>
+				<h3 class="type-subtitle">{showDev ? 'StudentVUE login' : 'Update password'}</h3>
 				<p class="field-hint">
 					Use this if your school reset it. Raven saves it only if StudentVUE accepts it. Your Raven
 					password doesn’t change.
@@ -156,7 +158,7 @@
 					Raven keeps your StudentVUE password encrypted and uses it only to sync your grades. To remove it,
 					delete your account in Settings.
 				</p>
-				{#if isDev}
+				{#if showDev}
 					<div class="field">
 						<label class="field-label" for="sv-username">StudentVUE email / username</label>
 						<input
@@ -182,7 +184,7 @@
 						required
 					/>
 				</div>
-				{#if isDev}
+				{#if showDev}
 					<label class="check-row">
 						<input type="checkbox" bind:checked={skipVerify} disabled={saving} />
 						<span>Skip portal check (dev)</span>
@@ -195,7 +197,7 @@
 					<p class="field-hint status-note" role="status">{notice}</p>
 				{/if}
 				<div class="actions">
-					{#if isDev}
+					{#if showDev}
 						<button type="submit" class="btn btn-dev" disabled={saving || !password}>
 							{saving ? 'Saving…' : 'Update StudentVUE login'}
 						</button>
@@ -209,7 +211,7 @@
 			<p class="field-hint">
 				<a href="/help/studentvue-password?from=settings" class="link">Sign in to StudentVUE with Google?</a>
 			</p>
-			{#if isDev}
+			{#if showDev}
 				<div class="actions">
 					<button type="button" class="btn btn-dev" disabled={syncing} onclick={syncNow}>
 						Sync StudentVUE now

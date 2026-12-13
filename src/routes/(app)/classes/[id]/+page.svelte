@@ -124,8 +124,13 @@
 	let devStatus = $state('');
 
 	// What-if (#27): edits to real assignments and added hypothetical ones, local to this page.
+	/** The one global Hypothetical switch. Off shows the real grades; edits are kept for when it's turned back on. */
+	let hypoOn = $state(false);
 	let edits = $state<Record<string, HypotheticalEdit>>({});
 	let additions = $state<HypotheticalAddition[]>([]);
+	/** What the page calculates and shows: nothing is applied while the switch is off. */
+	const activeEdits = $derived(hypoOn ? edits : {});
+	const activeAdditions = $derived(hypoOn ? additions : []);
 	let announcement = $state('');
 	let nextAddedId = 1;
 	/** Bumped when an edit moves the hypothetical grade into another letter. */
@@ -180,6 +185,7 @@
 		const id = courseId;
 		if (!id) return;
 		clearWhatIf();
+		hypoOn = false;
 		tab = readClassTab(id) ?? lastTab(id) ?? 'grades';
 		filter = 'all';
 		const cached = studentVueStore.getCachedDetail(id);
@@ -408,15 +414,15 @@
 		evaluateWhatIf({
 			categories: calcCategories,
 			assignments: baseAssignments,
-			edits,
-			additions,
+			edits: activeEdits,
+			additions: activeAdditions,
 			options: calcOptions,
 			// Only StudentVUE's own percent; a missing one reads as "can't check", never as agreement.
 			officialPercent: data ? officialPercentOf(data) : null
 		})
 	);
-	const currentAssignments = $derived(applyHypothetical(baseAssignments, edits, additions));
-	const addedIds = $derived(new Set(additions.map((a) => a.id)));
+	const currentAssignments = $derived(applyHypothetical(baseAssignments, activeEdits, activeAdditions));
+	const addedIds = $derived(new Set(activeAdditions.map((a) => a.id)));
 	const notice = $derived(mismatchNotice(whatIf.check, whatIf.uncertain));
 	const hypothetical = $derived(
 		whatIf.changed ? { percent: whatIf.hypothetical.percent, letter: whatIf.hypothetical.letter } : null
@@ -525,6 +531,13 @@
 		});
 	}
 
+	function toggleHypo() {
+		hypoOn = !hypoOn;
+		announcement = hypoOn
+			? 'Hypothetical mode on. Your real grades are not changed.'
+			: 'Hypothetical mode off. Showing your StudentVUE grades.';
+	}
+
 	function addWhatIf(a: Omit<HypotheticalAddition, 'id'>): string {
 		const id = `hypothetical-${nextAddedId++}`;
 		additions = [...additions, { ...a, id }];
@@ -631,7 +644,7 @@
 {/snippet}
 
 {#snippet devBar()}
-	{#if authStore.user?.is_dev === true}
+	{#if authStore.user?.is_dev === true && !uiStore.hideDevButtons}
 		<div class="dev-tools">
 			<div class="dev-row" role="group" aria-label="Dev tools">
 				<button type="button" class="btn btn-dev btn-sm" disabled={devBusy} onclick={runAssignmentMatch}>
@@ -862,6 +875,24 @@
 					onReject={(s) => resolveSuggestion(s, 'reject')}
 				/>
 			{/if}
+
+			{#if canWhatIf}
+				<div class="hypo-switch-wrap">
+					<button
+						id="hypothetical-toggle"
+						type="button"
+						role="switch"
+						aria-checked={hypoOn}
+						aria-label="Hypothetical mode"
+						class="switch"
+						class:on={hypoOn}
+						onclick={toggleHypo}
+					>
+						<span class="switch-knob" aria-hidden="true"></span>
+					</button>
+					<label for="hypothetical-toggle" class="switch-label">Hypothetical</label>
+				</div>
+			{/if}
 		</div>
 
 		{#if trendSeries}
@@ -871,8 +902,9 @@
 		<GradesTable
 			{data}
 			{whatIf}
-			{edits}
-			{additions}
+			edits={activeEdits}
+			additions={activeAdditions}
+			{hypoOn}
 			{filter}
 			{classroomLinks}
 			onPatch={patchWhatIf}
@@ -881,7 +913,7 @@
 			onCommit={() => announceResult()}
 		>
 			{#snippet between()}
-				{#if canWhatIf}
+				{#if canWhatIf && hypoOn}
 					<WhatIfBar
 						{official}
 						{hypothetical}
@@ -1113,6 +1145,21 @@
 		align-items: center;
 		gap: var(--space-sm);
 		min-width: 0;
+	}
+
+	.hypo-switch-wrap {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-sm);
+		min-height: 44px;
+		margin-left: auto;
+	}
+
+	.switch-label {
+		font-size: 14px;
+		font-weight: 600;
+		color: var(--color-on-surface);
+		cursor: pointer;
 	}
 
 	.period-select {

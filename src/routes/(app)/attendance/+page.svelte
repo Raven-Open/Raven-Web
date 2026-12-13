@@ -13,12 +13,14 @@
 	} from '$lib/attendance/helpers';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import Modal from '$lib/components/Modal.svelte';
 	import { restoreScrollOnBack } from '$lib/navigation/restore';
 
 	let data = $state<AttendanceResponse | null>(null);
 	let loading = $state(true);
 	let loadError = $state<string | null>(null);
 	let termChoice = $state<string | null>(null);
+	let unverifiedOpen = $state(false);
 	let token = 0;
 
 	async function load(term: string | null) {
@@ -79,20 +81,32 @@
 </svelte:head>
 
 <div class="att-page">
-	{#if data && data.terms.length > 1}
+	{#if data && (data.terms.length > 1 || unverifiedMarks.length > 0)}
 		<div class="toolbar">
-			<select
-				id="term"
-				aria-label="Term"
-				class="select term-select"
-				value={termChoice ?? ''}
-				disabled={loading}
-				onchange={(e) => load(e.currentTarget.value)}
-			>
-				{#each data.terms as t (t)}
-					<option value={t}>{t}</option>
-				{/each}
-			</select>
+			{#if data.terms.length > 1}
+				<select
+					id="term"
+					aria-label="Term"
+					class="select term-select"
+					value={termChoice ?? ''}
+					disabled={loading}
+					onchange={(e) => load(e.currentTarget.value)}
+				>
+					{#each data.terms as t (t)}
+						<option value={t}>{t}</option>
+					{/each}
+				</select>
+			{/if}
+			{#if unverifiedMarks.length > 0}
+				<button
+					type="button"
+					class="btn btn-ghost btn-sm unverified-btn"
+					aria-haspopup="dialog"
+					onclick={() => (unverifiedOpen = true)}
+				>
+					Unverified marks ({unverifiedMarks.length})
+				</button>
+			{/if}
 		</div>
 	{/if}
 
@@ -152,44 +166,6 @@
 				</li>
 			{/if}
 		</ul>
-
-		{#if unverifiedMarks.length > 0}
-			<section class="watch-section" aria-labelledby="watch-h">
-				<header class="section-head">
-					<h2 id="watch-h" class="type-subtitle watch-title">
-						<span class="watch-indicator" aria-hidden="true"></span>
-						<span>Unverified marks to clear</span>
-						<span class="watch-count tabular-nums">{unverifiedMarks.length}</span>
-					</h2>
-					<p class="watch-note">
-						Contact your school's attendance office with a parent or guardian to clear unverified marks.
-					</p>
-				</header>
-				<ul class="rows">
-					{#each unverifiedMarks as r (r.id)}
-						<li class="row">
-							<span class="row-date tabular-nums">{formatDate(r.date, true)}</span>
-							<div class="row-info">
-								<span class="row-course">
-									{#if r.course_name}
-										<span
-											class="class-dot"
-											style:background-color={resolveClassColorVarByName(r.course_name, studentVueStore.courses, privacyStore.classColors)}
-											aria-hidden="true"
-										></span>
-									{/if}
-									<span>{r.period ? `Period ${r.period} · ` : ''}{r.course_name ?? 'All periods'}</span>
-								</span>
-								{#if r.reason}
-									<span class="row-reason">{r.reason}</span>
-								{/if}
-							</div>
-							<span class="mark-label mark-unverified">{r.code}</span>
-						</li>
-					{/each}
-				</ul>
-			</section>
-		{/if}
 
 		<div class="columns">
 			<section class="att-section" aria-labelledby="records-h">
@@ -274,6 +250,37 @@
 	{/if}
 </div>
 
+{#if unverifiedOpen && unverifiedMarks.length > 0}
+	<Modal title="Unverified marks to clear" width="narrow" onClose={() => (unverifiedOpen = false)}>
+		<p class="watch-note">
+			Contact your school's attendance office with a parent or guardian to clear unverified marks.
+		</p>
+		<ul class="rows modal-rows">
+			{#each unverifiedMarks as r (r.id)}
+				<li class="row">
+					<span class="row-date tabular-nums">{formatDate(r.date, true)}</span>
+					<div class="row-info">
+						<span class="row-course">
+							{#if r.course_name}
+								<span
+									class="class-dot"
+									style:background-color={resolveClassColorVarByName(r.course_name, studentVueStore.courses, privacyStore.classColors)}
+									aria-hidden="true"
+								></span>
+							{/if}
+							<span>{r.period ? `Period ${r.period} · ` : ''}{r.course_name ?? 'All periods'}</span>
+						</span>
+						{#if r.reason}
+							<span class="row-reason">{r.reason}</span>
+						{/if}
+					</div>
+					<span class="mark-label mark-unverified">{r.code}</span>
+				</li>
+			{/each}
+		</ul>
+	</Modal>
+{/if}
+
 <style>
 	.att-page {
 		display: flex;
@@ -283,7 +290,15 @@
 
 	.toolbar {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
+		gap: var(--space-sm);
+	}
+
+	.unverified-btn {
+		margin-left: auto;
+		color: var(--color-on-surface-variant);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.att-skeleton {
@@ -347,40 +362,15 @@
 		color: var(--color-on-surface-variant);
 	}
 
-	.watch-section {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-sm);
-		padding-bottom: var(--space-sm);
-		border-bottom: 1px solid var(--color-outline-variant);
-	}
-
-	.watch-title {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-sm);
-		margin: 0;
-	}
-
-	.watch-indicator {
-		width: 8px;
-		height: 8px;
-		border-radius: var(--radius-full);
-		background-color: var(--color-error);
-		flex-shrink: 0;
-	}
-
-	.watch-count {
-		font-size: 13px;
-		font-weight: 600;
-		color: var(--color-error);
-	}
-
 	.watch-note {
 		margin: 0;
 		font-size: 13px;
 		line-height: 1.4;
 		color: var(--color-on-surface-variant);
+	}
+
+	.modal-rows {
+		margin-top: var(--space-sm);
 	}
 
 	.columns {

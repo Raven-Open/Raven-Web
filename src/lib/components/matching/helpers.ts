@@ -31,7 +31,7 @@ export function assignmentPairKey(p: {
 export interface SvCourseGroup {
 	course: MatchSvCourse;
 	linked: { course: MatchGcCourse; source: MatchSource }[];
-	/** Classroom courses not yet linked to this class (they may be linked to another one). */
+	/** Classroom courses not linked to any StudentVUE class yet. */
 	available: MatchGcCourse[];
 }
 
@@ -45,7 +45,12 @@ export interface GroupedCourses {
 export function groupCourses(data: CourseMatchingResponse): GroupedCourses {
 	const svById = new Map(data.sv_courses.map((c) => [c.id, c]));
 	const gcById = new Map(data.gc_courses.map((c) => [c.id, c]));
+	// A Classroom class linked to any StudentVUE class is never offered again as a link target.
 	const linkedGc = new Set<string>();
+	for (const link of data.links) {
+		if (svById.has(link.sv_course_id) && gcById.has(link.gc_course_id)) linkedGc.add(link.gc_course_id);
+	}
+	const available = data.gc_courses.filter((g) => !linkedGc.has(g.id));
 
 	const groups = data.sv_courses.map((course): SvCourseGroup => {
 		const linked: SvCourseGroup['linked'] = [];
@@ -54,10 +59,8 @@ export function groupCourses(data: CourseMatchingResponse): GroupedCourses {
 			const gc = gcById.get(link.gc_course_id);
 			if (!gc) continue;
 			linked.push({ course: gc, source: link.source });
-			linkedGc.add(gc.id);
 		}
-		const taken = new Set(linked.map((l) => l.course.id));
-		return { course, linked, available: data.gc_courses.filter((g) => !taken.has(g.id)) };
+		return { course, linked, available };
 	});
 
 	const suggestions: GroupedCourses['suggestions'] = [];
@@ -67,7 +70,7 @@ export function groupCourses(data: CourseMatchingResponse): GroupedCourses {
 		if (sv && gc) suggestions.push({ dto, sv, gc });
 	}
 
-	return { groups, classroomOnly: data.gc_courses.filter((g) => !linkedGc.has(g.id)), suggestions };
+	return { groups, classroomOnly: available, suggestions };
 }
 
 /** "Period 3 · Ms. Lee"; empty when neither is known. */

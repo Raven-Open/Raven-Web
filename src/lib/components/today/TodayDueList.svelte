@@ -1,15 +1,24 @@
 <script lang="ts">
 	import { resolveClassColorVar } from '$lib/styles/classColors';
+	import { isIgnorableOverdueSv } from '$lib/due/ignored';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
-	import { formatDueTime, groupDue, type DueItemLike } from './helpers';
+	import { formatDueTime, groupDue, type DueItemLike, type TodayGroup } from './helpers';
+
+	type TodayListItem = DueItemLike & {
+		assignment_href?: string | null;
+		sources?: readonly string[];
+		classroom_url?: string | null;
+	};
 
 	interface Props {
-		items: (DueItemLike & { assignment_href?: string | null })[];
+		items?: readonly TodayListItem[];
+		groups?: readonly TodayGroup<TodayListItem>[];
+		onIgnore?: (item: TodayListItem) => void;
 	}
 
-	let { items }: Props = $props();
+	let { items = [], groups: groupsOverride, onIgnore }: Props = $props();
 
-	const groups = $derived(groupDue(items));
+	const groups = $derived(groupsOverride ?? groupDue(items));
 </script>
 
 {#each groups as group (group.bucket)}
@@ -19,24 +28,46 @@
 		</h2>
 		<ul class="rows">
 			{#each group.items as item (item.id)}
+				{@const dueText = formatDueTime(item.due_at, group.bucket)}
+				{@const ignorable =
+					!!onIgnore &&
+					isIgnorableOverdueSv({
+						bucket: group.bucket,
+						sources: item.sources ?? [],
+						classroom_url: item.classroom_url
+					})}
 				<li>
-					<a
-						class="row"
-						href={item.assignment_href ?? '/due'}
-						data-sveltekit-preload-data="hover"
-						data-sveltekit-preload-code="viewport"
-					>
+					<div class="row">
 						<span
 							class="dot"
 							style:background-color={resolveClassColorVar(item.course_id, item.class_name, privacyStore.classColors)}
 							aria-hidden="true"
 						></span>
 						<span class="text">
-							<span class="type-body title">{item.title}</span>
+							<a
+								class="type-body title row-link"
+								href={item.assignment_href ?? '/classes/due'}
+								data-sveltekit-preload-data="hover"
+								data-sveltekit-preload-code="viewport"
+							>
+								{item.title}
+							</a>
 							<span class="type-body-sm muted class-name">{item.class_name}</span>
 						</span>
-						<span class="type-body-sm time">{formatDueTime(item.due_at, item.bucket)}</span>
-					</a>
+						{#if dueText}
+							<span class="type-body-sm time">{dueText}</span>
+						{/if}
+						{#if ignorable}
+							<button
+								type="button"
+								class="btn btn-ghost btn-sm ignore-btn"
+								aria-label={`Ignore ${item.title}`}
+								onclick={() => onIgnore?.(item)}
+							>
+								Ignore
+							</button>
+						{/if}
+					</div>
 				</li>
 			{/each}
 		</ul>
@@ -70,18 +101,53 @@
 	}
 
 	.row {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: var(--space-sm);
 		min-height: 52px;
-		padding: var(--space-xs) 0;
+		padding: var(--space-xs) var(--space-xs);
+		margin-inline: calc(var(--space-xs) * -1);
 		border-bottom: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-md);
 		color: var(--color-on-surface);
+		transition: background-color var(--duration-state) var(--ease-state);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.row:hover {
+			background-color: var(--color-surface-container-low);
+		}
+	}
+
+	.row-link {
+		color: inherit;
 		text-decoration: none;
 	}
 
-	.row:hover {
-		background-color: var(--color-surface-container-low);
+	.row-link::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: var(--radius-md);
+	}
+
+	.row-link:focus-visible {
+		outline: none;
+	}
+
+	.row-link:focus-visible::after {
+		outline: 2px solid var(--color-primary);
+		outline-offset: -2px;
+	}
+
+	.ignore-btn {
+		position: relative;
+		z-index: 1;
+		min-height: 44px;
+		padding-inline: var(--space-sm);
+		flex-shrink: 0;
+		white-space: nowrap;
 	}
 
 	.dot {

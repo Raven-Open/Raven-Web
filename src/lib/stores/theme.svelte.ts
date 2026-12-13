@@ -28,8 +28,10 @@ function applyThemeToDocument(pref: ThemePreference): void {
 	const root = document.documentElement;
 	if (pref === 'system') {
 		root.removeAttribute('data-theme');
+		root.style.colorScheme = 'light dark';
 	} else {
 		root.setAttribute('data-theme', pref);
+		root.style.colorScheme = pref;
 	}
 	syncThemeColor(pref);
 }
