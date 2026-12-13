@@ -1,5 +1,6 @@
 /** Shell-level UI state: the sidebar, app-wide modals, breadcrumbs, the undo toast and PWA install. */
 
+import { recordFunnelEvent } from '$lib/api/funnel';
 import { ToastController, type ToastOptions, type ToastState } from '$lib/ui/toast';
 
 const SIDEBAR_KEY = 'raven-sidebar-collapsed';
@@ -61,6 +62,7 @@ class UiStore {
 	/** The undo toast showing now, if any. `<UndoToast />` renders it. */
 	toast = $state<ToastState | null>(null);
 
+	#standaloneRecorded = false;
 	readonly #toasts = new ToastController((state) => {
 		this.toast = state;
 	});
@@ -76,7 +78,20 @@ class UiStore {
 		window.addEventListener('appinstalled', () => {
 			this.installed = true;
 			this.installPrompt = null;
+			recordFunnelEvent('pwa_installed');
 		});
+	}
+
+	/**
+	 * Counts an install once per launch: Safari (iOS, Mac) never fires `appinstalled`, so the first
+	 * signed-in standalone launch is the signal. The server keeps one per student.
+	 */
+	recordStandaloneLaunch(): void {
+		if (this.#standaloneRecorded || typeof window === 'undefined') return;
+		const ios = (navigator as Navigator & { standalone?: boolean }).standalone === true;
+		if (!isStandalone() && !ios) return;
+		this.#standaloneRecorded = true;
+		recordFunnelEvent('pwa_installed');
 	}
 
 	/**
