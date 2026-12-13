@@ -14,10 +14,31 @@ describe('isAssessmentTitle', () => {
 	test('detects tests, exams, midterms, finals, quizzes, and assessments', () => {
 		assert.equal(isAssessmentTitle('Unit 4 Test'), true);
 		assert.equal(isAssessmentTitle('AP Bio Exam'), true);
-		assert.equal(isAssessmentTitle('Midterm Review'), true);
+		assert.equal(isAssessmentTitle('Midterm'), true);
 		assert.equal(isAssessmentTitle('Final Project'), true);
 		assert.equal(isAssessmentTitle('Pop Quiz 3'), true);
 		assert.equal(isAssessmentTitle('Chapter 7 Assessment'), true);
+	});
+
+	test('real tests stay tests', () => {
+		assert.equal(isAssessmentTitle('Unit 5 Exam'), true);
+		assert.equal(isAssessmentTitle('Chapter 4 Test'), true);
+		assert.equal(isAssessmentTitle('AP Bio Quiz 3'), true);
+		assert.equal(isAssessmentTitle('Review Quiz'), true);
+		assert.equal(isAssessmentTitle('Chapter 5 Quiz (no notes)'), true);
+		assert.equal(isAssessmentTitle('Mock Exam'), true);
+	});
+
+	test('practice, homework and review items are not tests', () => {
+		assert.equal(isAssessmentTitle('DEC 11 HW: Unit 3AB Practice Test (Achieve)'), false);
+		assert.equal(isAssessmentTitle('Test Review'), false);
+		assert.equal(isAssessmentTitle('Midterm Review'), false);
+		assert.equal(isAssessmentTitle('Final Exam Study Guide'), false);
+		assert.equal(isAssessmentTitle('Test Prep'), false);
+		assert.equal(isAssessmentTitle('Test Corrections'), false);
+		assert.equal(isAssessmentTitle('Exam Notes'), false);
+		assert.equal(isAssessmentTitle('Quiz Notes'), false);
+		assert.equal(isAssessmentTitle('Sample Test Packet'), false);
 	});
 
 	test('ignores non-assessment titles and partial word matches', () => {
@@ -148,5 +169,25 @@ describe('buildWeekAhead testTitles', () => {
 		assert.equal(thu.tests, 2);
 		assert.deepEqual(fri.testTitles, []);
 		assert.deepEqual(res.days[0].testTitles, []);
+	});
+});
+
+describe('buildWeekAhead notATestIds', () => {
+	const items = [
+		{ id: 'a', title: 'Unit 5 Exam', due_at: '2026-12-14' },
+		{ id: 'b', title: 'Chapter 4 Test', due_at: '2026-12-14' }
+	];
+
+	test('counts tests without exclusions', () => {
+		const r = buildWeekAhead(items, '2026-12-14T12:00:00Z');
+		assert.equal(r.totalTests, 2);
+	});
+
+	test('skips items marked not a test', () => {
+		const r = buildWeekAhead(items, '2026-12-14T12:00:00Z', new Set(['a']));
+		assert.equal(r.totalTests, 1);
+		assert.equal(r.days[0].tests, 1);
+		assert.deepEqual(r.days[0].testTitles, ['Chapter 4 Test']);
+		assert.equal(r.days[0].total, 2);
 	});
 });

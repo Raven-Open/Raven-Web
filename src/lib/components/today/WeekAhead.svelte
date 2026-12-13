@@ -3,15 +3,16 @@
 	import { buildWeekAhead } from './weekAhead';
 
 	interface Props {
-		items: readonly Pick<MergedDueItem, 'title' | 'due_at'>[];
+		items: readonly Pick<MergedDueItem, 'id' | 'title' | 'due_at'>[];
 		nowIso?: string;
+		notATestIds?: ReadonlySet<string>;
 		selectedDateKey?: string | null;
 		onSelectDay?: (dateKey: string) => void;
 	}
 
-	let { items, nowIso, selectedDateKey = null, onSelectDay }: Props = $props();
+	let { items, nowIso, notATestIds, selectedDateKey = null, onSelectDay }: Props = $props();
 
-	const week = $derived(buildWeekAhead(items, nowIso));
+	const week = $derived(buildWeekAhead(items, nowIso, notATestIds));
 </script>
 
 {#if week.hasItems}

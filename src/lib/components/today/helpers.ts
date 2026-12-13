@@ -107,7 +107,8 @@ export interface ProjectedToday<T extends DueItemLike = DueItemLike> {
 export function projectTodayForDate<T extends DueItemLike>(
 	items: readonly T[],
 	selectedDateKey: string | null,
-	todayDateKey: string
+	todayDateKey: string,
+	notATestIds?: ReadonlySet<string>
 ): ProjectedToday<T> {
 	if (!selectedDateKey || selectedDateKey === todayDateKey) {
 		const groups = groupDue(items);
@@ -146,7 +147,7 @@ export function projectTodayForDate<T extends DueItemLike>(
 	} else {
 		const parts: string[] = [];
 		if (dayItems.length > 0) {
-			const tests = dayItems.filter((i) => isAssessmentTitle(i.title)).length;
+			const tests = dayItems.filter((i) => isAssessmentTitle(i.title) && !notATestIds?.has(i.id)).length;
 			const other = dayItems.length - tests;
 			const testWord = tests === 1 ? 'test' : 'tests';
 			if (tests > 0 && other > 0) {
@@ -231,6 +232,9 @@ export function flexTimeView(flex: FlexTimeLike): FlexCardView {
 	const date = formatFlexDate(flex.next_date) ?? flex.next_label;
 	const actions: FlexCardAction[] = [];
 	const warning = flex.crowding_warning?.trim() || null;
+	const pickHref = flex.next_date
+		? `/flextime?pick=${encodeURIComponent(flex.next_date)}`
+		: '/flextime';
 
 	if (flex.needs_relogin) {
 		actions.push({ label: 'Update Minga login', href: '/settings/minga' });
@@ -249,7 +253,7 @@ export function flexTimeView(flex: FlexTimeLike): FlexCardView {
 
 	if (booked) {
 		const room = flex.room?.trim() ? (/^(rm|room)\b/i.test(flex.room.trim()) ? flex.room.trim() : `Rm ${flex.room.trim()}`) : null;
-		if (flex.registration_open) actions.push({ label: 'Change class', href: '/flextime' });
+		if (flex.registration_open) actions.push({ label: 'Change class', href: pickHref });
 		return {
 			kind: 'confirmed',
 			booked: true,
@@ -260,7 +264,7 @@ export function flexTimeView(flex: FlexTimeLike): FlexCardView {
 		};
 	}
 
-	if (warning) actions.push({ label: 'Pick backup', href: '/flextime' });
+	if (warning) actions.push({ label: 'Pick backup', href: pickHref });
 
 	const planned = flex.planned_pick?.trim();
 	if (planned) {
@@ -275,7 +279,7 @@ export function flexTimeView(flex: FlexTimeLike): FlexCardView {
 	}
 
 	if (flex.registration_open) {
-		actions.push({ label: 'Pick a class', href: '/flextime' });
+		actions.push({ label: 'Pick a class', href: pickHref });
 		return { kind: 'open', booked: false, headline: join(['Next Flex', date, 'Registration is open']), warning, actions, showMingaPrompt: false };
 	}
 

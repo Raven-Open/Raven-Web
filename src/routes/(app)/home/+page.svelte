@@ -3,6 +3,9 @@
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { ignoredDueStore } from '$lib/stores/ignoredDue.svelte';
 	import { todayStore } from '$lib/stores/today.svelte';
+	import { studentVueStore } from '$lib/stores/studentvue.svelte';
+	import { classroomStore } from '$lib/stores/classroom.svelte';
+	import Modal from '$lib/components/Modal.svelte';
 	import { notificationsStore } from '$lib/stores/notifications.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { isIgnorableOverdueSv } from '$lib/due/ignored';
@@ -11,6 +14,7 @@
 	import ChangedTodayRow from '$lib/components/today/ChangedTodayRow.svelte';
 	import FlexTimeCard from '$lib/components/today/FlexTimeCard.svelte';
 	import { missingLabel, projectTodayForDate } from '$lib/components/today/helpers';
+	import type { DueItemLike } from '$lib/components/today/helpers';
 	import { toSchoolDateKey } from '$lib/components/today/weekAhead';
 	import TodayDueList from '$lib/components/today/TodayDueList.svelte';
 	import WeekAhead from '$lib/components/today/WeekAhead.svelte';
@@ -48,6 +52,23 @@
 		toSchoolDateKey(new Date(Math.max(nowMs, todayStore.fetchedAt ?? 0)).toISOString()) ?? ''
 	);
 	const data = $derived(todayStore.data);
+	const notATestSet = $derived(todayStore.notATestSet);
+
+	/** Day shown (`YYYY-MM-DD`); changing it replays the directional swipe. */
+	const activeDateKey = $derived(selectedDateKey ?? todayDateKey);
+	let prevDateKey: string | null = null;
+	let dayDirection = $state<1 | -1>(1);
+	let dayChanged = $state(false);
+
+	$effect.pre(() => {
+		const key = activeDateKey;
+		if (!key) return;
+		if (prevDateKey !== null && prevDateKey !== key) {
+			dayDirection = key > prevDateKey ? 1 : -1;
+			dayChanged = true;
+		}
+		prevDateKey = key;
+	});
 	const loadError = $derived(todayStore.error);
 
 	const visibleDueItems = $derived(
@@ -57,7 +78,7 @@
 				)
 			: []
 	);
-	const projected = $derived(projectTodayForDate(visibleDueItems, selectedDateKey, todayDateKey));
+	const projected = $derived(projectTodayForDate(visibleDueItems, selectedDateKey, todayDateKey, notATestSet));
 	const missing = $derived(data ? missingLabel(data.missing_items.length) : null);
 	const gcError = $derived(data?.sources_status?.classroom === 'error');
 	const svError = $derived(data?.sources_status?.studentvue === 'error');
@@ -74,8 +95,8 @@
 		uiStore.pageFooter = {
 			note: '',
 			syncedAt: todayStore.fetchedAt ? new Date(todayStore.fetchedAt).toISOString() : null,
-			syncing: todayStore.loading,
-			onSync: () => void todayStore.load(true)
+			syncing: todayStore.loading || studentVueStore.syncing || classroomStore.syncing,
+			onSync: () => void todayStore.fullSync()
 		};
 		return () => (uiStore.pageFooter = null);
 	});
@@ -97,6 +118,29 @@
 		});
 	}
 
+	let notATestItem = $state<DueItemLike | null>(null);
+	let notATestModal = $state<{ close: () => void } | undefined>();
+
+	function confirmNotATest() {
+		const item = notATestItem;
+		if (!item) return;
+		notATestModal?.close();
+		const markPromise = todayStore.markNotATest(item.id);
+		const toastId = uiStore.showToast({
+			message: 'Removed Test label.',
+			undoLabel: 'Undo',
+			onUndo: () => {
+				void markPromise.then(
+					() => void todayStore.undoNotATest(item.id).catch(() => {}),
+					() => {}
+				);
+			}
+		});
+		void markPromise.catch(() => {
+			uiStore.dismissToast(toastId);
+		});
+	}
+
 	function retry() {
 		void todayStore.load(true);
 	}
@@ -109,7 +153,11 @@
 <div class="today">
 	<header class="today-header">
 		<div class="header-row">
-			<h2 class="type-headline">{projected.heading}</h2>
+			{#key activeDateKey}
+				<h2 class="day-heading" class:swipe={dayChanged} class:back={dayDirection < 0}>
+					{projected.heading}
+				</h2>
+			{/key}
 			{#if !projected.isToday}
 				<button
 					type="button"
@@ -138,18 +186,24 @@
 					</div>
 				{/if}
 
-				{#if projected.isClear && !partialError}
-					<EmptyState message={projected.summary} />
-				{:else if !projected.isClear}
-					<a class="summary type-body" href="/classes/due" data-sveltekit-preload-data="hover" data-sveltekit-preload-code="viewport">
-						<span>{projected.summary}</span>
-						<span class="all">See all due</span>
-					</a>
-					<TodayDueList
-						groups={projected.groups}
-						onIgnore={projected.isToday ? handleIgnore : undefined}
-					/>
-				{/if}
+				{#key activeDateKey}
+					<div class="day-content" class:swipe={dayChanged} class:back={dayDirection < 0}>
+						{#if projected.isClear && !partialError}
+							<EmptyState message={projected.summary} />
+						{:else if !projected.isClear}
+							<div class="summary type-body">
+								<span>{projected.summary}</span>
+								<a class="all" href="/classes/due" data-sveltekit-preload-data="hover" data-sveltekit-preload-code="viewport">See all due</a>
+							</div>
+							<TodayDueList
+								groups={projected.groups}
+								onIgnore={projected.isToday ? handleIgnore : undefined}
+								notATestIds={notATestSet}
+								onNotATestClick={(item) => (notATestItem = item)}
+							/>
+						{/if}
+					</div>
+				{/key}
 
 				{#if missing}
 					<a class="missing type-body-sm" href="/classes/due#missing" data-sveltekit-preload-data="hover">{missing}</a>
@@ -166,6 +220,7 @@
 				/>
 				<WeekAhead
 					items={visibleDueItems}
+					notATestIds={notATestSet}
 					selectedDateKey={selectedDateKey}
 					onSelectDay={handleSelectDay}
 				/>
@@ -173,6 +228,29 @@
 		</div>
 	{/if}
 </div>
+
+{#if notATestItem}
+	<Modal
+		bind:this={notATestModal}
+		title="Not a test?"
+		width="narrow"
+		onClose={() => (notATestItem = null)}
+	>
+		<div class="nat-body">
+			<p class="type-body nat-item">
+				<strong>{notATestItem.title}</strong>
+				<span class="type-body-sm nat-class">{notATestItem.class_name}</span>
+			</p>
+			<p class="type-body">
+				This removes the Test label for you and helps improve test detection for other students.
+			</p>
+			<div class="nat-actions">
+				<button type="button" class="btn btn-secondary" onclick={() => notATestModal?.close()}>Cancel</button>
+				<button type="button" class="btn btn-primary" onclick={confirmNotATest}>Not a test</button>
+			</div>
+		</div>
+	</Modal>
+{/if}
 
 <style>
 	.today {
@@ -196,6 +274,7 @@
 		align-items: center;
 		gap: var(--space-sm);
 		min-width: 0;
+		min-height: 44px;
 	}
 
 	.back-today-btn {
@@ -203,8 +282,93 @@
 		padding-inline: var(--space-sm);
 	}
 
-	h2 {
+	.day-heading {
 		margin: 0;
+		font-family: var(--font-display);
+		font-size: 28px;
+		font-weight: 700;
+		line-height: 1.2;
+		letter-spacing: -0.015em;
+	}
+
+	.day-content {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-md);
+		min-width: 0;
+	}
+
+	.swipe {
+		animation: day-swipe var(--duration-enter) var(--ease-enter) both;
+	}
+
+	.swipe.back {
+		animation-name: day-swipe-back;
+	}
+
+	@keyframes day-swipe {
+		from {
+			opacity: 0;
+			transform: translateY(14px);
+		}
+		to {
+			opacity: 1;
+			transform: translateY(0);
+		}
+	}
+
+	@keyframes day-swipe-back {
+		from {
+			opacity: 0;
+			transform: translateY(-14px);
+		}
+		to {
+			opacity: 1;
+			transform: translateY(0);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.swipe,
+		.swipe.back {
+			animation-name: day-fade;
+		}
+	}
+
+	@keyframes day-fade {
+		from {
+			opacity: 0;
+		}
+		to {
+			opacity: 1;
+		}
+	}
+
+	.nat-body {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-md);
+	}
+
+	.nat-item {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		margin: 0;
+	}
+
+	.nat-class {
+		color: var(--color-on-surface-variant);
+	}
+
+	.nat-body p {
+		margin: 0;
+	}
+
+	.nat-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: var(--space-sm);
 	}
 
 	.today-grid {
@@ -259,13 +423,20 @@
 		gap: var(--space-sm);
 		min-height: 48px;
 		color: var(--color-on-surface);
-		text-decoration: none;
 		font-variant-numeric: tabular-nums;
 	}
 
 	.all {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
 		color: var(--color-primary);
 		font-weight: 600;
+		text-decoration: none;
+	}
+
+	.all:hover {
+		text-decoration: underline;
 	}
 
 	.missing {

@@ -11,6 +11,7 @@
 	import { SIDEBAR_MAX, SIDEBAR_MIN, uiStore } from '$lib/stores/ui.svelte';
 	import { deriveSyncSnapshot, type FlexTimeAttempt, type SyncIssueKind } from '$lib/sync/status';
 	import { ShortcutController } from '$lib/actions/shortcuts';
+	import AppFooter from './AppFooter.svelte';
 	import InstallHelp from './InstallHelp.svelte';
 	import Modal from './Modal.svelte';
 	import NotificationBell from './NotificationBell.svelte';
@@ -560,15 +561,7 @@
 			{@render children()}
 		</main>
 
-		{#if controlShown}
-			{@const note = own?.note}
-			<footer class="app-footer" class:has-note={note}>
-				{#if note}
-					<p class="footer-note tabular-nums">{note}</p>
-				{/if}
-				<SyncStatus variant="control" placement="footer" {snapshot} {now} {own} {onSync} />
-			</footer>
-		{/if}
+		<AppFooter {controlShown} {snapshot} {now} {own} {onSync} />
 	</div>
 
 	<nav class="bottom-nav" aria-label="Primary mobile">
@@ -817,24 +810,6 @@
 
 	.notify-prompt-slot:not(:empty) {
 		margin-bottom: var(--space-md);
-	}
-
-	.app-footer {
-		display: none;
-	}
-
-	/* On phones only a page's note shows down here: its sync button is in the top bar. */
-	.app-footer.has-note {
-		display: block;
-		padding: 0 var(--space-md) var(--space-sm);
-		color: var(--color-on-surface-variant);
-	}
-
-	.footer-note {
-		min-width: 0;
-		margin: 0;
-		font-size: 12px;
-		overflow-wrap: anywhere;
 	}
 
 	/* Pinned to the viewport. It stays put only while nothing on the page is wider than the screen. */
@@ -1195,23 +1170,6 @@
 
 		.notify-prompt-slot:not(:empty) {
 			margin-bottom: var(--space-lg);
-		}
-
-		.app-footer {
-			display: flex;
-			align-items: center;
-			justify-content: flex-end;
-			padding: 8px var(--space-lg);
-			border-top: 1px solid var(--color-outline-variant);
-			color: var(--color-on-surface-variant);
-		}
-
-		.app-footer.has-note {
-			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			gap: var(--space-md);
-			padding: 8px var(--space-lg);
 		}
 	}
 </style>

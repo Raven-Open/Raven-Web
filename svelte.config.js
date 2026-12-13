@@ -1,6 +1,7 @@
 import adapter from '@sveltejs/adapter-static';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 function resolveVersion() {
 	// Pin the resolved version in process.env so SvelteKit's cache-busted
@@ -26,6 +27,16 @@ function resolveVersion() {
 		} catch {
 			resolved = String(Date.now());
 		}
+	}
+
+	let turnId = '';
+	try {
+		turnId = readFileSync(new URL('./BUILD_ID', import.meta.url), 'utf8').trim();
+	} catch {
+		turnId = '';
+	}
+	if (turnId && !resolved.endsWith(`-${turnId}`) && resolved !== turnId) {
+		resolved = `${resolved}-${turnId}`;
 	}
 
 	process.env.RAVEN_BUILD_VERSION = resolved;

@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { replaceState } from '$app/navigation';
+	import { page } from '$app/state';
 	import { ApiError } from '$lib/api/client';
 	import {
 		getMingaActivities,
@@ -40,6 +42,7 @@
 	/** When the schedule was last pulled from Minga. */
 	let syncedAt = $state<string | null>(null);
 	let syncing = $state(false);
+	let liveLoaded = $state(false);
 
 	/** Saved copy of the last good load, read synchronously so returning students skip the skeletons. */
 	const cached = readFlexCache(authStore.user?.id ?? readLastUser()?.userId ?? '');
@@ -96,6 +99,9 @@
 	let filter = $state<PeriodFilter>('all');
 	/** The period whose class list is open. */
 	let picking = $state<MingaPeriod | null>(null);
+	/** Deep-linked date from `/flextime?pick=YYYY-MM-DD`. */
+	const pickDate = $derived(page.url.searchParams.get('pick')?.trim() || null);
+	let handledPick = $state<string | null>(null);
 	/** That period as last loaded. */
 	const picked = $derived(periods?.find((p) => p.period_id === picking?.period_id) ?? picking);
 	let registeredNote = $state('');
@@ -177,6 +183,8 @@
 			const message = await explain(err, 'Could not load your FlexTime schedule.');
 			if (message && periods) staleToast();
 			else periodsError = message;
+		} finally {
+			liveLoaded = true;
 		}
 	}
 
@@ -204,6 +212,31 @@
 	$effect(() => {
 		if (!periods) return;
 		restoreScrollOnBack('/flextime');
+	});
+
+	function clearPickParam() {
+		try {
+			const url = new URL(page.url);
+			url.searchParams.delete('pick');
+			replaceState(url.pathname + url.search + url.hash, page.state);
+		} catch {
+			// Ignore if navigation state isn't ready yet.
+		}
+	}
+
+	$effect(() => {
+		if (!pickDate || pickDate === handledPick) return;
+		if (!status?.connected || status.needs_relogin) return;
+		if (!periods) return;
+		const matched = periods.find((p) => p.date === pickDate || p.date?.startsWith(pickDate));
+		if (matched) {
+			picking = matched;
+			handledPick = pickDate;
+			clearPickParam();
+		} else if (liveLoaded && !syncing) {
+			handledPick = pickDate;
+			clearPickParam();
+		}
 	});
 
 	$effect(() => {

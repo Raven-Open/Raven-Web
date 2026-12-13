@@ -10,6 +10,10 @@ export const SCHOOL_TIME_ZONE = 'America/Los_Angeles';
 
 const ASSESSMENT_RE = /\b(test|exam|midterm|final|quiz|assessment)\b/i;
 
+/** Prep, homework and practice items that merely mention a test word are not tests. */
+const NOT_ASSESSMENT_RE =
+	/\b(hw|homework|practice|study\s*guide|prep|worksheet|packet|corrections?|warmup|warm-up|outline|sample)\b|\b(test|exam|midterm|final|quiz|assessment)\s+(review|notes)\b/i;
+
 const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const schoolDateFormatter = new Intl.DateTimeFormat('en-CA', {
@@ -32,6 +36,7 @@ const fullDateFormatter = new Intl.DateTimeFormat('en-US', {
 });
 
 export interface WeekAheadItemLike {
+	id?: string;
 	title: string;
 	due_at: string | null;
 }
@@ -63,6 +68,7 @@ export interface WeekAheadResult {
 
 /** True when an assignment title looks like a test, exam, midterm, final, quiz, or assessment. */
 export function isAssessmentTitle(title: string): boolean {
+	if (NOT_ASSESSMENT_RE.test(title)) return false;
 	return ASSESSMENT_RE.test(title);
 }
 
@@ -131,7 +137,8 @@ export function formatDaySummary(tests: number, total: number): string {
  */
 export function buildWeekAhead(
 	items: readonly WeekAheadItemLike[],
-	nowIso?: string
+	nowIso?: string,
+	notATestIds?: ReadonlySet<string>
 ): WeekAheadResult {
 	const startKey =
 		(nowIso ? toSchoolDateKey(nowIso) : null) ?? schoolDateFormatter.format(new Date());
@@ -151,7 +158,7 @@ export function buildWeekAhead(
 		if (!bucket) continue;
 		bucket.total += 1;
 		totalItems += 1;
-		if (isAssessmentTitle(item.title)) {
+		if (isAssessmentTitle(item.title) && !(item.id && notATestIds?.has(item.id))) {
 			bucket.tests += 1;
 			const title = item.title.trim();
 			if (title) bucket.testTitles.push(title);

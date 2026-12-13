@@ -260,6 +260,8 @@
 		</div>
 	{/if}
 
+	<NextSteps hideClassroom={showClassroomSetup} />
+
 	<div class="controls">
 		<label class="input-icon-wrap search-box">
 			<span class="sr-only">Search classes</span>
@@ -391,8 +393,6 @@
 	{#if showClassroomSetup}
 		<ClassroomSetupCard />
 	{/if}
-
-	<NextSteps hideClassroom={showClassroomSetup} />
 
 	{#if hidden.length > 0 || showBottomPair}
 		<div class="bottom-section">

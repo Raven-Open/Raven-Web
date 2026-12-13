@@ -15,9 +15,11 @@
 		items?: readonly TodayListItem[];
 		groups?: readonly TodayGroup<TodayListItem>[];
 		onIgnore?: (item: TodayListItem) => void;
+		notATestIds?: ReadonlySet<string>;
+		onNotATestClick?: (item: TodayListItem) => void;
 	}
 
-	let { items = [], groups: groupsOverride, onIgnore }: Props = $props();
+	let { items = [], groups: groupsOverride, onIgnore, notATestIds, onNotATestClick }: Props = $props();
 
 	const groups = $derived(groupsOverride ?? groupDue(items));
 </script>
@@ -55,8 +57,19 @@
 							</a>
 							<span class="type-body-sm muted class-name">{item.class_name}</span>
 						</span>
-						{#if isAssessmentTitle(item.title)}
-							<span class="badge badge-primary test-badge">Test</span>
+						{#if isAssessmentTitle(item.title) && !notATestIds?.has(item.id)}
+							{#if onNotATestClick}
+								<button
+									type="button"
+									class="test-pill"
+									aria-label={`Test label for ${item.title}. Click if this is not a test`}
+									onclick={() => onNotATestClick(item)}
+								>
+									Test
+								</button>
+							{:else}
+								<span class="badge badge-primary test-badge">Test</span>
+							{/if}
 						{/if}
 						{#if dueText}
 							<span class="type-body-sm time">{dueText}</span>
@@ -179,8 +192,60 @@
 		color: var(--color-on-surface-variant);
 	}
 
-	.test-badge {
+	.test-pill {
+		position: relative;
+		z-index: 1;
 		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		min-height: 28px;
+		padding: 2px var(--space-sm);
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-full);
+		background-color: var(--color-surface-container-high);
+		color: var(--color-on-surface-variant);
+		font: inherit;
+		font-size: 12px;
+		font-weight: 600;
+		line-height: 1.2;
+		cursor: pointer;
+		transition:
+			background-color var(--duration-state) var(--ease-state),
+			color var(--duration-state) var(--ease-state),
+			border-color var(--duration-state) var(--ease-state),
+			transform var(--duration-state) var(--ease-state);
+	}
+
+	/* Invisible hit area up to 44px tall without growing the row. */
+	.test-pill::before {
+		content: '';
+		position: absolute;
+		inset: -8px -4px;
+	}
+
+	.test-pill:hover,
+	.test-pill:focus-visible {
+		background-color: var(--color-primary);
+		color: var(--color-on-primary);
+		border-color: var(--color-primary);
+	}
+
+	.test-pill:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
+	}
+
+	.test-pill:active {
+		transform: scale(var(--press-scale));
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.test-pill {
+			transition: none;
+		}
+		.test-pill:active {
+			transform: none;
+		}
 	}
 
 	.time {

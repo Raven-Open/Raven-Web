@@ -77,9 +77,21 @@ export interface TodayResponse {
 	sv_synced_at: string | null;
 	gc_synced_at: string | null;
 	sources_status: TodaySourcesStatus;
+	/** Item ids the student (or others) marked "not a test". */
+	not_a_test_ids?: string[];
 }
 
 /** `GET /api/v1/today`: due work, missing work and FlexTime in one request. */
 export function getToday(signal?: AbortSignal): Promise<TodayResponse> {
 	return apiRequest('/api/v1/today', { signal });
+}
+
+/** `POST /api/v1/today/not-a-test`: removes the Test label from an item. */
+export function markNotATest(itemId: string): Promise<void> {
+	return apiRequest('/api/v1/today/not-a-test', { method: 'POST', body: { item_id: itemId } });
+}
+
+/** `DELETE /api/v1/today/not-a-test`: restores the Test label. */
+export function undoNotATest(itemId: string): Promise<void> {
+	return apiRequest('/api/v1/today/not-a-test', { method: 'DELETE', body: { item_id: itemId } });
 }

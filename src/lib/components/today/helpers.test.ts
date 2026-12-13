@@ -70,7 +70,7 @@ test('confirmed flex shows Booked and Change class when open', () => {
 	assert.equal(v.booked, true);
 	assert.equal(v.kind, 'confirmed');
 	assert.equal(v.headline, 'Next Flex: Tue, Dec 15 · AP Bio review · Rm 204 · Booked');
-	assert.deepEqual(v.actions, [{ label: 'Change class', href: '/flextime' }]);
+	assert.deepEqual(v.actions, [{ label: 'Change class', href: '/flextime?pick=2026-12-15' }]);
 });
 
 test('planned pick is never booked', () => {
@@ -91,7 +91,7 @@ test('booked is false unless confirmed === true, whatever else is set', () => {
 test('crowding warning offers Pick backup', () => {
 	const v = flexTimeView(flex({ planned_pick: 'Lab', crowding_warning: 'Lab is filling up.' }));
 	assert.equal(v.warning, 'Lab is filling up.');
-	assert.deepEqual(v.actions, [{ label: 'Pick backup', href: '/flextime' }]);
+	assert.deepEqual(v.actions, [{ label: 'Pick backup', href: '/flextime?pick=2026-12-15' }]);
 });
 
 test('needs_relogin offers Update Minga login', () => {
@@ -159,4 +159,18 @@ test('projectTodayForDate projects selected day D and D+1 as if D were today', (
 	const empty = projectTodayForDate(items, '2026-12-15', '2026-12-14');
 	assert.equal(empty.isClear, true);
 	assert.equal(empty.summary, 'Nothing due Tue or Wed.');
+});
+
+test('flex actions deep-link to the next date picker', () => {
+	const open = flexTimeView(flex({ registration_open: true, next_date: '2026-12-15' }));
+	assert.deepEqual(open.actions, [{ label: 'Pick a class', href: '/flextime?pick=2026-12-15' }]);
+	const booked = flexTimeView(flex({ confirmed: true, registration_open: true, next_date: '2026-12-15' }));
+	assert.deepEqual(booked.actions, [{ label: 'Change class', href: '/flextime?pick=2026-12-15' }]);
+	const backup = flexTimeView(flex({ planned_pick: 'Lab', crowding_warning: 'Full', next_date: '2026-12-15' }));
+	assert.deepEqual(backup.actions, [{ label: 'Pick backup', href: '/flextime?pick=2026-12-15' }]);
+});
+
+test('flex actions fall back to /flextime without a next date', () => {
+	const v = flexTimeView(flex({ registration_open: true, next_date: null }));
+	assert.deepEqual(v.actions, [{ label: 'Pick a class', href: '/flextime' }]);
 });
