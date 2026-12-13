@@ -9,7 +9,8 @@
 	import { getMingaStatus } from '$lib/api/minga';
 	import { getStudentVueCredentials } from '$lib/api/studentvue';
 	import { doneRows, type IntegrationState } from '$lib/onboarding/helpers';
-	import { requireStudent, unreachableMessage } from '$lib/onboarding/session';
+	import { requireStudent, startFirstGrades, unreachableMessage } from '$lib/onboarding/session';
+	import { authStore } from '$lib/stores/auth.svelte';
 	import { loadPush } from '$lib/push/subscription';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import OnboardingSteps from '$lib/components/onboarding/OnboardingSteps.svelte';
@@ -28,11 +29,14 @@
 		loading = true;
 		loadError = null;
 		try {
-			if (!(await requireStudent())) return;
+			const user = await requireStudent();
+			if (!user) return;
 			if (!completedSent) {
 				completedSent = true;
 				completing = completeOnboarding().catch(() => {});
 				clearRestart();
+				// The grades load while the summary is read.
+				startFirstGrades(user.id, authStore.persistent);
 			}
 			// Each one is checked alone, so one that can't be asked about shows as not set up.
 			const check = (ask: Promise<boolean>) =>
@@ -68,8 +72,8 @@
 	<title>You’re set up — Raven</title>
 </svelte:head>
 
-<AuthShell maxWidth="medium" footer="Done" footerStep="Step 5 of 5">
-	<OnboardingSteps current={5} />
+<AuthShell maxWidth="medium" footer="Done">
+	<OnboardingSteps current="done" />
 
 	{#if loading}
 		<p class="type-body muted" role="status">Loading…</p>
@@ -87,9 +91,7 @@
 					</svg>
 				</span>
 				<h1 id="done-h" class="type-headline">You’re set up.</h1>
-				<p class="type-body-sm muted">
-					Anything skipped can be connected later in Settings.
-				</p>
+				<p class="type-body-sm muted">Anything skipped can be connected in Settings.</p>
 			</header>
 
 			<ul class="rows">

@@ -15,6 +15,8 @@
 		type ClassroomStatus
 	} from '$lib/api/classroom';
 	import { ApiError } from '$lib/api/client';
+	import { getStudentVueCredentials } from '$lib/api/studentvue';
+	import { bankedSteps } from '$lib/onboarding/helpers';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
@@ -103,6 +105,13 @@
 		if (onboarding && connected) uiStore.pairNext = true;
 	});
 
+	/**
+	 * Whether StudentVUE is connected, for the ahead-start rows on top of the rail (#47): the
+	 * student sees what's already done before step 1. Cached grades count until the server says.
+	 */
+	let svConnected = $state(untrack(() => studentVueStore.hasCachedData || studentVueStore.loaded));
+	const banked = $derived(bankedSteps({ studentvueConnected: svConnected }));
+
 	/** Setup is finished: every rail step is done. */
 	const allDone = $derived(connected);
 
@@ -122,6 +131,10 @@
 	async function loadStatus() {
 		loading = true;
 		loadError = null;
+		// Only decorates the rail, so it never holds up or fails the page.
+		void getStudentVueCredentials()
+			.then((c) => (svConnected = c.connected))
+			.catch(() => {});
 		try {
 			status = await getClassroomStatus();
 			classroomStore.setStatus(status);
@@ -622,6 +635,17 @@
 			<aside class="card rail" aria-labelledby="rail-h">
 				<h2 id="rail-h" class="type-title">{redeploy ? 'Redeploy in 3 steps' : 'Setup in 3 steps'}</h2>
 				<ol>
+					{#if !redeploy}
+						{#each banked as label (label)}
+							<li class="banked">
+								<span class="num" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10" /></svg></span>
+								<span class="rail-text">
+									<span class="rail-title">{label}</span>
+									<span class="rail-sub">Done</span>
+								</span>
+							</li>
+						{/each}
+					{/if}
 					{#each steps as s (s.n)}
 						{@const state = stepState(s.n)}
 						{#if s.n === 2 && adding}
@@ -638,7 +662,7 @@
 								disabled={state !== 'done' || connected || adding || filling || connecting}
 								onclick={() => goTo(s.n)}
 							>
-								<span class="num tabular-nums" aria-hidden="true">{state === 'done' ? '✓' : s.n}</span>
+								<span class="num tabular-nums" aria-hidden="true">{#if state === 'done'}<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10" /></svg>{:else}{s.n}{/if}</span>
 								<span class="rail-text">
 									<span class="rail-title">{s.title}</span>
 									<span class="rail-sub">
@@ -1116,6 +1140,14 @@
 
 	.rail button:disabled {
 		cursor: default;
+	}
+
+	/* Steps already done before the rail starts: same row as a step, but not a button. */
+	.rail li.banked {
+		display: flex;
+		align-items: flex-start;
+		gap: 10px;
+		padding: 8px;
 	}
 
 	.rail li.done button:not(:disabled):hover {

@@ -3,7 +3,7 @@
 	import { ApiError } from '$lib/api/client';
 	import { redirectIfUnauthorized } from '$lib/auth/guard';
 	import { connectMinga, getMingaStatus } from '$lib/api/minga';
-	import { isMingaCredentialRejection } from '$lib/onboarding/helpers';
+	import { isMingaCredentialRejection, stepLabel } from '$lib/onboarding/helpers';
 	import { requireStudent, unreachableMessage } from '$lib/onboarding/session';
 	import { leaveIfOnboarded } from '$lib/onboarding/guard';
 	import AuthShell from '$lib/components/AuthShell.svelte';
@@ -77,14 +77,14 @@
 	<title>Connect Minga — Raven</title>
 </svelte:head>
 
-<AuthShell maxWidth="narrow" footer="Connect Minga" footerStep="Step 3 of 5">
+<AuthShell maxWidth="narrow" footer="Connect Minga" footerStep={stepLabel('minga')}>
 	{#snippet headerRight()}
 		{#if !connected}
 			<a href="/onboarding/notifications" class="link skip">Skip for now</a>
 		{/if}
 	{/snippet}
 
-	<OnboardingSteps current={3} />
+	<OnboardingSteps current="minga" studentvueConnected />
 
 	{#if loading}
 		<p class="type-body muted" role="status">Loading…</p>

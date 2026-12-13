@@ -2,6 +2,9 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { readLastUser } from '$lib/auth/lastUser';
+	import { errorMessage } from '$lib/auth/guard';
+	import { finishIfConnected, ONBOARDING_ENTRY, studentvueConnected } from '$lib/onboarding/resume';
+	import { takeSignupStudentvue } from '$lib/onboarding/session';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 
@@ -9,6 +12,8 @@
 	let confirmedSaved = $state(false);
 	let copied = $state(false);
 	let statusMessage = $state('');
+	let continuing = $state(false);
+	let continueError = $state<string | null>(null);
 
 	onMount(() => {
 		const pending = authStore.pendingBackupCodes;
@@ -75,9 +80,25 @@
 		window.print();
 	}
 
+	/**
+	 * Signup already connected StudentVUE, so there is nothing left to set up: finish onboarding and
+	 * open the grades. Without StudentVUE (not possible in v1) the student goes to connect it.
+	 */
 	async function continueSetup() {
-		authStore.clearPendingBackupCodes();
-		await goto('/onboarding/studentvue', { replaceState: true });
+		if (continuing) return;
+		continuing = true;
+		continueError = null;
+		const said = takeSignupStudentvue();
+		try {
+			const next = await finishIfConnected(said ?? (await studentvueConnected()));
+			authStore.clearPendingBackupCodes();
+			await goto(next ?? ONBOARDING_ENTRY, { replaceState: true });
+		} catch (err) {
+			// The codes stay on screen: they are shown once.
+			continueError = `Couldn’t continue. ${errorMessage(err, 'Try again.')}`;
+		} finally {
+			continuing = false;
+		}
 	}
 </script>
 
@@ -143,8 +164,12 @@
 				<span>I’ve saved these codes</span>
 			</label>
 
+			{#if continueError}
+				<div class="alert-error no-print" role="alert">{continueError}</div>
+			{/if}
+
 			<div class="card-foot no-print">
-				<button type="button" class="btn btn-primary" disabled={!confirmedSaved} onclick={continueSetup}>
+				<button type="button" class="btn btn-primary" disabled={!confirmedSaved || continuing} aria-busy={continuing} onclick={continueSetup}>
 					Continue
 				</button>
 			</div>

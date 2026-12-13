@@ -5,6 +5,7 @@
 	import { enablePush, loadPush, type PushState } from '$lib/push/subscription';
 	import { requireStudent } from '$lib/onboarding/session';
 	import { leaveIfOnboarded } from '$lib/onboarding/guard';
+	import { stepLabel } from '$lib/onboarding/helpers';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import OnboardingSteps from '$lib/components/onboarding/OnboardingSteps.svelte';
 	import '$lib/styles/app.css';
@@ -75,8 +76,8 @@
 	<title>Turn on notifications — Raven</title>
 </svelte:head>
 
-<AuthShell maxWidth="medium" footer="Notifications" footerStep="Step 4 of 5">
-	<OnboardingSteps current={4} />
+<AuthShell maxWidth="medium" footer="Notifications" footerStep={stepLabel('notifications')}>
+	<OnboardingSteps current="notifications" studentvueConnected />
 
 	{#if loading}
 		<p class="type-body muted" role="status">Loading…</p>

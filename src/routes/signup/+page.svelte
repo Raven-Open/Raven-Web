@@ -10,6 +10,16 @@
 	import { ApiError } from '$lib/api/client';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { evaluatePasswordStrength } from '$lib/auth/passwordStrength';
+	import {
+		blurError,
+		defaultDistrictId,
+		districtLabel,
+		singleDistrict,
+		validateEmail,
+		validateNewPassword,
+		validateRequiredPassword
+	} from '$lib/onboarding/helpers';
+	import { recordSignupStart, rememberSignupStudentvue, startFirstGrades } from '$lib/onboarding/session';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import InfoTip from '$lib/components/InfoTip.svelte';
 	import RecaptchaWidget from '$lib/components/RecaptchaWidget.svelte';
@@ -36,7 +46,22 @@
 	let recaptchaToken = $state('');
 	let recaptchaRef = $state<{ reset: () => void } | null>(null);
 
+	// Validate on blur: no error while the first characters are typed; once a field has been left
+	// (or a submit was tried) its error follows the value and clears as soon as it's fine.
+	let touchedEmail = $state(false);
+	let touchedPassword = $state(false);
+	let touchedSvPassword = $state(false);
+	const emailError = $derived(blurError(touchedEmail, email, validateEmail));
+	const passwordError = $derived(blurError(touchedPassword, password, validateNewPassword));
+	const svPasswordError = $derived(
+		blurError(touchedSvPassword, studentvuePassword, (v) =>
+			validateRequiredPassword(v, 'Enter your StudentVUE password.')
+		)
+	);
+
 	const strength = $derived(evaluatePasswordStrength(password));
+	/** One district is shown as a read-only line, not a picker. */
+	const onlyDistrict = $derived(singleDistrict(districts));
 
 	let separateStudentvue = $derived(needsSeparateStudentvue || !trySameForStudentvue);
 
@@ -62,12 +87,7 @@
 			nonce = res.nonce;
 			recaptchaSiteKey = res.recaptcha_site_key;
 			districts = res.districts;
-			if (!districtId && res.districts.length > 0) {
-				const pleasanton = res.districts.find((d) =>
-					d.name.toLowerCase().includes('pleasanton')
-				);
-				districtId = (pleasanton ?? res.districts[0]).id;
-			}
+			if (!districtId) districtId = defaultDistrictId(res.districts);
 		} catch (err) {
 			challengeError =
 				err instanceof Error ? err.message : 'Unable to load signup form. Try again.';
@@ -95,12 +115,19 @@
 		formError = null;
 
 		const trimmedEmail = email.trim();
-		if (!trimmedEmail) {
-			formError = 'Enter your email address.';
-			return;
-		}
-		if ([...password].length < 8) {
-			formError = 'Use a password with at least 8 characters.';
+		touchedEmail = true;
+		touchedPassword = true;
+		if (needsSeparateStudentvue) touchedSvPassword = true;
+		const invalidField = validateEmail(email)
+			? 'signup-email'
+			: validateNewPassword(password)
+				? 'signup-password'
+				: needsSeparateStudentvue && !studentvuePassword
+					? 'studentvue-password'
+					: null;
+		if (invalidField) {
+			// The message sits under the field; nothing the student typed is cleared.
+			document.getElementById(invalidField)?.focus();
 			return;
 		}
 		if (!districtId) {
@@ -111,13 +138,9 @@
 			formError = 'Complete the verification check before continuing.';
 			return;
 		}
-		// With the box simply unchecked, the server decides whether StudentVUE is required.
-		if (needsSeparateStudentvue && !studentvuePassword) {
-			formError = 'Enter your StudentVUE password to connect your account.';
-			return;
-		}
 
 		submitting = true;
+		const startedAt = Date.now();
 		try {
 			const res = await signup({
 				email: trimmedEmail,
@@ -134,6 +157,11 @@
 
 			authStore.setUser({ ...res.user, remaining_backup_codes: res.backup_codes.length }, { persistent: keepLoggedIn });
 			authStore.setPendingBackupCodes(res.backup_codes);
+			// Grades start loading now, while the student saves their backup codes, and the clock
+			// for "signup to first real grades" starts at the submit.
+			recordSignupStart(startedAt);
+			rememberSignupStudentvue(res.studentvue_connected);
+			startFirstGrades(res.user.id, keepLoggedIn);
 			await goto('/backup-codes');
 		} catch (err) {
 			if (err instanceof ApiError && err.status === 422 && err.code === 'studentvue_credentials_needed') {
@@ -220,15 +248,22 @@
 						</span>
 						<input
 							id="signup-email"
+							name="email"
 							type="email"
 							class="input"
-							autocomplete="email"
+							autocomplete="username"
 							bind:value={email}
+							onblur={() => (touchedEmail = true)}
 							required
 							disabled={submitting}
 							placeholder="student@yourschool.org"
+							aria-invalid={emailError ? 'true' : undefined}
+							aria-describedby={emailError ? 'signup-email-error' : undefined}
 						/>
 					</div>
+					{#if emailError}
+						<p id="signup-email-error" class="field-error">{emailError}</p>
+					{/if}
 				</div>
 
 				<div class="field">
@@ -242,14 +277,16 @@
 						</span>
 						<input
 							id="signup-password"
+							name="password"
 							type={showPassword ? 'text' : 'password'}
 							class="input password-input"
 							autocomplete="new-password"
-							minlength={8}
 							bind:value={password}
+							onblur={() => (touchedPassword = true)}
 							required
 							disabled={submitting}
-							aria-describedby="password-hint"
+							aria-invalid={passwordError ? 'true' : undefined}
+							aria-describedby={passwordError ? 'signup-password-error password-hint' : 'password-hint'}
 						/>
 						<button
 							type="button"
@@ -280,22 +317,30 @@
 							<span class="strength-label">{strength.label}</span>
 						{/if}
 					</div>
+					{#if passwordError}
+						<p id="signup-password-error" class="field-error">{passwordError}</p>
+					{/if}
 					<p id="password-hint" class="field-hint">At least 8 characters.</p>
 				</div>
 
 				<div class="field">
-					<label for="signup-district" class="field-label">School district</label>
-					<select
-						id="signup-district"
-						class="select"
-						bind:value={districtId}
-						required
-						disabled={submitting}
-					>
-						{#each districts as district (district.id)}
-							<option value={district.id}>{district.name}</option>
-						{/each}
-					</select>
+					{#if onlyDistrict}
+						<p class="district-line">{districtLabel(onlyDistrict)}</p>
+					{:else}
+						<label for="signup-district" class="field-label">School district</label>
+						<select
+							id="signup-district"
+							name="district"
+							class="select"
+							bind:value={districtId}
+							required
+							disabled={submitting}
+						>
+							{#each districts as district (district.id)}
+								<option value={district.id}>{district.name}</option>
+							{/each}
+						</select>
+					{/if}
 				</div>
 
 				<div class="field">
@@ -326,7 +371,7 @@
 					{#if separateStudentvue}
 						<div class="sv-pw-block">
 							<div class="label-inline">
-								<label for="sv-password" class="field-label">StudentVUE password</label>
+								<label for="studentvue-password" class="field-label">StudentVUE password</label>
 								<InfoTip
 									label="StudentVUE login privacy"
 									text="Used with the school email above. Saved encrypted, separate from your Raven password."
@@ -341,14 +386,22 @@
 								</span>
 								<input
 									bind:this={studentvuePasswordInput}
-									id="sv-password"
+									id="studentvue-password"
+									name="studentvue-password"
 									type={showStudentvuePassword ? 'text' : 'password'}
 									class="input password-input"
 									autocomplete="off"
+									data-1p-ignore
+									data-lpignore="true"
+									data-bwignore
+									data-form-type="other"
 									placeholder="Enter your StudentVUE password"
 									bind:value={studentvuePassword}
+									onblur={() => (touchedSvPassword = true)}
 									required
 									disabled={submitting}
+									aria-invalid={svPasswordError ? 'true' : undefined}
+									aria-describedby={svPasswordError ? 'studentvue-password-error' : undefined}
 								/>
 								<button
 									type="button"
@@ -369,6 +422,9 @@
 									{/if}
 								</button>
 							</div>
+							{#if svPasswordError}
+								<p id="studentvue-password-error" class="field-error">{svPasswordError}</p>
+							{/if}
 						</div>
 					{/if}
 
@@ -420,6 +476,19 @@
 		.header-ask {
 			display: inline;
 		}
+	}
+
+	.field-error {
+		margin: 0;
+		font-size: 13px;
+		line-height: 19px;
+		color: var(--color-error);
+	}
+
+	.district-line {
+		margin: 0;
+		font-size: 14px;
+		color: var(--color-on-surface-variant);
 	}
 
 	.strength-row {

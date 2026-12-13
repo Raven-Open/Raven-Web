@@ -1,24 +1,32 @@
 <script lang="ts">
-	import { ONBOARDING_STEPS, type OnboardingStep } from '$lib/onboarding/helpers';
+	import { stepperItems, type OnboardingStepKey } from '$lib/onboarding/helpers';
 
-	/** 1 StudentVUE, 2 Google Classroom, 3 Minga, 4 Notifications, 5 Done. */
-	let { current }: { current: OnboardingStep } = $props();
+	/**
+	 * Where the student is. Account and StudentVUE are ticked before anything else, so the
+	 * stepper starts ahead; `studentvueConnected` ticks StudentVUE on its own page too.
+	 */
+	let { current, studentvueConnected = false }: { current: OnboardingStepKey; studentvueConnected?: boolean } = $props();
+
+	const items = $derived(stepperItems(current, { studentvueConnected }));
 </script>
 
 <ol class="steps" aria-label="Setup progress">
-	{#each ONBOARDING_STEPS as label, i (label)}
-		{@const n = i + 1}
-		<li class:done={n < current} class:current={n === current} aria-current={n === current ? 'step' : undefined}>
+	{#each items as item, i (item.label)}
+		<li
+			class:done={item.status === 'done'}
+			class:current={item.status === 'current'}
+			aria-current={item.status === 'current' ? 'step' : undefined}
+		>
 			<span class="num tabular-nums" aria-hidden="true">
-				{#if n < current}
-					<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+				{#if item.status === 'done'}
+					<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
 						<path d="m5 12 5 5 9-10" />
 					</svg>
 				{:else}
-					{n}
+					{i + 1}
 				{/if}
 			</span>
-			<span class="label">{label}{#if n < current}<span class="sr-only"> (done)</span>{/if}</span>
+			<span class="label">{item.label}{#if item.status === 'done'}<span class="sr-only"> (done)</span>{/if}</span>
 		</li>
 	{/each}
 </ol>
