@@ -1199,6 +1199,7 @@
 
 		.app-footer {
 			display: flex;
+			align-items: center;
 			justify-content: flex-end;
 			padding: 8px var(--space-lg);
 			border-top: 1px solid var(--color-outline-variant);

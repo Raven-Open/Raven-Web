@@ -67,6 +67,8 @@
 	onanimationend={onAnimationEnd}
 	oncancel={(e) => {
 		e.preventDefault();
+		// Escape is for an open tooltip first.
+		if (dialog?.querySelector('[role="tooltip"]')) return;
 		requestClose();
 	}}
 >

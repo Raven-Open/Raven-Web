@@ -37,6 +37,7 @@
 	let devBusy = $state(false);
 	let devStatus = $state('');
 	let revealAll = $state(false);
+	let hiddenOpen = $state(false);
 	let colorPickerCourse = $state<CourseListItem | null>(null);
 
 	const filters: { value: Source; label: string }[] = [
@@ -221,7 +222,7 @@
 {#snippet pairButton(suggested: number)}
 	<button
 		type="button"
-		class={['btn pair-btn', suggested > 0 ? 'btn-primary' : 'btn-secondary']}
+		class="btn btn-primary pair-btn"
 		aria-haspopup="dialog"
 		onclick={() => (uiStore.pairOpen = true)}
 	>
@@ -229,11 +230,9 @@
 			<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2" />
 		</svg>
 		<span>Pair <span class="pair-long">classes</span></span>
-		{#if suggested > 0}
-			<span class="pair-count tabular-nums">
-				{suggested}<span class="sr-only"> suggested</span>
-			</span>
-		{/if}
+		<span class="pair-count tabular-nums">
+			{suggested}<span class="sr-only"> suggested</span>
+		</span>
 	</button>
 {/snippet}
 
@@ -396,24 +395,51 @@
 	<NextSteps hideClassroom={showClassroomSetup} />
 
 	{#if hidden.length > 0 || showBottomPair}
-		<div class="bottom-actions">
+		<div class="bottom-section">
+			<div class="bottom-bar">
+				{#if hidden.length > 0}
+					<button
+						type="button"
+						class="hidden-toggle"
+						aria-expanded={hiddenOpen}
+						aria-controls="hidden-classes-list"
+						onclick={() => (hiddenOpen = !hiddenOpen)}
+					>
+						<svg class="chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="m9 6 6 6-6 6" />
+						</svg>
+						<span>Hidden classes (<span class="tabular-nums">{hidden.length}</span>)</span>
+					</button>
+				{/if}
+				{#if showBottomPair}
+					<button
+						type="button"
+						class="btn btn-ghost pair-quiet"
+						aria-haspopup="dialog"
+						onclick={() => (uiStore.pairOpen = true)}
+					>
+						<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2" />
+						</svg>
+						<span>Pair classes</span>
+					</button>
+				{/if}
+			</div>
 			{#if hidden.length > 0}
-			<details class="hidden-classes">
-				<summary>Hidden classes (<span class="tabular-nums">{hidden.length}</span>)</summary>
-				<ul>
-					{#each hidden as course (course.id)}
-						<li>
-							<a href={`/classes/${encodeURIComponent(course.id)}`}>{course.name}</a>
-							<button type="button" class="btn btn-secondary btn-sm" onclick={() => setHidden(course, false)}>
-								Unhide<span class="sr-only"> {course.name}</span>
-							</button>
-						</li>
-					{/each}
-				</ul>
-			</details>
-			{/if}
-			{#if showBottomPair}
-				{@render pairButton(0)}
+				<div class="collapse" class:open={hiddenOpen} inert={!hiddenOpen}>
+					<div class="collapse-inner">
+						<ul id="hidden-classes-list" class="hidden-list" aria-label="Hidden classes">
+							{#each hidden as course (course.id)}
+								<li>
+									<a href={`/classes/${encodeURIComponent(course.id)}`}>{course.name}</a>
+									<button type="button" class="btn btn-secondary btn-sm" onclick={() => setHidden(course, false)}>
+										Unhide<span class="sr-only"> {course.name}</span>
+									</button>
+								</li>
+							{/each}
+						</ul>
+					</div>
+				</div>
 			{/if}
 		</div>
 	{/if}
@@ -511,16 +537,79 @@
 		white-space: nowrap;
 	}
 
-	.bottom-actions {
+	.bottom-section {
 		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-start;
-		gap: var(--space-sm) var(--space-md);
+		flex-direction: column;
+		gap: var(--space-xs);
 	}
 
-	.bottom-actions .hidden-classes {
-		flex: 0 1 auto;
-		min-width: min(100%, 14rem);
+	.bottom-bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-sm);
+		flex-wrap: wrap;
+	}
+
+	.hidden-toggle,
+	.pair-quiet {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-xs);
+		min-height: 36px;
+		padding: 0 var(--space-sm);
+		border: none;
+		background: transparent;
+		font-family: inherit;
+		font-size: 14px;
+		font-weight: 600;
+		color: var(--color-on-surface-variant);
+		cursor: pointer;
+		transition: color var(--duration-state) var(--ease-state);
+	}
+
+	.hidden-toggle {
+		margin-left: calc(var(--space-sm) * -1);
+	}
+
+	.hidden-toggle:hover,
+	.pair-quiet:hover {
+		color: var(--color-on-surface);
+		background: transparent;
+	}
+
+	.chevron {
+		transition: transform var(--duration-state) var(--ease-state);
+	}
+
+	.hidden-toggle[aria-expanded='true'] .chevron {
+		transform: rotate(90deg);
+	}
+
+	.collapse {
+		display: grid;
+		grid-template-rows: 0fr;
+		opacity: 0;
+		transition:
+			grid-template-rows var(--duration-state) var(--ease-state),
+			opacity var(--duration-state) var(--ease-state);
+	}
+
+	.collapse.open {
+		grid-template-rows: 1fr;
+		opacity: 1;
+	}
+
+	.collapse-inner {
+		overflow: hidden;
+		min-height: 0;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.collapse,
+		.chevron {
+			transition: none;
+		}
 	}
 
 	@media (min-width: 768px) {
@@ -565,15 +654,7 @@
 		right: var(--space-xs);
 	}
 
-	.hidden-classes summary {
-		cursor: pointer;
-		padding: var(--space-compact) 0;
-		font-size: 14px;
-		font-weight: 600;
-		color: var(--color-on-surface-variant);
-	}
-
-	.hidden-classes ul {
+	.hidden-list {
 		list-style: none;
 		margin: 0;
 		padding: 0;
@@ -582,7 +663,7 @@
 		background-color: var(--color-card);
 	}
 
-	.hidden-classes li {
+	.hidden-list li {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -590,11 +671,11 @@
 		padding: var(--space-sm) var(--space-md);
 	}
 
-	.hidden-classes li + li {
+	.hidden-list li + li {
 		border-top: 1px solid var(--color-outline-variant);
 	}
 
-	.hidden-classes a {
+	.hidden-list a {
 		min-width: 0;
 		color: var(--color-on-surface);
 		font-size: 14px;

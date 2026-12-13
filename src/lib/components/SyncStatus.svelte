@@ -269,9 +269,11 @@
 
 		.control.footer {
 			display: inline-flex;
+			align-items: center;
 		}
 
 		.control.footer .sync-btn {
+			line-height: 1.2;
 			min-width: 0;
 			min-height: 24px;
 			padding: 0;
