@@ -290,6 +290,8 @@
 				{/if}
 			</button>
 		{/if}
+
+		<a href="/attendance" class="btn btn-secondary attendance-link">Attendance</a>
 	</div>
 
 	{#if hideError}
@@ -484,6 +486,18 @@
 			overflow: hidden;
 			clip-path: inset(50%);
 			white-space: nowrap;
+		}
+	}
+
+	.attendance-link {
+		min-height: 44px;
+		text-decoration: none;
+		white-space: nowrap;
+	}
+
+	@media (min-width: 1024px) {
+		.attendance-link {
+			display: none;
 		}
 	}
 

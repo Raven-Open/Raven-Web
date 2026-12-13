@@ -303,6 +303,14 @@
 			</dl>
 		</section>
 
+		<section class="card row" aria-labelledby="attendance-h">
+			<div class="row-text">
+				<h2 id="attendance-h" class="type-subtitle">Attendance</h2>
+				<p class="field-hint">Absences and tardies from StudentVUE.</p>
+			</div>
+			<a href="/attendance" class="btn btn-secondary">Open attendance</a>
+		</section>
+
 		<section class="card row" aria-labelledby="appearance-h">
 			<div class="row-text">
 				<h2 id="appearance-h" class="type-subtitle">Appearance</h2>

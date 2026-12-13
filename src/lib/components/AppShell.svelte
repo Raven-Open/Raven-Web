@@ -52,7 +52,7 @@
 		children
 	}: Props = $props();
 
-	type IconName = 'home' | 'classes' | 'attendance' | 'flextime' | 'settings' | 'install';
+	type IconName = 'home' | 'due' | 'classes' | 'attendance' | 'flextime' | 'settings' | 'install';
 	interface NavItem {
 		href: string;
 		label: string;
@@ -61,14 +61,15 @@
 	}
 
 	const mainNav: NavItem[] = [
-		{ href: '/home', label: 'Home', icon: 'home', soon: true },
+		{ href: '/home', label: 'Today', icon: 'home' },
+		{ href: '/due', label: 'Due', icon: 'due' },
 		{ href: '/classes', label: 'Classes', icon: 'classes' },
 		{ href: '/attendance', label: 'Attendance', icon: 'attendance' },
 		{ href: '/flextime', label: 'FlexTime', icon: 'flextime' }
 	];
 	const settingsItem: NavItem = { href: '/settings', label: 'Settings', icon: 'settings' };
-	// Phones only have room for what works today.
-	const mobileNav: NavItem[] = [mainNav[1], mainNav[2], mainNav[3], settingsItem];
+	// Phones: five labelled items at most (DESIGN.md §2). Attendance stays in the sidebar.
+	const mobileNav: NavItem[] = [mainNav[0], mainNav[2], mainNav[1], mainNav[4], settingsItem];
 
 	const path = $derived(page.url.pathname);
 	const notifyContext = $derived(notificationPromptContext(path));
@@ -306,6 +307,9 @@
 	<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
 		{#if name === 'home'}
 			<path d="M4 10.5 12 4l8 6.5V20h-5v-6H9v6H4z" />
+		{:else if name === 'due'}
+			<path d="M9 6h10M9 12h10M9 18h10" />
+			<path d="m4 6 1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" />
 		{:else if name === 'classes'}
 			<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H19v15H5.5A1.5 1.5 0 0 0 4 20.5z" />
 			<path d="M4 20.5V5.5M8 8h7M8 11.5h5" />
