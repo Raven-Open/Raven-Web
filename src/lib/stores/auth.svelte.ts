@@ -8,6 +8,7 @@ import {
 import { isAccountSwitch, isUnauthorizedError } from '$lib/auth/guard';
 import { clearLastUser, readLastUser, writeLastUser } from '$lib/auth/lastUser';
 import { clearAllRestoreState } from '$lib/navigation/restore';
+import { privacyStore } from '$lib/stores/privacy.svelte';
 import { removePush } from '$lib/push/subscription';
 import { classroomStore } from '$lib/stores/classroom.svelte';
 import { studentVueStore } from '$lib/stores/studentvue.svelte';
@@ -27,6 +28,12 @@ class AuthStore {
 	persistent = $state(readLastUser()?.persistent ?? false);
 	/** A check already on its way, shared so the layout and a page don't ask twice. */
 	private inflightMe: Promise<AuthUser | null> | null = null;
+
+	constructor() {
+		// Blur and class colors apply from this device's copy until the server answers.
+		const hint = readLastUser();
+		if (hint) privacyStore.openHint(hint.userId);
+	}
 
 	/**
 	 * Asks the server who is signed in. Returns null only on a real 401 (and then wipes this device's
@@ -50,6 +57,7 @@ class AuthStore {
 			this.initialized = true;
 			this.persistent = profile.session_persistent ?? this.persistent;
 			this.remember(profile);
+			privacyStore.hydrateFromUser(profile, this.persistent);
 			return profile;
 		} catch (err) {
 			this.initialized = true;
@@ -76,6 +84,7 @@ class AuthStore {
 		this.user = profile;
 		this.persistent = options?.persistent ?? profile.session_persistent ?? this.persistent;
 		this.remember(profile);
+		privacyStore.hydrateFromUser(profile, this.persistent);
 	}
 
 	/** Updates fields of the signed-in user after the server accepted the change. */
@@ -99,6 +108,7 @@ class AuthStore {
 	private wipeLocal(): void {
 		clearLastUser();
 		this.persistent = false;
+		privacyStore.reset();
 		// A pending toast commit (Next steps dismiss) must not fire under the next session or after logout.
 		uiStore.clearToastWithoutCommit();
 		// Unsaved assignment drafts, scroll and tab memory must not leak to the next person on this tab.

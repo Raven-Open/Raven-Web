@@ -8,6 +8,7 @@
 	import { getClassroomStatus, refreshClassroomCourses, type ClassroomStatus } from '$lib/api/classroom';
 	import { getCourseMatching } from '$lib/api/matching';
 	import { VERSION_STORAGE_KEY } from '$lib/pwa/updater';
+	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { themeStore } from '$lib/stores/theme.svelte';
 	import MingaSettings from '$lib/components/flextime/MingaSettings.svelte';
@@ -27,6 +28,19 @@
 	let loggingOut = $state(false);
 	let classroom = $state<ClassroomStatus | null>(null);
 	let classroomChecked = $state(false);
+
+	let blurError = $state<string | null>(null);
+
+	/** Shows the change at once; if the save fails it goes back and says so. */
+	async function toggleBlur() {
+		blurError = null;
+		try {
+			await privacyStore.setBlurGrades(!privacyStore.blurGrades);
+		} catch (err) {
+			if (await redirectIfUnauthorized(err)) return;
+			blurError = errorMessage(err, 'Couldn’t save this setting. Try again.');
+		}
+	}
 
 	const isDev = $derived(authStore.user?.is_dev === true);
 	/** Connected, but Raven's script was updated and has to be redeployed. */
@@ -253,6 +267,30 @@
 			</div>
 		</section>
 
+		<section class="card stack" aria-labelledby="blur-h">
+			<div class="row blur-row">
+				<div class="row-text">
+					<h2 id="blur-h" class="type-subtitle">Blur grades</h2>
+					<p id="blur-hint" class="field-hint">Hide grades behind a blur until you tap or click them.</p>
+				</div>
+				<button
+					type="button"
+					role="switch"
+					aria-checked={privacyStore.blurGrades}
+					aria-labelledby="blur-h"
+					aria-describedby="blur-hint"
+					class="switch hit"
+					class:on={privacyStore.blurGrades}
+					onclick={toggleBlur}
+				>
+					<span class="switch-knob" aria-hidden="true"></span>
+				</button>
+			</div>
+			{#if blurError}
+				<div class="alert-error" role="alert">{blurError}</div>
+			{/if}
+		</section>
+
 		<NotificationsControl variant="setting" />
 
 		<section id="classroom" class="card row" aria-labelledby="classroom-h">
@@ -432,6 +470,17 @@
 		.settings > :global([role='status']) {
 			column-span: all;
 		}
+	}
+
+	.blur-row .switch {
+		flex-shrink: 0;
+	}
+
+	/* The switch is 24 px tall; this stretches its tap area to 44 px without changing the layout. */
+	.hit::before {
+		content: '';
+		position: absolute;
+		inset: -10px -4px;
 	}
 
 	.delete-text {
