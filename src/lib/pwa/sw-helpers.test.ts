@@ -4,6 +4,7 @@ import {
 	buildPrecacheList,
 	extractBootstrapScripts,
 	isCacheableRequest,
+	parsePushPayload,
 	sanitizeSameOriginUrl,
 	shouldCachePath,
 	shouldPrecacheFile
@@ -171,5 +172,91 @@ describe('extractBootstrapScripts', () => {
 
 	it('returns nothing for empty html', () => {
 		assert.deepEqual(extractBootstrapScripts(''), []);
+	});
+});
+
+describe('parsePushPayload', () => {
+	it('returns safe defaults for null, undefined, and non-objects', () => {
+		const expected = {
+			title: 'Raven',
+			body: 'Open Raven to keep syncing',
+			url: `${ORIGIN}/`
+		};
+		assert.deepEqual(parsePushPayload(null, ORIGIN), expected);
+		assert.deepEqual(parsePushPayload(undefined, ORIGIN), expected);
+		assert.deepEqual(parsePushPayload('hello', ORIGIN), expected);
+		assert.deepEqual(parsePushPayload(123, ORIGIN), expected);
+	});
+
+	it('trims title/body, sanitizes url, and preserves valid tag + renotify', () => {
+		assert.deepEqual(
+			parsePushPayload(
+				{
+					title: '  Grade digest  ',
+					body: '  New grades posted in 2 classes  ',
+					url: '/classes?tab=grades',
+					tag: 'raven-grade-digest',
+					renotify: true
+				},
+				ORIGIN
+			),
+			{
+				title: 'Grade digest',
+				body: 'New grades posted in 2 classes',
+				url: `${ORIGIN}/classes?tab=grades`,
+				tag: 'raven-grade-digest',
+				renotify: true
+			}
+		);
+	});
+
+	it('rejects cross-origin urls and keeps valid tag without renotify when omitted', () => {
+		assert.deepEqual(
+			parsePushPayload(
+				{
+					title: 'Today',
+					body: '2 items due today',
+					url: 'https://evil.example/phish',
+					tag: 'raven-today'
+				},
+				ORIGIN
+			),
+			{
+				title: 'Today',
+				body: '2 items due today',
+				url: `${ORIGIN}/`,
+				tag: 'raven-today'
+			}
+		);
+	});
+
+	it('drops invalid tags and ignores renotify when tag is absent or invalid', () => {
+		const badTags = [
+			'',
+			'has space',
+			'raven/today',
+			'raven\ntoday',
+			'raven\u0000today',
+			'raven\u007ftoday',
+			'a'.repeat(65)
+		];
+		for (const bad of badTags) {
+			const parsed = parsePushPayload({ tag: bad, renotify: true }, ORIGIN);
+			assert.equal('tag' in parsed, false, `expected tag ${JSON.stringify(bad)} to be dropped`);
+			assert.equal('renotify' in parsed, false, `expected renotify to be dropped for tag ${JSON.stringify(bad)}`);
+		}
+		const noTag = parsePushPayload({ renotify: true }, ORIGIN);
+		assert.equal('renotify' in noTag, false);
+	});
+
+	it('accepts max-length 64 char ASCII slug tag and ignores non-boolean renotify', () => {
+		const tag64 = 'raven-grade:' + 'a'.repeat(52);
+		assert.equal(tag64.length, 64);
+		assert.deepEqual(parsePushPayload({ tag: tag64, renotify: 'yes' }, ORIGIN), {
+			title: 'Raven',
+			body: 'Open Raven to keep syncing',
+			url: `${ORIGIN}/`,
+			tag: tag64
+		});
 	});
 });

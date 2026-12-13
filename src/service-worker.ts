@@ -13,6 +13,7 @@ import {
 	buildPrecacheList,
 	extractBootstrapScripts,
 	isCacheableRequest,
+	parsePushPayload,
 	sanitizeSameOriginUrl,
 	shouldCachePath
 } from '$lib/pwa/sw-helpers';
@@ -126,37 +127,27 @@ sw.addEventListener('fetch', (event) => {
 });
 
 sw.addEventListener('push', (event) => {
-	let title = 'Raven';
-	let body = 'Open Raven to keep syncing';
-	let url = '/';
+	let rawPayload: unknown = null;
 
 	if (event.data) {
 		try {
-			const payload = event.data.json();
-			if (payload && typeof payload === 'object') {
-				if (typeof payload.title === 'string' && payload.title.trim()) {
-					title = payload.title.trim();
-				}
-				if (typeof payload.body === 'string' && payload.body.trim()) {
-					body = payload.body.trim();
-				}
-				if (typeof payload.url === 'string') {
-					url = sanitizeSameOriginUrl(payload.url, ORIGIN);
-				}
-			}
+			rawPayload = event.data.json();
 		} catch {
 			// Malformed or non-JSON push payload: fall back to safe defaults.
 		}
 	}
 
-	event.waitUntil(
-		sw.registration.showNotification(title, {
-			body,
-			icon: '/icon-192.png',
-			badge: '/icon-monochrome-512.png',
-			data: { url }
-		})
-	);
+	const { title, body, url, tag, renotify } = parsePushPayload(rawPayload, ORIGIN);
+	const options: NotificationOptions & { renotify?: boolean } = {
+		body,
+		icon: '/icon-192.png',
+		badge: '/icon-monochrome-512.png',
+		data: { url },
+		...(tag !== undefined ? { tag } : {}),
+		...(tag !== undefined && renotify !== undefined ? { renotify } : {})
+	};
+
+	event.waitUntil(sw.registration.showNotification(title, options));
 });
 
 sw.addEventListener('notificationclick', (event) => {

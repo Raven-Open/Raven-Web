@@ -7,6 +7,18 @@
 
 const BOOTSTRAP_SCRIPT_RE = /<script\b[^>]*?\bsrc\s*=\s*["'](\/_app\/bootstrap\.[A-Za-z0-9_-]+\.js)["']/gi;
 const CONTROL_CHARS_RE = /[\x00-\x1f\x7f]/;
+const SAFE_PUSH_TAG_RE = /^[A-Za-z0-9._:-]{1,64}$/;
+
+const DEFAULT_PUSH_TITLE = 'Raven';
+const DEFAULT_PUSH_BODY = 'Open Raven to keep syncing';
+
+export interface ParsedPushPayload {
+	title: string;
+	body: string;
+	url: string;
+	tag?: string;
+	renotify?: boolean;
+}
 
 /** Paths that must never be cached or answered from a cache. */
 function isNeverCachedPath(pathname: string): boolean {
@@ -42,6 +54,41 @@ export function sanitizeSameOriginUrl(rawUrl: unknown, origin: string): string {
 	} catch {
 		return fallback;
 	}
+}
+
+/**
+ * Parses and sanitizes an incoming Web Push payload.
+ * Accepts an optional safe ASCII slug `tag` (max 64 chars, no control chars or whitespace)
+ * so notifications like "Today" or "Grade digest" replace in place instead of stacking.
+ * `renotify` is kept only as a boolean when `tag` is present.
+ */
+export function parsePushPayload(raw: unknown, origin: string): ParsedPushPayload {
+	const result: ParsedPushPayload = {
+		title: DEFAULT_PUSH_TITLE,
+		body: DEFAULT_PUSH_BODY,
+		url: sanitizeSameOriginUrl('/', origin)
+	};
+
+	if (!raw || typeof raw !== 'object') return result;
+	const payload = raw as Record<string, unknown>;
+
+	if (typeof payload.title === 'string' && payload.title.trim()) {
+		result.title = payload.title.trim();
+	}
+	if (typeof payload.body === 'string' && payload.body.trim()) {
+		result.body = payload.body.trim();
+	}
+	if (typeof payload.url === 'string') {
+		result.url = sanitizeSameOriginUrl(payload.url, origin);
+	}
+	if (typeof payload.tag === 'string' && SAFE_PUSH_TAG_RE.test(payload.tag)) {
+		result.tag = payload.tag;
+		if (typeof payload.renotify === 'boolean') {
+			result.renotify = payload.renotify;
+		}
+	}
+
+	return result;
 }
 
 /**
