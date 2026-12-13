@@ -2,6 +2,8 @@ export type ThemeMode = 'light' | 'dark';
 export type ThemePreference = 'system' | ThemeMode;
 
 const STORAGE_KEY = 'raven-theme';
+const THEME_COLOR_LIGHT = '#FDF8F8';
+const THEME_COLOR_DARK = '#141313';
 
 function readInitialPreference(): ThemePreference {
 	if (typeof window === 'undefined') return 'system';
@@ -28,6 +30,26 @@ function applyThemeToDocument(pref: ThemePreference): void {
 		root.removeAttribute('data-theme');
 	} else {
 		root.setAttribute('data-theme', pref);
+	}
+	syncThemeColor(pref);
+}
+
+/** Keeps the phone status bar on the app's surface after an in-app theme switch (DESIGN.md §11). */
+function syncThemeColor(pref: ThemePreference): void {
+	const metas = document.querySelectorAll('meta[name="theme-color"]');
+	if (pref === 'system') {
+		// Back to following the OS: the light meta and the dark meta each carry their own media query.
+		metas.forEach((meta, i) => {
+			const dark = i === 1;
+			meta.setAttribute('content', dark ? THEME_COLOR_DARK : THEME_COLOR_LIGHT);
+			meta.setAttribute('media', `(prefers-color-scheme: ${dark ? 'dark' : 'light'})`);
+		});
+		return;
+	}
+	for (const meta of metas) {
+		meta.setAttribute('content', pref === 'dark' ? THEME_COLOR_DARK : THEME_COLOR_LIGHT);
+		// An explicit choice beats the OS scheme the media query would follow.
+		meta.removeAttribute('media');
 	}
 }
 

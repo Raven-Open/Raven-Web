@@ -1,12 +1,13 @@
 {
+  "id": "/",
   "name": "Raven",
   "short_name": "Raven",
   "description": "Privacy-first student companion for classes, grades, and schedules.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#141313",
-  "theme_color": "#252B40",
+  "background_color": "#FDF8F8",
+  "theme_color": "#FDF8F8",
   "icons": [
     {
       "src": "/icon.svg",
@@ -31,6 +32,28 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    },
+    {
+      "src": "/icon-monochrome-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "monochrome"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Today",
+      "short_name": "Today",
+      "description": "Open Raven home",
+      "url": "/home",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "FlexTime",
+      "short_name": "FlexTime",
+      "description": "Open FlexTime",
+      "url": "/flextime",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }
