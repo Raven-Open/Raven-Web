@@ -10,8 +10,10 @@
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { classTitleTransitionName, resolveClassColorVar } from '$lib/styles/classColors';
 	import { gradeText, officialDisplay } from '$lib/components/grades/helpers';
+	import GpaSummary from '$lib/components/grades/GpaSummary.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import type { CourseListItem } from '$lib/api/studentvue';
+	import { getOfficialGpa, type OfficialGpa } from '$lib/api/gpa';
 	import { refreshClassroomCourses } from '$lib/api/classroom';
 	import { getCourseMatching } from '$lib/api/matching';
 	import FilterMenu from '$lib/components/FilterMenu.svelte';
@@ -38,6 +40,7 @@
 	let devStatus = $state('');
 	let revealAll = $state(false);
 	let colorPickerCourse = $state<CourseListItem | null>(null);
+	let gpas = $state<OfficialGpa[]>([]);
 
 	const filters: { value: Source; label: string }[] = [
 		{ value: 'all', label: 'All' },
@@ -137,6 +140,25 @@
 
 	$effect(() => {
 		if (!store.loaded && !store.loading && !loadError) void reload();
+	});
+
+	/** Load official report-card GPAs quietly when StudentVUE is connected; clear on logout/switch. */
+	const hasSvCourses = $derived(store.courses.some((c) => c.source === 'sv'));
+	$effect(() => {
+		const userId = authStore.user?.id ?? null;
+		if (!userId || !store.loaded || !hasSvCourses) {
+			gpas = [];
+			return;
+		}
+		const controller = new AbortController();
+		void getOfficialGpa(controller.signal)
+			.then((res) => {
+				if (!controller.signal.aborted) gpas = res.gpas;
+			})
+			.catch(() => {
+				// Stay silent: Classes never fails or slows down because of GPA.
+			});
+		return () => controller.abort();
 	});
 
 	/** First real grades on screen: time the signup funnel once, and make the soft notification prompt eligible. */
@@ -293,6 +315,8 @@
 
 		<a href="/attendance" class="btn btn-secondary attendance-link">Attendance</a>
 	</div>
+
+	<GpaSummary {gpas} />
 
 	{#if hideError}
 		<div class="alert-error" role="alert">{hideError}</div>

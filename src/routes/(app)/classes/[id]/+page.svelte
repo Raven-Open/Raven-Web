@@ -27,7 +27,8 @@
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
-	import { runDevManualAudit } from '$lib/api/classroom';
+	import { runDevManualAudit, type AnnouncementsResponse } from '$lib/api/classroom';
+	import { announcementsKey } from '$lib/classroom/cache';
 	import AnnouncementsPanel from '$lib/components/classroom/AnnouncementsPanel.svelte';
 	import ContextualPrompt from '$lib/components/ContextualPrompt.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
@@ -36,6 +37,10 @@
 	import FilterMenu from '$lib/components/FilterMenu.svelte';
 	import GradeValue from '$lib/components/GradeValue.svelte';
 	import GradesTable from '$lib/components/grades/GradesTable.svelte';
+	import GradeTrend from '$lib/components/grades/GradeTrend.svelte';
+	import { buildGradeTrend } from '$lib/components/grades/trend';
+	import ClassInfoPanel from '$lib/components/grades/ClassInfoPanel.svelte';
+	import { extractClassInfo } from '$lib/components/grades/classInfo';
 	import TargetGradeSolver from '$lib/components/grades/TargetGradeSolver.svelte';
 	import WhatIfBar from '$lib/components/grades/WhatIfBar.svelte';
 	import {
@@ -570,6 +575,33 @@
 		}
 		return [...groups.entries()];
 	});
+
+	const cachedAnnouncements = $derived.by(() => {
+		void classroomStore.syncVersion;
+		if (!classroomId) return [];
+		return classroomStore.cached<AnnouncementsResponse>(announcementsKey(classroomId))?.value?.announcements ?? [];
+	});
+
+	const classInfo = $derived(
+		extractClassInfo({
+			detail: data,
+			course: gcCourse ?? svCourseRow,
+			announcements: cachedAnnouncements
+		})
+	);
+
+	const trendSeries = $derived(
+		data
+			? buildGradeTrend({
+					categories: data.categories,
+					assignments: data.assignments,
+					isWeightingOn: data.is_weighting_on,
+					percentageRoundingOn: data.percentage_rounding_on,
+					percentageRoundingPlaces: data.percentage_rounding_places,
+					uncertain: whatIf.uncertain
+				})
+			: null
+	);
 </script>
 
 <svelte:head>
@@ -719,6 +751,8 @@
 		<p class="type-body-sm muted meta-line">{meta}</p>
 	{/if}
 
+	<ClassInfoPanel info={classInfo} />
+
 	{@render devBar()}
 	{@render tabList(accent)}
 	{@render classroomPanels()}
@@ -757,6 +791,8 @@
 	{#if meta}
 		<p class="type-body-sm muted meta-line">{meta}</p>
 	{/if}
+
+	<ClassInfoPanel info={classInfo} />
 
 	{@render devBar()}
 	{@render tabList(accent)}
@@ -827,6 +863,10 @@
 				/>
 			{/if}
 		</div>
+
+		{#if trendSeries}
+			<GradeTrend series={trendSeries} {courseId} className={data.class_name} />
+		{/if}
 
 		<GradesTable
 			{data}
