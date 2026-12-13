@@ -14,6 +14,7 @@
 		type SessionCheck
 	} from '$lib/auth/guard';
 	import { readLastUser } from '$lib/auth/lastUser';
+	import { applyAppBadge, countDueAndMissing, formatBadgedTitle } from '$lib/pwa/badge';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { getClassroomStatus } from '$lib/api/classroom';
 	import { onboardingResumePath } from '$lib/onboarding/resume';
@@ -66,6 +67,21 @@
 	/** The server has answered about this session since the page loaded. */
 	let confirmed = false;
 	let confirming = false;
+
+	const badgeCount = $derived(
+		ready && openedFor !== null ? countDueAndMissing(studentVueStore.courses) : 0
+	);
+
+	async function syncAppBadge(count: number) {
+		const usedNative = await applyAppBadge(count);
+		if (typeof document !== 'undefined') {
+			document.title = formatBadgedTitle(document.title, usedNative ? 0 : count);
+		}
+	}
+
+	$effect(() => {
+		void syncAppBadge(badgeCount);
+	});
 
 	async function checkClassroom() {
 		try {
@@ -137,6 +153,7 @@
 				case 'login':
 					ready = false;
 					openedFor = null;
+					void syncAppBadge(0);
 					authStore.setUser(null);
 					await goToLogin();
 					return;
@@ -202,6 +219,7 @@
 		uiStore.pairNext = false;
 		// Drop the notice once the student has set Classroom up again.
 		if (classroomNeedsSetup) void checkClassroom();
+		void syncAppBadge(badgeCount);
 	});
 </script>
 

@@ -9,6 +9,7 @@ import { isAccountSwitch, isUnauthorizedError } from '$lib/auth/guard';
 import { clearLastUser, readLastUser, writeLastUser } from '$lib/auth/lastUser';
 import { clearAllRestoreState } from '$lib/navigation/restore';
 import { privacyStore } from '$lib/stores/privacy.svelte';
+import { applyAppBadge } from '$lib/pwa/badge';
 import { clearRealGradesSeen } from '$lib/push/prompt';
 import { removePush } from '$lib/push/subscription';
 import { classroomStore } from '$lib/stores/classroom.svelte';
@@ -118,6 +119,7 @@ class AuthStore {
 		studentVueStore.reset();
 		classroomStore.reset();
 		clearRealGradesSeen();
+		void applyAppBadge(0);
 	}
 
 	setPendingBackupCodes(codes: string[]): void {
