@@ -413,7 +413,7 @@
 			body =
 				err instanceof ApiError
 					? JSON.stringify({ status: err.status, code: err.code, message: err.message }, null, 2)
-					: errorMessage(err, 'Unknown error');
+					: errorMessage(err, 'Something went wrong. Try again.');
 		}
 		devSummary = `${label}: ${ok ? 'ok' : 'failed'} in ${Math.round(performance.now() - started)} ms`;
 		devLog = [`${devSummary}\n${body}`, ...devLog].slice(0, 20);
@@ -734,7 +734,7 @@
 								{/if}
 								<div class="actions">
 									<button type="button" class="btn btn-danger" onclick={disconnect} disabled={disconnecting}>
-										{disconnecting ? 'Disconnecting…' : 'Yes, disconnect'}
+										{disconnecting ? 'Disconnecting…' : 'Disconnect Classroom'}
 									</button>
 									<button type="button" class="btn btn-secondary" onclick={cancelDisconnect} disabled={disconnecting}>
 										Keep connected
@@ -824,6 +824,7 @@
 											</button>
 										</div>
 										<p class="field-hint">This lets Raven put its code in your script. It can’t open anything else in your Google Drive.</p>
+									<p class="field-hint">Raven only reads Classroom. Your class list and assignment edits are visible to Raven’s server, and your grades stay encrypted. Disconnect here, or delete your account in Settings, to remove it.</p>
 										<p class="field-hint" role="status">{copied}</p>
 									{:else}
 										<div class="alert-info" role="status">

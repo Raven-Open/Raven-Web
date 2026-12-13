@@ -108,6 +108,10 @@
 	<div class="desktop-only">
 		<a href="/settings/classroom" class="btn btn-primary">Set up Google Classroom</a>
 	</div>
+	<p class="type-body-sm muted">
+		Raven only reads Classroom. Your class list is visible to Raven’s server and your grades stay encrypted.
+		Disconnect Classroom, or delete your account in Settings, to remove it.
+	</p>
 
 	<div class="phone-only stack handoff">
 		<div class="actions">

@@ -7,6 +7,7 @@
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { formatDate, formatPercent } from '$lib/format';
 	import Skeleton from '$lib/components/Skeleton.svelte';
+	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { restoreScrollOnBack } from '$lib/navigation/restore';
 
 	let data = $state<AttendanceResponse | null>(null);
@@ -111,18 +112,16 @@
 			</div>
 		</div>
 	{:else if data && !hasData}
-		<section class="card empty" aria-labelledby="empty-h">
-			<h2 id="empty-h" class="type-title">No attendance records</h2>
-			<p class="type-body muted">
-				{#if studentVueStore.syncing}
-					Syncing your attendance from StudentVUE…
-				{:else if studentVueStore.lastSyncedAt}
-					Nothing to show for this term.
-				{:else}
-					Attendance will appear automatically once StudentVUE syncs.
-				{/if}
-			</p>
-		</section>
+		<div class="card empty">
+			<EmptyState
+				message="No attendance records yet."
+				detail={studentVueStore.syncing
+					? 'Syncing your attendance from StudentVUE…'
+					: studentVueStore.lastSyncedAt
+						? 'Nothing to show for this term.'
+						: 'Attendance appears here after your first StudentVUE sync.'}
+			/>
+		</div>
 	{:else if data}
 		<ul class="summary" aria-label="Attendance summary">
 			<li class="card stat">

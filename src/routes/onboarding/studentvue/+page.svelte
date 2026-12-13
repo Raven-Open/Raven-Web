@@ -125,7 +125,8 @@
 				<ul>
 					<li>Saved encrypted, separate from your Raven password.</li>
 					<li>Only unlocked in memory while syncing.</li>
-					<li>Change it any time in Settings.</li>
+					<li>Used only to sync your grades and attendance, which are encrypted too.</li>
+					<li>Update the password or delete your account in Settings any time.</li>
 				</ul>
 			</aside>
 		</div>
@@ -176,7 +177,7 @@
 		display: grid;
 		place-items: center;
 		width: 48px;
-		height: 48px;
+		min-height: 48px;
 		border-radius: var(--radius-full);
 		background-color: var(--color-surface-container-high);
 		color: var(--color-primary);

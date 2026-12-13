@@ -374,7 +374,7 @@
 								<label for="studentvue-password" class="field-label">StudentVUE password</label>
 								<InfoTip
 									label="StudentVUE login privacy"
-									text="Used with the school email above. Saved encrypted, separate from your Raven password."
+									text="Used with the school email above. Raven saves it encrypted, separate from your Raven password, and uses it only to sync your grades. Delete your account in Settings to remove it."
 								/>
 							</div>
 							<div class="input-icon-wrap">
@@ -615,7 +615,7 @@
 		position: absolute;
 		right: 4px;
 		width: 36px;
-		height: 36px;
+		min-height: 36px;
 		border: none;
 		border-radius: var(--radius-sm);
 		background: transparent;

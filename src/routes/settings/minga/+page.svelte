@@ -70,6 +70,10 @@
 		<button type="button" class="btn btn-primary" onclick={load}>Try again</button>
 	{:else if status?.connected}
 		<ManageCard title="Connected" detail={status.email}>
+			<p class="type-body-sm muted">
+				Your Minga password is saved encrypted and used only to sign you up for FlexTime. Disconnect
+				Minga, or delete your account in Settings, to remove it.
+			</p>
 			<div class="actions">
 				<a href="/flextime" class="btn btn-primary">Go to FlexTime</a>
 				{#if !confirming}
@@ -88,7 +92,7 @@
 					{/if}
 					<div class="actions">
 						<button type="button" class="btn btn-danger" onclick={disconnect} disabled={disconnecting}>
-							{disconnecting ? 'Disconnecting…' : 'Yes, disconnect'}
+							{disconnecting ? 'Disconnecting…' : 'Disconnect Minga'}
 						</button>
 						<button
 							type="button"

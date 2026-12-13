@@ -54,7 +54,7 @@
 				? "You hadn't opened Raven in a while. Open Raven to turn it back on: it comes back by itself within a minute (reload this page), or sign in to Minga again below. Your saved choices are kept."
 				: relogin
 				? 'Sign in to Minga again to turn it back on. Your saved choices are kept.'
-				: 'Raven signs you up for FlexTime as soon as registration opens. Your Minga password is saved encrypted.'}
+				: 'Raven signs you up for FlexTime as soon as registration opens. Your Minga password is saved encrypted and used only to sign you up. Disconnect Minga or delete your account in Settings to remove it.'}
 		</p>
 	</div>
 	<form class="stack" onsubmit={submit} novalidate>

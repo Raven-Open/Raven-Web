@@ -53,7 +53,7 @@
 
 	function describeError(err: unknown): string {
 		if (err instanceof ApiError) return `${err.status} ${err.code}: ${err.message}`;
-		return errorMessage(err, 'Unknown error');
+		return errorMessage(err, 'Something went wrong. Try again.');
 	}
 
 	function elapsed(since: number): number {
@@ -152,6 +152,10 @@
 					Use this if your school reset it. Raven saves it only if StudentVUE accepts it. Your Raven
 					password doesn’t change.
 				</p>
+				<p class="field-hint">
+					Raven keeps your StudentVUE password encrypted and uses it only to sync your grades. To remove it,
+					delete your account in Settings.
+				</p>
 				{#if isDev}
 					<div class="field">
 						<label class="field-label" for="sv-username">StudentVUE email / username</label>
@@ -197,7 +201,7 @@
 						</button>
 					{:else}
 						<button type="submit" class="btn btn-primary" disabled={saving || !password}>
-							{saving ? 'Checking…' : 'Update'}
+							{saving ? 'Checking…' : 'Update password'}
 						</button>
 					{/if}
 				</div>

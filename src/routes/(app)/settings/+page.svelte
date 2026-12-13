@@ -113,7 +113,7 @@
 
 	function describeError(err: unknown): string {
 		if (err instanceof ApiError) return `${err.status} ${err.code}: ${err.message}`;
-		return errorMessage(err, 'Unknown error');
+		return errorMessage(err, 'Something went wrong. Try again.');
 	}
 
 	function elapsed(since: number): number {
@@ -239,7 +239,7 @@
 						<span>Standard</span>
 						<InfoTip
 							label="About Standard privacy mode"
-							text="Grades, attendance and school logins are encrypted at rest. Strict mode is coming soon."
+							text="Grades, attendance and school logins are encrypted at rest. Strict mode isn't available yet."
 						/>
 					</dd>
 				</div>
@@ -348,32 +348,36 @@
 		<section class="card stack" aria-labelledby="sessions-h">
 			<h2 id="sessions-h" class="type-subtitle">Where you're logged in</h2>
 
-			<ul class="sessions">
-				{#each sessions as session (session.id)}
-					<li class="session">
-						<div class="row-text">
-							<span class="session-name">
-								<span class="type-label">{session.device_label || 'Unknown device'}</span>
-								{#if session.is_current}
-									<span class="badge badge-primary">This device</span>
-								{/if}
-							</span>
-							<span class="field-hint tabular-nums">Last active {fmt(session.last_seen_at)}</span>
-						</div>
-						{#if !session.is_current}
-							<button
-								type="button"
-								class="btn btn-secondary btn-sm"
-								disabled={busyId === session.id}
-								aria-label={`Revoke session on ${session.device_label || 'unknown device'}`}
-								onclick={() => revoke(session)}
-							>
-								{busyId === session.id ? 'Revoking…' : 'Revoke'}
-							</button>
-						{/if}
-					</li>
-				{/each}
-			</ul>
+			{#if sessions.length === 0}
+				<p class="field-hint">No active sessions.</p>
+			{:else}
+				<ul class="sessions">
+					{#each sessions as session (session.id)}
+						<li class="session">
+							<div class="row-text">
+								<span class="session-name">
+									<span class="type-label">{session.device_label || 'Unknown device'}</span>
+									{#if session.is_current}
+										<span class="badge badge-primary">This device</span>
+									{/if}
+								</span>
+								<span class="field-hint tabular-nums">Last active {fmt(session.last_seen_at)}</span>
+							</div>
+							{#if !session.is_current}
+								<button
+									type="button"
+									class="btn btn-secondary btn-sm"
+									disabled={busyId === session.id}
+									aria-label={`Revoke session on ${session.device_label || 'unknown device'}`}
+									onclick={() => revoke(session)}
+								>
+									{busyId === session.id ? 'Revoking…' : 'Revoke'}
+								</button>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
 
 			<div class="actions">
 				<button type="button" class="btn btn-secondary" disabled={loggingOut} onclick={() => logOut(false)}>
