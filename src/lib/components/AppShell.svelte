@@ -3,15 +3,15 @@
 	import { page } from '$app/state';
 	import { afterNavigate } from '$app/navigation';
 	import { accentVar } from '$lib/classes/accent';
-	import { oldestSync } from '$lib/classroom/cache';
-	import { formatSynced } from '$lib/format';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { SIDEBAR_MAX, SIDEBAR_MIN, uiStore } from '$lib/stores/ui.svelte';
+	import { deriveSyncSnapshot, type FlexTimeAttempt, type SyncIssueKind } from '$lib/sync/status';
 	import Modal from './Modal.svelte';
 	import NotificationsControl from './NotificationsControl.svelte';
 	import RavenMark from './RavenMark.svelte';
+	import SyncStatus from './SyncStatus.svelte';
 	import { notificationPromptContext } from '$lib/push/prompt';
 
 	interface Props {
@@ -22,6 +22,12 @@
 		needsRelogin?: boolean;
 		classroomNeedsSetup?: boolean;
 		syncResumed?: boolean;
+		/** Sync paused after a server restart, until the student opens Raven again. */
+		workerPaused?: boolean;
+		/** Minga rejected the saved password, so FlexTime auto-signup is off. */
+		mingaLoginRefused?: boolean;
+		/** A FlexTime signup Minga refused or didn't confirm. */
+		flexTimeRefusal?: FlexTimeAttempt | null;
 		onDismissSyncResumed?: () => void;
 		onSync?: () => void;
 		children: Snippet;
@@ -35,6 +41,9 @@
 		needsRelogin = false,
 		classroomNeedsSetup = false,
 		syncResumed = false,
+		workerPaused = false,
+		mingaLoginRefused = false,
+		flexTimeRefusal = null,
 		onDismissSyncResumed,
 		onSync,
 		children
@@ -191,75 +200,80 @@
 		await prompt.prompt();
 	}
 
-	/** What the sync button covers. */
-	const sources = $derived([
-		{
-			name: 'StudentVUE',
-			connected:
-				lastSyncedAt !== null ||
-				authStore.user?.verified_via === 'studentvue' ||
-				studentVueStore.courses.some((c) => c.source === 'sv'),
-			syncedAt: lastSyncedAt
-		},
-		{ name: 'Google Classroom', connected: classroomStore.connected, syncedAt: classroomStore.lastSyncedAt }
-	]);
-	const eitherSyncing = $derived(syncing || classroomStore.syncing);
+	/** The clock for ages ("Updated 3 min ago") and the rate-limit wait. */
+	let now = $state(Date.now());
+	let online = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
 
-	/** The older of the two sync times. */
-	const syncText = $derived.by(() => {
-		// Sync freshness means nothing on settings, placeholders or a single assignment.
-		if (['/settings', '/home', '/flextime'].some((p) => path.startsWith(p)) || path.includes('/assignments/')) {
-			return '';
-		}
-		if (eitherSyncing) return 'Syncing…';
-		const when = formatSynced(oldestSync(sources.filter((s) => s.connected).map((s) => s.syncedAt)));
-		if (when) return `Synced ${when}`;
-		return coursesLoaded ? 'Sync now' : '';
-	});
-
-	/** Each source's own time, for the tooltip. */
-	const syncTimes = $derived(
-		sources.map((s) => {
-			const when = formatSynced(s.syncedAt);
-			return `${s.name}: ${!s.connected ? 'not connected' : when ? `synced ${when}` : 'not synced yet'}`;
+	/** Everything the sync control and the banners show comes from one derivation. */
+	const snapshot = $derived(
+		deriveSyncSnapshot({
+			now,
+			online,
+			loaded: coursesLoaded,
+			studentvue: {
+				connected:
+					lastSyncedAt !== null ||
+					authStore.user?.verified_via === 'studentvue' ||
+					studentVueStore.courses.some((c) => c.source === 'sv'),
+				syncedAt: lastSyncedAt,
+				syncing: syncing || studentVueStore.syncing,
+				errorKind: studentVueStore.lastErrorKind,
+				retryAfterSec: studentVueStore.retryAfterSec,
+				errorAt: studentVueStore.lastErrorAt,
+				needsAction: needsRelogin,
+				cooling: syncCooling
+			},
+			classroom: {
+				connected: classroomStore.connected,
+				syncedAt: classroomStore.lastSyncedAt,
+				syncing: classroomStore.syncing,
+				errorKind: classroomStore.lastErrorKind,
+				retryAfterSec: classroomStore.retryAfterSec,
+				errorAt: classroomStore.lastErrorAt,
+				needsAction: classroomNeedsSetup || classroomStore.needsSetup,
+				cooling: classroomStore.cooling
+			},
+			workerPaused,
+			syncResumed,
+			mingaLoginRefused,
+			flexTimeRefusal
 		})
 	);
 
-	const canManualSync = $derived(
-		Boolean(onSync) &&
-			!eitherSyncing &&
-			((!syncCooling && !needsRelogin) || (classroomStore.connected && !classroomStore.cooling))
-	);
-
-	/**
-	 * Shown once: in the top bar on phones, in the footer on desktop. A page with its own
-	 * footer gets its own sync button there instead.
-	 */
-	const syncButton = $derived.by(() => {
-		const own = uiStore.pageFooter;
-		if (own) {
-			const when = formatSynced(own.syncedAt);
-			const text = own.syncing ? 'Syncing…' : when ? `Synced ${when}` : 'Sync now';
-			return {
-				text,
-				disabled: own.syncing,
-				title: own.syncing ? 'Syncing…' : 'Sync now',
-				label: own.syncing ? 'Syncing' : when ? `${text}. Sync now` : text,
-				run: () => own.onSync()
-			};
-		}
-		if (!syncText) return null;
-		return {
-			text: syncText,
-			disabled: !canManualSync,
-			title: syncTimes.join('\n'),
-			label: `${eitherSyncing ? 'Syncing' : 'Sync now'}. ${syncTimes.join('. ')}`,
-			run: () => onSync?.()
-		};
+	// Ages tick every 30 s; a rate-limit wait ticks every second so it clears on time.
+	const waiting = $derived(snapshot.issues.some((i) => i.kind === 'rate_limited'));
+	$effect(() => {
+		const timer = setInterval(() => (now = Date.now()), waiting ? 1000 : 30_000);
+		return () => clearInterval(timer);
 	});
+
+	// Sync freshness means nothing on settings, placeholders or a single assignment.
+	const freshnessPage = $derived(
+		!['/settings', '/home', '/flextime'].some((p) => path.startsWith(p)) && !path.includes('/assignments/')
+	);
+	/** Shown once: in the top bar on phones, in the footer on desktop. A page with its own footer syncs itself. */
+	const own = $derived(uiStore.pageFooter);
+	const controlShown = $derived(Boolean(own) || (freshnessPage && snapshot.ageText !== ''));
+
+	/** A page's own screen already says what its banner would. */
+	const hiddenIssues = $derived.by<SyncIssueKind[]>(() => {
+		if (path.startsWith('/settings/classroom')) return ['classroom_redeploy', 'classroom_auth_failed'];
+		if (path.startsWith('/settings/studentvue')) return ['wrong_password'];
+		if (path.startsWith('/settings/minga')) return ['minga_login_refused'];
+		return [];
+	});
+
+	function dismissIssue(kind: SyncIssueKind) {
+		if (kind === 'worker_resumed') onDismissSyncResumed?.();
+	}
 </script>
 
-<svelte:window onclick={onWindowClick} onkeydown={onWindowKeydown} />
+<svelte:window
+	onclick={onWindowClick}
+	onkeydown={onWindowKeydown}
+	ononline={() => ((online = true), (now = Date.now()))}
+	onoffline={() => ((online = false), (now = Date.now()))}
+/>
 
 {#snippet icon(name: IconName)}
 	<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
@@ -448,49 +462,12 @@
 				{/if}
 			</div>
 
-			{#if syncButton}
-				<button
-					type="button"
-					class="sync-btn sync-top tabular-nums"
-					disabled={syncButton.disabled}
-					title={syncButton.title}
-					aria-label={syncButton.label}
-					onclick={syncButton.run}
-				>
-					{syncButton.text}
-				</button>
+			{#if controlShown}
+				<SyncStatus variant="control" placement="top" {snapshot} {now} {own} {onSync} />
 			{/if}
 		</header>
 
-		{#if needsRelogin}
-			<div class="banner alert-info">
-				<p>
-					<strong>StudentVUE sync is paused.</strong>
-					Raven couldn't sign in to StudentVUE. If your password changed, update it to keep syncing.
-				</p>
-				<a href="/settings/studentvue" class="btn btn-secondary btn-sm">Update password</a>
-			</div>
-		{/if}
-
-		{#if syncResumed}
-			<div class="banner alert-info">
-				<p>
-					<strong>Sync resumed.</strong>
-					It had paused while you were away.
-				</p>
-				<button type="button" class="btn btn-secondary btn-sm" onclick={() => onDismissSyncResumed?.()}>Dismiss</button>
-			</div>
-		{/if}
-
-		{#if classroomNeedsSetup && !path.startsWith('/settings/classroom')}
-			<div class="banner alert-info">
-				<p>
-					<strong>Google Classroom is paused.</strong>
-					Raven's script was updated. Redeploy it to keep syncing.
-				</p>
-				<a href="/settings/classroom/redeploy" class="btn btn-secondary btn-sm">Redeploy</a>
-			</div>
-		{/if}
+		<SyncStatus variant="banners" {snapshot} {now} hide={hiddenIssues} {onSync} onDismiss={dismissIssue} />
 
 		<main id="main-content" class="content" tabindex="-1">
 			{#if notifyContext}
@@ -501,22 +478,13 @@
 			{@render children()}
 		</main>
 
-		{#if syncButton}
-			{@const note = uiStore.pageFooter?.note}
+		{#if controlShown}
+			{@const note = own?.note}
 			<footer class="app-footer" class:has-note={note}>
 				{#if note}
 					<p class="footer-note tabular-nums">{note}</p>
 				{/if}
-				<button
-					type="button"
-					class="sync-btn tabular-nums"
-					disabled={syncButton.disabled}
-					title={syncButton.title}
-					aria-label={syncButton.label}
-					onclick={syncButton.run}
-				>
-					{syncButton.text}
-				</button>
+				<SyncStatus variant="control" placement="footer" {snapshot} {now} {own} {onSync} />
 			</footer>
 		{/if}
 	</div>
@@ -750,49 +718,6 @@
 		text-overflow: ellipsis;
 	}
 
-	.sync-btn {
-		flex-shrink: 0;
-		padding: 6px 2px;
-		border: none;
-		background: transparent;
-		font-family: inherit;
-		color: var(--color-on-surface-variant);
-		white-space: nowrap;
-		cursor: pointer;
-		text-decoration: underline;
-		text-underline-offset: 3px;
-		text-decoration-thickness: 1px;
-		transition: color var(--duration-state) var(--ease-state);
-	}
-
-	.sync-btn:hover:not(:disabled) {
-		color: var(--color-on-surface);
-	}
-
-	.sync-btn:disabled {
-		cursor: default;
-		text-decoration: none;
-		opacity: 0.75;
-	}
-
-	.sync-top {
-		font-size: 11px;
-	}
-
-	.banner {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-sm);
-		margin: var(--space-md) var(--space-md) 0;
-	}
-
-	.banner p {
-		margin: 0;
-		flex: 1 1 220px;
-	}
-
 	.content {
 		flex: 1;
 		width: 100%;
@@ -817,10 +742,6 @@
 		display: block;
 		padding: 0 var(--space-md) var(--space-sm);
 		color: var(--color-on-surface-variant);
-	}
-
-	.app-footer.has-note .sync-btn {
-		display: none;
 	}
 
 	.footer-note {
@@ -873,8 +794,7 @@
 	/* Desktop: collapsible left sidebar, thin top bar and status footer */
 	@media (min-width: 1024px) {
 		.bottom-nav,
-		.mobile-brand,
-		.sync-top {
+		.mobile-brand {
 			display: none;
 		}
 
@@ -1143,10 +1063,6 @@
 			padding: 0 var(--space-lg);
 		}
 
-		.banner {
-			margin: var(--space-lg) var(--space-lg) 0;
-		}
-
 		.content {
 			padding: var(--space-lg);
 		}
@@ -1169,13 +1085,6 @@
 			justify-content: space-between;
 			gap: var(--space-md);
 			padding: 8px var(--space-lg);
-		}
-
-		.app-footer .sync-btn,
-		.app-footer.has-note .sync-btn {
-			display: inline-block;
-			font-size: 12px;
-			padding: 2px 0;
 		}
 	}
 </style>

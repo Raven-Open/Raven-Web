@@ -22,13 +22,16 @@ export class ApiError extends Error {
 	readonly status: number;
 	readonly code: string;
 	readonly nextNonce: string | undefined;
+	/** Seconds from a `Retry-After` header, when the server sent one (and the browser may read it). */
+	readonly retryAfterSec: number | undefined;
 
-	constructor(status: number, code: string, message: string, nextNonce?: string) {
+	constructor(status: number, code: string, message: string, nextNonce?: string, retryAfterSec?: number) {
 		super(message);
 		this.name = 'ApiError';
 		this.status = status;
 		this.code = code;
 		this.nextNonce = nextNonce;
+		this.retryAfterSec = retryAfterSec;
 	}
 }
 
@@ -90,7 +93,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 			(response.status >= 500
 				? 'Something went wrong on the server. Try again in a moment.'
 				: 'Request could not be completed.');
-		throw new ApiError(response.status, code, message, errPayload.next_nonce);
+		const retryAfter = Number(response.headers.get('retry-after'));
+		const retryAfterSec = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined;
+		throw new ApiError(response.status, code, message, errPayload.next_nonce, retryAfterSec);
 	}
 
 	return payload as T;

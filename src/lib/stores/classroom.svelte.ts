@@ -8,6 +8,7 @@ import {
 	parseCache,
 	type ClassroomCache
 } from '$lib/classroom/cache';
+import { classifySyncError, type SyncErrorKind, type SyncStatus } from '$lib/sync/status';
 import { AUTO_SYNC_STALE_MS, studentVueStore, SYNC_COOLDOWN_MS } from './studentvue.svelte';
 
 const STORAGE_KEY = 'raven-classroom-cache';
@@ -40,11 +41,23 @@ class ClassroomStore {
 	connected = $state(false);
 	/** The server said Classroom isn't connected at all (false while unknown or only out of date). */
 	notConnected = $state(false);
+	/** The script has to be redeployed before Classroom can sync again. */
+	needsSetup = $state(false);
+	/** The last good sync. A failed sync never changes it, so cached classwork keeps its real age. */
 	lastSyncedAt = $state<string | null>(null);
 	syncing = $state(false);
 	cooling = $state(false);
 	/** Goes up after each sync, so open pages read their data again. */
 	syncVersion = $state(0);
+	/** `idle` until the first try, then `syncing`, `ok` or `error`. */
+	syncStatus = $state<SyncStatus>('idle');
+	/** What the last failure was. `null` after a good sync. */
+	lastErrorKind = $state<SyncErrorKind | null>(null);
+	lastErrorMessage = $state<string | null>(null);
+	/** Seconds to wait after a 429. */
+	retryAfterSec = $state<number | null>(null);
+	/** `Date.now()` of the last failure. */
+	lastErrorAt = $state<number | null>(null);
 	private userId: string | null = null;
 	/** Goes up when cached data is thrown out, so a reply already on its way isn't kept. */
 	private epoch = 0;
@@ -57,6 +70,7 @@ class ClassroomStore {
 			this.epoch += 1;
 			this.connected = false;
 			this.notConnected = false;
+			this.needsSetup = false;
 			this.triedAt = 0;
 		}
 		this.userId = userId;
@@ -108,6 +122,26 @@ class ClassroomStore {
 	setStatus(status: ClassroomStatus): void {
 		this.connected = status.connected && !status.needs_setup;
 		this.notConnected = !status.connected;
+		this.needsSetup = status.connected && status.needs_setup === true;
+	}
+
+	/** Keeps `lastSyncedAt` and the cache: a failure only adds a reason to show beside them. */
+	private recordError(err: unknown): void {
+		const online = typeof navigator === 'undefined' ? true : navigator.onLine;
+		this.lastErrorKind = classifySyncError(err, online);
+		this.lastErrorMessage = err instanceof Error ? err.message : null;
+		this.retryAfterSec =
+			this.lastErrorKind === 'rate_limited' && err instanceof ApiError ? (err.retryAfterSec ?? null) : null;
+		this.lastErrorAt = Date.now();
+		this.syncStatus = 'error';
+		if (this.lastErrorKind === 'classroom_redeploy') this.needsSetup = true;
+	}
+
+	private clearError(): void {
+		this.lastErrorKind = null;
+		this.lastErrorMessage = null;
+		this.retryAfterSec = null;
+		this.lastErrorAt = null;
 	}
 
 	private startCooldown(): void {
@@ -125,18 +159,29 @@ class ClassroomStore {
 		this.lastSyncedAt = now;
 		this.update((cache) => (cache.syncedAt = now));
 		this.startCooldown();
+		this.clearError();
+		this.syncStatus = 'ok';
 		this.syncVersion += 1;
 	}
 
 	/** Syncs Classroom, then reloads the course list. Quiet on failure: cached data stays. */
 	private async sync(): Promise<void> {
 		this.syncing = true;
+		this.syncStatus = 'syncing';
 		this.triedAt = Date.now();
 		try {
 			await refreshClassroomCourses();
-			await studentVueStore.refresh();
 		} catch (err) {
 			if (err instanceof ApiError && err.status === 429) this.startCooldown();
+			this.recordError(err);
+			this.syncing = false;
+			return;
+		}
+		// The Classroom refresh worked. A failed course-list reload is StudentVUE's story, not Classroom's.
+		try {
+			await studentVueStore.refresh();
+		} catch {
+			// studentVueStore.refresh records network trouble itself; the cached list stays.
 		} finally {
 			this.syncing = false;
 		}
@@ -164,7 +209,10 @@ class ClassroomStore {
 		this.epoch += 1;
 		this.connected = false;
 		this.notConnected = true;
+		this.needsSetup = false;
 		this.lastSyncedAt = null;
+		this.syncStatus = 'idle';
+		this.clearError();
 		this.triedAt = 0;
 		// Onboarding never opens the store, so remove first rather than only overwrite.
 		removeStored();
@@ -178,8 +226,11 @@ class ClassroomStore {
 		this.userId = null;
 		this.connected = false;
 		this.notConnected = false;
+		this.needsSetup = false;
 		this.lastSyncedAt = null;
 		this.syncing = false;
+		this.syncStatus = 'idle';
+		this.clearError();
 		this.cooling = false;
 		this.syncVersion = 0;
 		this.triedAt = 0;
