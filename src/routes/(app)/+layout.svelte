@@ -17,6 +17,7 @@
 	import { applyAppBadge, countDueAndMissing, formatBadgedTitle } from '$lib/pwa/badge';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { getClassroomStatus } from '$lib/api/classroom';
+	import { todayStore } from '$lib/stores/today.svelte';
 	import { onboardingResumePath } from '$lib/onboarding/resume';
 	import AppShell from '$lib/components/AppShell.svelte';
 	import UndoToast from '$lib/components/UndoToast.svelte';
@@ -68,8 +69,17 @@
 	let confirmed = false;
 	let confirming = false;
 
+	/** Badge count from the merged `/today` store when loaded; falls back to course counts. */
+	const todayBadgeCount = $derived(
+		typeof todayStore.data?.badge_count === 'number' && Number.isFinite(todayStore.data.badge_count)
+			? todayStore.data.badge_count
+			: null
+	);
+
 	const badgeCount = $derived(
-		ready && openedFor !== null ? countDueAndMissing(studentVueStore.courses) : 0
+		ready && openedFor !== null
+			? (todayBadgeCount ?? countDueAndMissing(studentVueStore.courses))
+			: 0
 	);
 
 	async function syncAppBadge(count: number) {
@@ -118,6 +128,7 @@
 
 	async function loadData() {
 		void checkClassroom();
+		void todayStore.load();
 		try {
 			await studentVueStore.refresh();
 			// Automatically pull fresh StudentVUE data when never synced or stale.
@@ -153,6 +164,7 @@
 				case 'login':
 					ready = false;
 					openedFor = null;
+					todayStore.reset();
 					void syncAppBadge(0);
 					authStore.setUser(null);
 					await goToLogin();
@@ -168,6 +180,7 @@
 					return;
 				case 'switch':
 					// The auth store already threw the other account's hint and cache out.
+					todayStore.reset();
 					openStores(action.userId);
 					return;
 				case 'keep':

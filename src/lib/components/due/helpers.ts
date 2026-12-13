@@ -1,0 +1,313 @@
+/**
+ * Pure helpers for the Due and Missing & Fixable views (#31, #32).
+ * No imports from `$lib` or Svelte so `node --test --experimental-strip-types` can run them directly.
+ */
+
+export type DueBucket = 'overdue' | 'today' | 'tomorrow' | 'later';
+export type DueSource = 'sv' | 'gc';
+
+export const DUE_BUCKETS: readonly DueBucket[] = ['overdue', 'today', 'tomorrow', 'later'];
+
+export const DUE_BUCKET_LABELS: Record<DueBucket, string> = {
+	overdue: 'Overdue',
+	today: 'Today',
+	tomorrow: 'Tomorrow',
+	later: 'Later'
+};
+
+export interface DueItemLike {
+	id: string;
+	course_id: string;
+	class_name: string;
+	title: string;
+	due_at: string | null;
+	bucket: DueBucket;
+	sources: readonly DueSource[];
+	is_missing: boolean;
+	is_late: boolean;
+	turned_in_not_entered: boolean;
+	points_possible: number | null;
+	estimated_gain_pct: number | null;
+	teacher_name: string | null;
+	teacher_email: string | null;
+	classroom_url: string | null;
+	assignment_href: string;
+}
+
+export interface DueBucketGroup<T extends DueItemLike> {
+	bucket: DueBucket;
+	label: string;
+	items: T[];
+}
+
+export interface ClassFilterOption {
+	course_id: string;
+	class_name: string;
+}
+
+const dateWithTimeFmt = new Intl.DateTimeFormat(undefined, {
+	weekday: 'short',
+	month: 'short',
+	day: 'numeric',
+	hour: 'numeric',
+	minute: '2-digit'
+});
+
+const dateOnlyFmt = new Intl.DateTimeFormat(undefined, {
+	weekday: 'short',
+	month: 'short',
+	day: 'numeric'
+});
+
+const timeOnlyFmt = new Intl.DateTimeFormat(undefined, {
+	hour: 'numeric',
+	minute: '2-digit'
+});
+
+function parseDueTimestamp(value: string | null | undefined): number {
+	if (!value) return Number.POSITIVE_INFINITY;
+	const ms = Date.parse(value);
+	return Number.isFinite(ms) ? ms : Number.POSITIVE_INFINITY;
+}
+
+function compareDueDateThenTitle(a: Pick<DueItemLike, 'due_at' | 'title'>, b: Pick<DueItemLike, 'due_at' | 'title'>): number {
+	const aTime = parseDueTimestamp(a.due_at);
+	const bTime = parseDueTimestamp(b.due_at);
+	if (aTime !== bTime) return aTime - bTime;
+	return a.title.localeCompare(b.title);
+}
+
+/**
+ * Groups items into strict bucket order (`overdue`, `today`, `tomorrow`, `later`).
+ * Empty buckets are omitted. Within each bucket, items sort by due date ascending, then title.
+ */
+export function groupDueByBucket<T extends DueItemLike>(items: readonly T[]): DueBucketGroup<T>[] {
+	const buckets = new Map<DueBucket, T[]>();
+	for (const bucket of DUE_BUCKETS) {
+		buckets.set(bucket, []);
+	}
+	for (const item of items) {
+		const list = buckets.get(item.bucket);
+		if (list) list.push(item);
+	}
+	const groups: DueBucketGroup<T>[] = [];
+	for (const bucket of DUE_BUCKETS) {
+		const list = buckets.get(bucket);
+		if (list && list.length > 0) {
+			groups.push({
+				bucket,
+				label: DUE_BUCKET_LABELS[bucket],
+				items: [...list].sort(compareDueDateThenTitle)
+			});
+		}
+	}
+	return groups;
+}
+
+function finiteOrNull(value: number | null | undefined): number | null {
+	return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+/**
+ * Sorts Missing & Fixable items by highest impact:
+ * 1. `estimated_gain_pct` descending (nulls last)
+ * 2. `points_possible` descending (nulls last)
+ * 3. `due_at` ascending (missing/invalid dates last)
+ * 4. `title` ascending
+ */
+export function sortMissingItems<T extends DueItemLike>(items: readonly T[]): T[] {
+	return [...items].sort((a, b) => {
+		const aGain = finiteOrNull(a.estimated_gain_pct);
+		const bGain = finiteOrNull(b.estimated_gain_pct);
+		if (aGain !== bGain) {
+			if (aGain === null) return 1;
+			if (bGain === null) return -1;
+			return bGain - aGain;
+		}
+
+		const aPts = finiteOrNull(a.points_possible);
+		const bPts = finiteOrNull(b.points_possible);
+		if (aPts !== bPts) {
+			if (aPts === null) return 1;
+			if (bPts === null) return -1;
+			return bPts - aPts;
+		}
+
+		return compareDueDateThenTitle(a, b);
+	});
+}
+
+function trimNumber(value: number, maxDecimals: number): string {
+	return String(Number(value.toFixed(maxDecimals)));
+}
+
+/** Formats points possible alone, or null when missing/non-positive. */
+export function formatPointsText(pointsPossible: number | null | undefined): string | null {
+	const pts = finiteOrNull(pointsPossible);
+	return pts !== null && pts > 0 ? `${trimNumber(pts, 2)} pts` : null;
+}
+
+/** Formats conservative estimated grade gain (`Up to +X%`), or null when missing/non-positive. */
+export function formatGainText(estimatedGainPct: number | null | undefined): string | null {
+	const gain = finiteOrNull(estimatedGainPct);
+	return gain !== null && gain > 0 ? `Up to +${trimNumber(gain, 1)}%` : null;
+}
+
+/**
+ * Formats points at stake and optional estimated grade gain for Missing & Fixable rows.
+ * Omits `estimated_gain_pct` entirely when null, non-finite, or <= 0.
+ */
+export function formatPointsAndGain(
+	item: Pick<DueItemLike, 'points_possible' | 'estimated_gain_pct'>
+): string[] {
+	const parts: string[] = [];
+	const pts = formatPointsText(item.points_possible);
+	if (pts) parts.push(pts);
+	const gain = formatGainText(item.estimated_gain_pct);
+	if (gain) parts.push(gain);
+	return parts;
+}
+
+/** Formats a due date/time cleanly for row metadata. Date-only strings avoid timezone shifts. */
+export function formatDueDate(value: string | null | undefined, bucket?: DueBucket): string {
+	if (!value) return '';
+	const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+	if (dateOnlyMatch) {
+		const d = new Date(Number(dateOnlyMatch[1]), Number(dateOnlyMatch[2]) - 1, Number(dateOnlyMatch[3]));
+		return Number.isNaN(d.getTime()) ? '' : dateOnlyFmt.format(d);
+	}
+	const d = new Date(value);
+	if (Number.isNaN(d.getTime())) return '';
+	if (bucket === 'today' || bucket === 'tomorrow') {
+		return timeOnlyFmt.format(d);
+	}
+	return dateWithTimeFmt.format(d);
+}
+
+/** Returns a safe `email` address string for `mailto:` or empty string if missing/invalid. */
+function safeMailRecipient(email: string | null | undefined): string {
+	if (typeof email !== 'string') return '';
+	const trimmed = email.trim();
+	if (trimmed.length === 0 || trimmed.length > 254) return '';
+	// Reject header-injection or URL delimiter characters.
+	if (/[\u0000-\u001f\u007f\s?&#,;]/.test(trimmed)) return '';
+	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return '';
+	return trimmed;
+}
+
+/**
+ * Builds a concise, deadpan `mailto:` link for items marked "Turned in, not entered".
+ * Contains no student PII (no student name, email, id, or grade).
+ * When `teacher_email` is absent or invalid, emits `mailto:?subject=...&body=...`.
+ */
+export function buildTeacherEmailHref(
+	item: Pick<DueItemLike, 'title' | 'class_name' | 'teacher_name' | 'teacher_email' | 'due_at'>
+): string {
+	const recipient = safeMailRecipient(item.teacher_email);
+	const title = item.title.trim() || 'this assignment';
+	const className = item.class_name.trim();
+	const subject = className ? `Question about ${title} (${className})` : `Question about ${title}`;
+
+	const teacherName = item.teacher_name?.trim() ?? '';
+	const greeting = teacherName ? `Hi ${teacherName},` : 'Hello,';
+	const dueText = formatDueDate(item.due_at);
+	const dueClause = dueText ? ` (due ${dueText})` : '';
+	const body = [
+		greeting,
+		'',
+		`I turned in "${title}"${dueClause} on Google Classroom, and it still shows as missing in StudentVUE.`,
+		'Could you check whether it went through or let me know if you need anything else from me?',
+		'',
+		'Thank you.'
+	].join('\n');
+
+	const encodedRecipient = recipient ? encodeURIComponent(recipient) : '';
+	return `mailto:${encodedRecipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+/** Returns the normalised URL when it is an absolute `http:`/`https:` URL, else `null`. */
+export function safeHttpUrl(value: string | null | undefined): string | null {
+	if (typeof value !== 'string') return null;
+	const trimmed = value.trim();
+	if (trimmed.length === 0 || trimmed.length > 2048) return null;
+	if (/[\u0000-\u001f\u007f\s]/.test(trimmed)) return null;
+	let parsed: URL;
+	try {
+		parsed = new URL(trimmed);
+	} catch {
+		return null;
+	}
+	if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+	if (!parsed.hostname) return null;
+	return parsed.href;
+}
+
+/** Returns a subtle source label only when it adds information (single-source item in a multi-source list). */
+export function sourceIndicator(sources: readonly DueSource[], multiSourceList: boolean): string {
+	if (!multiSourceList) return '';
+	const hasSv = sources.includes('sv');
+	const hasGc = sources.includes('gc');
+	if (hasSv && hasGc) return '';
+	if (hasGc) return 'Classroom';
+	if (hasSv) return 'StudentVUE';
+	return '';
+}
+
+/** Distinct classes present in a due list, sorted by class name. */
+export function extractClassOptions(items: readonly Pick<DueItemLike, 'course_id' | 'class_name'>[]): ClassFilterOption[] {
+	const byId = new Map<string, string>();
+	for (const item of items) {
+		if (!item.course_id || byId.has(item.course_id)) continue;
+		byId.set(item.course_id, item.class_name || item.course_id);
+	}
+	return [...byId.entries()]
+		.map(([course_id, class_name]) => ({ course_id, class_name }))
+		.sort((a, b) => a.class_name.localeCompare(b.class_name));
+}
+
+/** True when the list spans both StudentVUE and Google Classroom items. */
+export function hasMultipleSources(items: readonly Pick<DueItemLike, 'sources'>[]): boolean {
+	let sawSv = false;
+	let sawGc = false;
+	for (const item of items) {
+		if (item.sources.includes('sv')) sawSv = true;
+		if (item.sources.includes('gc')) sawGc = true;
+		if (sawSv && sawGc) return true;
+	}
+	return false;
+}
+
+/** Filters due items by optional class id and source filter (`'all' | 'sv' | 'gc'`). */
+export function filterDueItems<T extends DueItemLike>(
+	items: readonly T[],
+	courseId: string,
+	source: 'all' | DueSource
+): T[] {
+	return items.filter((item) => {
+		if (courseId !== 'all' && item.course_id !== courseId) return false;
+		if (source !== 'all' && !item.sources.includes(source)) return false;
+		return true;
+	});
+}
+
+/** Picks the older of two ISO timestamps (matching TECH.md's single sync time rule). */
+export function oldestSyncedAt(a: string | null | undefined, b: string | null | undefined): string | null {
+	const aMs = a ? Date.parse(a) : Number.NaN;
+	const bMs = b ? Date.parse(b) : Number.NaN;
+	const aValid = Number.isFinite(aMs);
+	const bValid = Number.isFinite(bMs);
+	if (aValid && bValid) return aMs <= bMs ? a! : b!;
+	if (aValid) return a!;
+	if (bValid) return b!;
+	return null;
+}
+
+/** Builds the concise status label for a Due bucket row when informative. */
+export function dueRowStatusLabel(
+	item: Pick<DueItemLike, 'turned_in_not_entered' | 'is_missing' | 'is_late'>
+): { label: string; tone: 'error' | 'primary' | 'neutral' } | null {
+	if (item.turned_in_not_entered) return { label: 'Turned in, not entered', tone: 'primary' };
+	if (item.is_missing) return { label: 'Missing', tone: 'error' };
+	if (item.is_late) return { label: 'Late', tone: 'neutral' };
+	return null;
+}
