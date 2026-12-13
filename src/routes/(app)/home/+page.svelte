@@ -5,7 +5,6 @@
 	import { todayStore } from '$lib/stores/today.svelte';
 	import { notificationsStore } from '$lib/stores/notifications.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
-	import { formatSynced } from '$lib/format';
 	import { isIgnorableOverdueSv } from '$lib/due/ignored';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -16,7 +15,7 @@
 	import TodayDueList from '$lib/components/today/TodayDueList.svelte';
 	import WeekAhead from '$lib/components/today/WeekAhead.svelte';
 
-	let selectedDateKey = $state<string | null>(null);
+	const selectedDateKey = $derived(todayStore.selectedDateKey);
 
 	$effect(() => {
 		ignoredDueStore.syncUser(authStore.user?.id ?? null);
@@ -70,15 +69,22 @@
 				? "Google Classroom didn't load. Showing StudentVUE only."
 				: "StudentVUE didn't load. Showing Google Classroom only."
 	);
-	const updatedLabel = $derived(
-		todayStore.fetchedAt ? `Updated ${formatSynced(new Date(todayStore.fetchedAt).toISOString())}` : ''
-	);
+
+	$effect(() => {
+		uiStore.pageFooter = {
+			note: '',
+			syncedAt: todayStore.fetchedAt ? new Date(todayStore.fetchedAt).toISOString() : null,
+			syncing: todayStore.loading,
+			onSync: () => void todayStore.load(true)
+		};
+		return () => (uiStore.pageFooter = null);
+	});
 
 	function handleSelectDay(dateKey: string) {
 		if (dateKey === todayDateKey || dateKey === selectedDateKey) {
-			selectedDateKey = null;
+			todayStore.setSelectedDate(null);
 		} else {
-			selectedDateKey = dateKey;
+			todayStore.setSelectedDate(dateKey);
 		}
 	}
 
@@ -108,15 +114,12 @@
 				<button
 					type="button"
 					class="btn btn-ghost btn-sm back-today-btn"
-					onclick={() => (selectedDateKey = null)}
+					onclick={() => todayStore.setSelectedDate(null)}
 				>
 					Back to Today
 				</button>
 			{/if}
 		</div>
-		{#if updatedLabel}
-			<p class="type-body-sm muted tabular-nums updated">{updatedLabel}</p>
-		{/if}
 	</header>
 
 	{#if !data && !loadError}
@@ -200,8 +203,7 @@
 		padding-inline: var(--space-sm);
 	}
 
-	h2,
-	.updated {
+	h2 {
 		margin: 0;
 	}
 

@@ -21,16 +21,29 @@
 		emptyMessage?: string;
 		showFilters?: boolean;
 		onIgnore?: (item: MergedDueItem) => void;
+		/** Saved collapse flags by bucket; when given, the parent owns them. */
+		collapsed?: Record<string, boolean>;
+		onCollapsedChange?: (bucket: string, collapsed: boolean) => void;
 	}
 
-	let { items, emptyMessage = 'Nothing due.', showFilters = true, onIgnore }: Props = $props();
+	let {
+		items,
+		emptyMessage = 'Nothing due.',
+		showFilters = true,
+		onIgnore,
+		collapsed: collapsedProp,
+		onCollapsedChange
+	}: Props = $props();
 
 	let classFilter = $state('all');
 	let sourceFilter = $state<'all' | DueSource>('all');
-	let collapsedBuckets = $state<Record<string, boolean>>({});
+	let localCollapsed = $state<Record<string, boolean>>({});
+	const collapsedBuckets = $derived(collapsedProp ?? localCollapsed);
 
 	function toggleBucket(bucket: string) {
-		collapsedBuckets = { ...collapsedBuckets, [bucket]: !collapsedBuckets[bucket] };
+		const next = !collapsedBuckets[bucket];
+		localCollapsed = { ...localCollapsed, [bucket]: next };
+		onCollapsedChange?.(bucket, next);
 	}
 
 	const classOptions = $derived(extractClassOptions(items));

@@ -7,6 +7,8 @@ import {
 } from '$lib/api/auth';
 import { isAccountSwitch, isUnauthorizedError } from '$lib/auth/guard';
 import { clearLastUser, readLastUser, writeLastUser } from '$lib/auth/lastUser';
+import { clearAllCollapsedSections } from '$lib/due/collapsed';
+import { clearAllFlexCaches } from '$lib/flextime/cache';
 import { clearAllRestoreState } from '$lib/navigation/restore';
 import { privacyStore } from '$lib/stores/privacy.svelte';
 import { applyAppBadge } from '$lib/pwa/badge';
@@ -18,6 +20,7 @@ import { notificationsStore } from '$lib/stores/notifications.svelte';
 import { studentVueStore } from '$lib/stores/studentvue.svelte';
 import { todayStore } from '$lib/stores/today.svelte';
 import { uiStore } from '$lib/stores/ui.svelte';
+import { clearAllProfileCaches } from '$lib/studentvue/profileCache';
 
 class AuthStore {
 	user = $state<AuthUser | null>(null);
@@ -126,6 +129,9 @@ class AuthStore {
 		notificationsStore.reset();
 		todayStore.reset();
 		ignoredDueStore.reset();
+		clearAllProfileCaches();
+		clearAllFlexCaches();
+		clearAllCollapsedSections();
 		clearRealGradesSeen();
 		void applyAppBadge(0);
 	}

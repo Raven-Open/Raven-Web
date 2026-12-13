@@ -1,4 +1,5 @@
 import { getToday, type TodayResponse } from '$lib/api/today';
+import { uiStore } from '$lib/stores/ui.svelte';
 import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 
 const TTL_MS = 60_000;
@@ -8,6 +9,8 @@ class TodayStore {
 	loading = $state(false);
 	error = $state<string | null>(null);
 	fetchedAt = $state<number | null>(null);
+	/** The day picked in Today's week strip (`YYYY-MM-DD`), or null for today. Survives navigation. */
+	selectedDateKey = $state<string | null>(null);
 
 	private inflight: Promise<TodayResponse | null> | null = null;
 	private epoch = 0;
@@ -38,6 +41,9 @@ class TodayStore {
 				if (this.epoch !== callEpoch) return null;
 				if (await redirectIfUnauthorized(err)) return null;
 				this.error = errorMessage(err, "Couldn't load Today.");
+				if (this.data) {
+					uiStore.showStaleToast("Couldn't refresh Today — showing saved copy.");
+				}
 				return null;
 			})
 			.finally(() => {
@@ -50,6 +56,10 @@ class TodayStore {
 		return promise;
 	}
 
+	setSelectedDate(key: string | null): void {
+		this.selectedDateKey = key;
+	}
+
 	/** Clears all cached Today/Due/FlexTime state and invalidates any in-flight request. */
 	reset(): void {
 		this.epoch += 1;
@@ -57,6 +67,7 @@ class TodayStore {
 		this.loading = false;
 		this.error = null;
 		this.fetchedAt = null;
+		this.selectedDateKey = null;
 		this.inflight = null;
 	}
 }

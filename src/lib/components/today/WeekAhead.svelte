@@ -27,7 +27,7 @@
 						class:has-tests={day.tests > 0}
 						class:is-today={day.isToday}
 						class:is-selected={isSelected}
-						aria-label={day.label}
+						aria-label={day.testTitles.length > 0 ? `${day.label}: ${day.testTitles.join(', ')}` : day.label}
 						aria-pressed={isSelected}
 						aria-current={day.isToday ? 'date' : undefined}
 						onclick={() => onSelectDay?.(day.dateKey)}
@@ -43,6 +43,11 @@
 							{/if}
 						</span>
 						<span class="type-body-sm summary tabular-nums" aria-hidden="true">{day.summary}</span>
+						{#if day.testTitles.length > 0}
+							<span class="type-body-sm test-names" aria-hidden="true">
+								{day.testTitles.join(' · ')}
+							</span>
+						{/if}
 					</button>
 				</li>
 			{/each}
@@ -169,6 +174,15 @@
 		color: var(--color-on-surface-variant);
 		text-align: right;
 		white-space: nowrap;
+	}
+
+	.test-names {
+		grid-column: 2 / -1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--color-on-surface-variant);
 	}
 
 	.has-tests .summary {

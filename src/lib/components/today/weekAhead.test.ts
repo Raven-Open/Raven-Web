@@ -128,3 +128,25 @@ describe('date formatting helpers', () => {
 		assert.equal(formatFullDateLabel('2026-12-17'), 'Thursday, Dec 17');
 	});
 });
+
+describe('buildWeekAhead testTitles', () => {
+	const NOW = '2026-12-14T17:00:00Z';
+
+	test('collects trimmed titles of assessments per day only', () => {
+		const res = buildWeekAhead(
+			[
+				{ title: '  Unit 5 Exam ', due_at: '2026-12-17' },
+				{ title: 'Bio Quiz', due_at: '2026-12-17' },
+				{ title: 'Worksheet 5', due_at: '2026-12-17' },
+				{ title: 'Essay', due_at: '2026-12-18' }
+			],
+			NOW
+		);
+		const thu = res.days.find((d) => d.dateKey === '2026-12-17')!;
+		const fri = res.days.find((d) => d.dateKey === '2026-12-18')!;
+		assert.deepEqual(thu.testTitles, ['Unit 5 Exam', 'Bio Quiz']);
+		assert.equal(thu.tests, 2);
+		assert.deepEqual(fri.testTitles, []);
+		assert.deepEqual(res.days[0].testTitles, []);
+	});
+});

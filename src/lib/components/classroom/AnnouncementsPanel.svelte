@@ -1,13 +1,21 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { ApiError } from '$lib/api/client';
-	import { getAnnouncements, type AnnouncementsResponse } from '$lib/api/classroom';
+	import { getAnnouncements, type AnnouncementsResponse, type GcAnnouncement } from '$lib/api/classroom';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { announcementsKey } from '$lib/classroom/cache';
+	import {
+		describeLinkPreview,
+		extractUrlsFromText,
+		tokenizeTextWithLinks,
+		type LinkPreview
+	} from '$lib/classroom/linkPreview';
 	import { formatDateTime } from '$lib/format';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
+	import LinkPreviewCard from './LinkPreviewCard.svelte';
 	import MaterialsList from './MaterialsList.svelte';
 	import { safeHttpUrl } from './helpers';
 
@@ -39,7 +47,10 @@
 			if (mine !== token) return;
 			if (await redirectIfUnauthorized(err)) return;
 			// A failed reload keeps what's already showing.
-			if (data) return;
+			if (data) {
+				uiStore.showStaleToast("Couldn't refresh announcements — showing saved copy.");
+				return;
+			}
 			if (err instanceof ApiError && err.status === 429) {
 				notice = 'Classroom is being asked for too much at once. Try again in a minute.';
 			} else {
@@ -62,6 +73,24 @@
 			Date.parse(a.created_at ?? a.updated_at ?? '') || 0;
 		return [...(data?.announcements ?? [])].sort((a, b) => stamp(b) - stamp(a));
 	});
+
+	function inlinePreviews(a: GcAnnouncement): LinkPreview[] {
+		if (!a.text) return [];
+		const excluded = new Set<string>();
+		const alt = safeHttpUrl(a.alternate_link);
+		if (alt) excluded.add(alt);
+		for (const m of a.materials) {
+			const href = safeHttpUrl(m.url);
+			if (href) excluded.add(href);
+		}
+		const previews: LinkPreview[] = [];
+		for (const url of extractUrlsFromText(a.text)) {
+			if (excluded.has(url)) continue;
+			const preview = describeLinkPreview(url);
+			if (preview) previews.push(preview);
+		}
+		return previews;
+	}
 </script>
 
 {#if loading && !data}
@@ -84,6 +113,8 @@
 			{#each sorted as a (a.id)}
 				{@const link = safeHttpUrl(a.alternate_link)}
 				{@const stamp = a.created_at ?? a.updated_at}
+				{@const tokens = a.text ? tokenizeTextWithLinks(a.text) : []}
+				{@const previews = inlinePreviews(a)}
 				<li class="card stack">
 					<article class="stack" aria-label={`Announcement from ${formatDateTime(stamp) || 'Classroom'}`}>
 						{#if stamp}
@@ -94,7 +125,26 @@
 								{/if}
 							</p>
 						{/if}
-						<p class="text type-body">{a.text || 'No text'}</p>
+						<p class="text type-body">
+							{#if tokens.length > 0}
+								{#each tokens as tok, i (i)}
+									{#if tok.type === 'link'}
+										<a href={tok.href} class="inline-link" target="_blank" rel="noopener noreferrer">{tok.value}<span class="sr-only"> (opens in a new tab)</span></a>
+									{:else}
+										{tok.value}
+									{/if}
+								{/each}
+							{:else}
+								No text
+							{/if}
+						</p>
+						{#if previews.length > 0}
+							<ul class="link-previews" aria-label="Links in announcement">
+								{#each previews as preview (preview.href)}
+									<li><LinkPreviewCard {preview} /></li>
+								{/each}
+							</ul>
+						{/if}
 						{#if a.materials.length > 0}
 							<div class="materials-wrap">
 								<p class="materials-label">Attached materials</p>
@@ -148,6 +198,32 @@
 		margin: 0;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
+	}
+
+	.inline-link {
+		color: var(--color-primary);
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+
+	.inline-link:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
+		border-radius: 2px;
+	}
+
+	.link-previews {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+		gap: var(--space-sm);
+	}
+
+	.link-previews li {
+		display: flex;
+		min-width: 0;
 	}
 
 	.materials-wrap {

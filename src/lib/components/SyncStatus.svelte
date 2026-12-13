@@ -95,10 +95,17 @@
 	onDestroy(clearTimers);
 
 	const label = $derived(own ? formatUpdated(own.syncedAt, now) : snapshot.ageText);
+	const showSpinner = $derived(spinnerShown || (working && !label));
 	const disabled = $derived(own ? own.syncing : !snapshot.canSync || !onSync);
 	const title = $derived(own ? 'Sync now' : snapshot.tooltip.join('\n'));
 	const accessibleName = $derived(
-		own ? `${spinnerShown ? 'Syncing' : 'Sync now'}. ${label}` : controlLabel(snapshot, spinnerShown)
+		own
+			? label
+				? `${showSpinner ? 'Syncing' : 'Sync now'}. ${label}`
+				: showSpinner
+					? 'Syncing'
+					: 'Sync now'
+			: controlLabel(snapshot, showSpinner)
 	);
 
 	function run() {
@@ -115,7 +122,7 @@
 </script>
 
 {#if variant === 'control'}
-	{#if label}
+	{#if label || working || spinnerShown}
 		<span class="control {placement}">
 			<button
 				type="button"
@@ -125,7 +132,7 @@
 				aria-label={accessibleName}
 				onclick={run}
 			>
-				{#if spinnerShown}
+				{#if showSpinner}
 					<svg class="spinner" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true" focusable="false">
 						<path d="M12 3a9 9 0 1 0 9 9" />
 					</svg>

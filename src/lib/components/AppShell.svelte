@@ -8,8 +8,6 @@
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
-	import { todayStore } from '$lib/stores/today.svelte';
-	import { notificationsStore } from '$lib/stores/notifications.svelte';
 	import { SIDEBAR_MAX, SIDEBAR_MIN, uiStore } from '$lib/stores/ui.svelte';
 	import { deriveSyncSnapshot, type FlexTimeAttempt, type SyncIssueKind } from '$lib/sync/status';
 	import { ShortcutController } from '$lib/actions/shortcuts';
@@ -57,7 +55,7 @@
 		children
 	}: Props = $props();
 
-	type IconName = 'home' | 'due' | 'classes' | 'attendance' | 'flextime' | 'settings' | 'install';
+	type IconName = 'home' | 'due' | 'classes' | 'me' | 'attendance' | 'flextime' | 'settings' | 'install';
 	interface NavItem {
 		href: string;
 		label: string;
@@ -71,9 +69,10 @@
 		{ href: '/attendance', label: 'Attendance', icon: 'attendance' },
 		{ href: '/flextime', label: 'FlexTime', icon: 'flextime' }
 	];
+	const meItem: NavItem = { href: '/me', label: 'Me', icon: 'me' };
 	const settingsItem: NavItem = { href: '/settings', label: 'Settings', icon: 'settings' };
-	// Phones: five labelled items at most (DESIGN.md §2). Attendance stays in the sidebar; Due lives under Classes.
-	const mobileNav: NavItem[] = [mainNav[0], mainNav[1], mainNav[3], settingsItem];
+	// Phones: five labelled items with Me in the center; Settings opens from Me, Due lives under Classes.
+	const mobileNav: NavItem[] = [mainNav[0], mainNav[1], meItem, mainNav[2], mainNav[3]];
 
 	const path = $derived(page.url.pathname);
 	const notifyContext = $derived(notificationPromptContext(path));
@@ -83,6 +82,11 @@
 
 	function isActive(href: string): boolean {
 		return path === href || path.startsWith(href + '/');
+	}
+
+	function isMobileActive(href: string): boolean {
+		if (href === '/me') return isActive('/me') || isActive('/settings');
+		return isActive(href);
 	}
 
 	interface Crumb {
@@ -125,6 +129,7 @@
 			return [{ label: 'Settings', href: '/settings' }, { label: 'Google Classroom' }];
 		}
 		if (path.startsWith('/settings')) return [{ label: 'Settings' }];
+		if (path.startsWith('/me')) return [{ label: 'Me' }];
 		if (path.startsWith('/flextime')) return [{ label: 'FlexTime' }];
 		if (path.startsWith('/home')) return [{ label: 'Today' }];
 		return [{ label: 'Raven' }];
@@ -313,18 +318,9 @@
 	);
 	/** Shown once: in the top bar on phones, in the footer on desktop. A page with its own footer syncs itself. */
 	const own = $derived(uiStore.pageFooter);
-
-	/** Anything fetching, skeletons included: the quiet ring beside the bell. */
-	const isLoadingInfo = $derived(
-		syncing ||
-			studentVueStore.loading ||
-			studentVueStore.syncing ||
-			classroomStore.syncing ||
-			todayStore.loading ||
-			notificationsStore.loading ||
-			Boolean(own?.syncing)
+	const controlShown = $derived(
+		Boolean(own) || (freshnessPage && (snapshot.ageText !== '' || snapshot.syncing))
 	);
-	const controlShown = $derived(Boolean(own) || (freshnessPage && snapshot.ageText !== ''));
 
 	/** A page's own screen already says what its banner would. */
 	const hiddenIssues = $derived.by<SyncIssueKind[]>(() => {
@@ -359,6 +355,10 @@
 		{:else if name === 'classes'}
 			<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H19v15H5.5A1.5 1.5 0 0 0 4 20.5z" />
 			<path d="M4 20.5V5.5M8 8h7M8 11.5h5" />
+		{:else if name === 'me'}
+			<rect x="3.5" y="5" width="17" height="14" rx="2.5" />
+			<circle cx="9.25" cy="10.75" r="2" />
+			<path d="M6.25 15.75a3.2 3.2 0 0 1 6 0M14.25 10h3.5M14.25 13.5h2.5" />
 		{:else if name === 'attendance'}
 			<rect x="4" y="5" width="16" height="15" rx="2" />
 			<path d="M4 9.5h16M8 3.5v3M16 3.5v3M9 14.5l2 2 4-4" />
@@ -452,7 +452,7 @@
 			{/if}
 			{@render sidebarLink(settingsItem)}
 			{#if email}
-				<a href="/settings" class="profile" data-sveltekit-preload-data="hover" title={email}>
+				<a href="/me" class="profile" data-sveltekit-preload-data="hover" title={email}>
 					<span class="avatar" aria-hidden="true">{userName.charAt(0).toUpperCase()}</span>
 					<span class="profile-text nav-label">
 						<span class="profile-name">{userName}</span>
@@ -545,13 +545,6 @@
 				{#if controlShown}
 					<SyncStatus variant="control" placement="top" {snapshot} {now} {own} {onSync} />
 				{/if}
-				<span class="loading-slot" class:on={isLoadingInfo}>
-					<span class="loading-ring" role={isLoadingInfo ? 'status' : undefined} aria-label={isLoadingInfo ? 'Loading' : undefined} aria-hidden={isLoadingInfo ? undefined : 'true'}>
-						<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true" focusable="false">
-							<path d="M12 3a9 9 0 1 0 9 9" />
-						</svg>
-					</span>
-				</span>
 				<NotificationBell />
 			</div>
 		</header>
@@ -581,7 +574,7 @@
 	<nav class="bottom-nav" aria-label="Primary mobile">
 		<ul>
 			{#each mobileNav as item (item.href)}
-				{@const active = isActive(item.href)}
+				{@const active = isMobileActive(item.href)}
 				<li>
 					<a
 						href={item.href}
@@ -667,53 +660,6 @@
 		align-items: center;
 		gap: var(--space-xs);
 		flex-shrink: 0;
-	}
-
-	/* Fixed width so the ring fading in never shifts the bell. */
-	.loading-slot {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 20px;
-		height: 20px;
-		color: var(--color-on-surface-variant);
-		opacity: 0;
-		transform: scale(0.8);
-		transition:
-			opacity var(--duration-exit) var(--ease-state),
-			transform var(--duration-exit) var(--ease-state);
-		pointer-events: none;
-	}
-
-	.loading-slot.on {
-		opacity: 1;
-		transform: scale(1);
-	}
-
-	.loading-ring {
-		display: inline-flex;
-	}
-
-	.loading-slot.on .loading-ring {
-		animation: loading-spin 800ms linear infinite;
-	}
-
-	@keyframes loading-spin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.loading-slot,
-		.loading-slot.on {
-			transform: none;
-			transition: none;
-		}
-
-		.loading-slot.on .loading-ring {
-			animation: none;
-		}
 	}
 
 	.mobile-brand {

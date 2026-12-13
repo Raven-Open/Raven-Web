@@ -5,6 +5,7 @@
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { classworkKey } from '$lib/classroom/cache';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import FilterMenu from '$lib/components/FilterMenu.svelte';
 	import LinkedScoreBadge from '$lib/components/matching/LinkedScoreBadge.svelte';
@@ -67,7 +68,10 @@
 			if (mine !== token) return;
 			if (await redirectIfUnauthorized(err)) return;
 			// A failed reload keeps what's already showing.
-			if (data) return;
+			if (data) {
+				uiStore.showStaleToast("Couldn't refresh classwork — showing saved copy.");
+				return;
+			}
 			if (err instanceof ApiError && err.status === 429) {
 				notice = 'Classroom is being asked for too much at once. Try again in a minute.';
 			} else {

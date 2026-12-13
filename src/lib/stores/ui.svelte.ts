@@ -9,6 +9,7 @@ const HIDE_DEV_KEY = 'raven-hide-dev-buttons';
 export const SIDEBAR_MIN = 180;
 export const SIDEBAR_MAX = 360;
 
+const STALE_TOAST_COOLDOWN_MS = 60_000;
 const clampWidth = (px: number) => Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, px)));
 
 function readWidth(): number | null {
@@ -68,6 +69,7 @@ class UiStore {
 	toast = $state<ToastState | null>(null);
 
 	#standaloneRecorded = false;
+	#staleToastAt = new Map<string, number>();
 	readonly #toasts = new ToastController((state) => {
 		this.toast = state;
 	});
@@ -112,6 +114,18 @@ class UiStore {
 		return this.#toasts.show(options);
 	}
 
+	/**
+	 * Shows a stale-data notice without overwriting an active Undo toast, and suppresses repeat
+	 * messages within a 60 s cooldown.
+	 */
+	showStaleToast(message: string): void {
+		if (this.toast?.undoLabel) return;
+		const now = Date.now();
+		if (now - (this.#staleToastAt.get(message) ?? 0) < STALE_TOAST_COOLDOWN_MS) return;
+		this.#staleToastAt.set(message, now);
+		this.showToast({ message });
+	}
+
 	/** Closes the toast without Undo; with an `id` (from `showToast`), only if that toast is still showing. */
 	dismissToast(id?: number): void {
 		this.#toasts.dismiss(id);
@@ -119,6 +133,7 @@ class UiStore {
 
 	/** Drops the toast and its timer without running `onExpire` or `onUndo` (logout, 401, account switch). */
 	clearToastWithoutCommit(): void {
+		this.#staleToastAt.clear();
 		this.#toasts.cancel();
 	}
 

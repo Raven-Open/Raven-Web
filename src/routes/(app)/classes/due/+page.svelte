@@ -3,6 +3,7 @@
 	import type { MergedDueItem } from '$lib/api/today';
 	import { formatSynced } from '$lib/format';
 	import { isIgnorableOverdueSv } from '$lib/due/ignored';
+	import { readCollapsedSections, writeCollapsedSections } from '$lib/due/collapsed';
 	import { restoreScrollOnBack } from '$lib/navigation/restore';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { ignoredDueStore } from '$lib/stores/ignoredDue.svelte';
@@ -17,7 +18,27 @@
 	import { formatDueDate, oldestSyncedAt } from '$lib/components/due/helpers';
 
 	let restoredScroll = false;
-	let ignoredCollapsed = $state(true);
+	const DEFAULT_COLLAPSED: Record<string, boolean> = { ignored: true };
+	/** Read synchronously so the first paint already has the saved open/closed state. */
+	let collapsedMap = $state<Record<string, boolean>>({
+		...DEFAULT_COLLAPSED,
+		...readCollapsedSections(authStore.user?.id ?? '')
+	});
+	let collapsedUserId = authStore.user?.id ?? '';
+	const ignoredCollapsed = $derived(collapsedMap.ignored ?? true);
+
+	$effect(() => {
+		const id = authStore.user?.id ?? '';
+		if (id && id !== collapsedUserId) {
+			collapsedUserId = id;
+			collapsedMap = { ...DEFAULT_COLLAPSED, ...readCollapsedSections(id) };
+		}
+	});
+
+	function setCollapsed(key: string, value: boolean) {
+		collapsedMap = { ...collapsedMap, [key]: value };
+		writeCollapsedSections(authStore.user?.id ?? collapsedUserId, collapsedMap);
+	}
 
 	$effect(() => {
 		ignoredDueStore.syncUser(authStore.user?.id ?? null);
@@ -114,11 +135,17 @@
 				</div>
 			{/if}
 
-			<MissingFixableList items={data.missing_items} />
+			<MissingFixableList
+				items={data.missing_items}
+				collapsed={collapsedMap.missing ?? false}
+				onCollapsedChange={(v) => setCollapsed('missing', v)}
+			/>
 			{#if !(partialError && visibleDueItems.length === 0)}
 				<DueBucketsList
 					items={visibleDueItems}
 					emptyMessage="Nothing due."
+					collapsed={collapsedMap}
+					onCollapsedChange={setCollapsed}
 					onIgnore={handleIgnore}
 				/>
 			{/if}
@@ -131,7 +158,7 @@
 							class="section-toggle"
 							aria-expanded={!ignoredCollapsed}
 							aria-controls="ignored-overdue-panel"
-							onclick={() => (ignoredCollapsed = !ignoredCollapsed)}
+							onclick={() => setCollapsed('ignored', !ignoredCollapsed)}
 						>
 							<span>Ignored</span>
 							<span class="toggle-meta">

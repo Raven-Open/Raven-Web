@@ -3,6 +3,7 @@
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { disconnectMinga, getMingaStatus, type MingaStatus } from '$lib/api/minga';
 	import { errorMessage, goToLogin, redirectIfUnauthorized } from '$lib/auth/guard';
+	import { clearAllFlexCaches } from '$lib/flextime/cache';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import ManageCard from '$lib/components/ManageCard.svelte';
 	import MingaSignIn from '$lib/components/flextime/MingaSignIn.svelte';
@@ -42,6 +43,7 @@
 		disconnectError = null;
 		try {
 			await disconnectMinga();
+			clearAllFlexCaches();
 			status = { connected: false, email: null, needs_relogin: false, inactive_off: false };
 			confirming = false;
 		} catch (err) {

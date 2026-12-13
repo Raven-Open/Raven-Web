@@ -110,6 +110,7 @@ export interface GcMaterial {
 	title: string;
 	url: string | null;
 	material_type: string;
+	thumbnail_url?: string | null;
 }
 
 export interface GcAnnouncement {

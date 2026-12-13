@@ -43,6 +43,8 @@ export interface WeekAheadDay {
 	weekday: string;
 	isToday: boolean;
 	tests: number;
+	/** Trimmed titles of that day's test/exam/quiz items, in input order. */
+	testTitles: string[];
 	total: number;
 	/** Normalized load bar width from `0` to `100`. */
 	loadPct: number;
@@ -134,9 +136,9 @@ export function buildWeekAhead(
 	const startKey =
 		(nowIso ? toSchoolDateKey(nowIso) : null) ?? schoolDateFormatter.format(new Date());
 
-	const buckets = new Map<string, { tests: number; total: number }>();
+	const buckets = new Map<string, { tests: number; total: number; testTitles: string[] }>();
 	for (let i = 0; i < 7; i += 1) {
-		buckets.set(addDays(startKey, i), { tests: 0, total: 0 });
+		buckets.set(addDays(startKey, i), { tests: 0, total: 0, testTitles: [] });
 	}
 
 	let totalItems = 0;
@@ -151,6 +153,8 @@ export function buildWeekAhead(
 		totalItems += 1;
 		if (isAssessmentTitle(item.title)) {
 			bucket.tests += 1;
+			const title = item.title.trim();
+			if (title) bucket.testTitles.push(title);
 			totalTests += 1;
 		}
 	}
@@ -162,7 +166,7 @@ export function buildWeekAhead(
 
 	const days: WeekAheadDay[] = [];
 	let i = 0;
-	for (const [dateKey, { tests, total }] of buckets.entries()) {
+	for (const [dateKey, { tests, total, testTitles }] of buckets.entries()) {
 		const weekday = weekdayOf(dateKey);
 		const summary = formatDaySummary(tests, total);
 		const loadPct = maxTotal > 0 ? Math.round((total / maxTotal) * 100) : 0;
@@ -171,6 +175,7 @@ export function buildWeekAhead(
 			weekday,
 			isToday: i === 0,
 			tests,
+			testTitles,
 			total,
 			loadPct,
 			summary,

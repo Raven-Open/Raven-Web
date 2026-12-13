@@ -2,6 +2,7 @@
 	import { resolveClassColorVar } from '$lib/styles/classColors';
 	import { isIgnorableOverdueSv } from '$lib/due/ignored';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
+	import { isAssessmentTitle } from './weekAhead';
 	import { formatDueTime, groupDue, type DueItemLike, type TodayGroup } from './helpers';
 
 	type TodayListItem = DueItemLike & {
@@ -54,6 +55,9 @@
 							</a>
 							<span class="type-body-sm muted class-name">{item.class_name}</span>
 						</span>
+						{#if isAssessmentTitle(item.title)}
+							<span class="badge badge-primary test-badge">Test</span>
+						{/if}
 						{#if dueText}
 							<span class="type-body-sm time">{dueText}</span>
 						{/if}
@@ -173,6 +177,10 @@
 
 	.muted {
 		color: var(--color-on-surface-variant);
+	}
+
+	.test-badge {
+		flex-shrink: 0;
 	}
 
 	.time {

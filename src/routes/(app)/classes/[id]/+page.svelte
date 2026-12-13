@@ -167,6 +167,8 @@
 				if (data && periodChoice !== data.active_period_gu) {
 					periodChoice = data.active_period_gu;
 					periodError = 'Couldn’t switch grading period. Showing the previous one.';
+				} else {
+					uiStore.showStaleToast("Couldn't refresh grades — showing saved copy.");
 				}
 				return;
 			}

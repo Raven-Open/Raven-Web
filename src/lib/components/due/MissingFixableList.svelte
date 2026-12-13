@@ -15,11 +15,25 @@
 	interface Props {
 		items: readonly MergedDueItem[];
 		heading?: string;
+		/** Saved collapse state; when given, the parent owns it. */
+		collapsed?: boolean;
+		onCollapsedChange?: (collapsed: boolean) => void;
 	}
 
-	let { items, heading = 'Missing and fixable' }: Props = $props();
+	let {
+		items,
+		heading = 'Missing and fixable',
+		collapsed: collapsedProp,
+		onCollapsedChange
+	}: Props = $props();
 
-	let collapsed = $state(false);
+	let localCollapsed = $state(false);
+	const collapsed = $derived(collapsedProp ?? localCollapsed);
+
+	function toggle() {
+		localCollapsed = !collapsed;
+		onCollapsedChange?.(localCollapsed);
+	}
 	const sorted = $derived(sortMissingItems(items));
 </script>
 
@@ -31,7 +45,7 @@
 				class="section-toggle"
 				aria-expanded={!collapsed}
 				aria-controls="missing-fixable-panel"
-				onclick={() => (collapsed = !collapsed)}
+				onclick={toggle}
 			>
 				<span class="section-label">{heading}</span>
 				<span class="toggle-meta">

@@ -132,6 +132,9 @@
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
 			loadError = errorMessage(err, 'Could not load your classes.');
+			if (store.hasCachedData) {
+				uiStore.showStaleToast("Couldn't refresh classes — showing saved copy.");
+			}
 		}
 	}
 
