@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
-	import { afterNavigate, beforeNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { clearBackRestore, markBackRestore, saveScroll } from '$lib/navigation/restore';
 	import { resolveClassColorVar } from '$lib/styles/classColors';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
@@ -10,11 +10,13 @@
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { SIDEBAR_MAX, SIDEBAR_MIN, uiStore } from '$lib/stores/ui.svelte';
 	import { deriveSyncSnapshot, type FlexTimeAttempt, type SyncIssueKind } from '$lib/sync/status';
+	import { ShortcutController } from '$lib/actions/shortcuts';
 	import InstallHelp from './InstallHelp.svelte';
 	import Modal from './Modal.svelte';
 	import NotificationBell from './NotificationBell.svelte';
 	import NotificationsControl from './NotificationsControl.svelte';
 	import RavenMark from './RavenMark.svelte';
+	import ShortcutsModal from './ShortcutsModal.svelte';
 	import SyncStatus from './SyncStatus.svelte';
 	import { notificationPromptContext } from '$lib/push/prompt';
 
@@ -141,6 +143,8 @@
 	let switcherOpen = $state(false);
 	let switcherEl = $state<HTMLElement | null>(null);
 	let installHelp = $state(false);
+	let shortcutsOpen = $state(false);
+	const shortcutController = new ShortcutController();
 
 	let sidebarPx = $state(0);
 	let resizing = $state(false);
@@ -212,6 +216,34 @@
 		if (switcherOpen && event.key === 'Escape') {
 			switcherOpen = false;
 			switcherEl?.querySelector('button')?.focus();
+			return;
+		}
+		const openMenu = document.querySelector('[role="menu"]');
+		if (openMenu) return;
+		const openDialog = document.querySelector('dialog[open], [role="dialog"]');
+		if (openDialog && !shortcutsOpen) return;
+
+		const action = shortcutController.handleKeydown(event);
+		if (!action) return;
+
+		if (shortcutsOpen && action.type !== 'toggle-help') return;
+
+		event.preventDefault();
+		if (action.type === 'toggle-help') {
+			shortcutsOpen = !shortcutsOpen;
+		} else if (action.type === 'sync') {
+			onSync?.();
+		} else if (action.type === 'navigate') {
+			goto(action.path);
+		} else if (action.type === 'focus-search') {
+			const main = document.getElementById('main-content');
+			const inputs = main?.querySelectorAll<HTMLInputElement>('input[type="search"], input[data-shortcut-search]') ?? [];
+			const visible = Array.from(inputs).find((el) => el.getClientRects().length > 0 && !el.disabled);
+			if (visible) {
+				visible.focus();
+			} else {
+				goto('/classes');
+			}
 		}
 	}
 
@@ -551,6 +583,10 @@
 	<Modal title="Install Raven" width="narrow" onClose={() => (installHelp = false)}>
 		<InstallHelp onInstalled={() => (installHelp = false)} />
 	</Modal>
+{/if}
+
+{#if shortcutsOpen}
+	<ShortcutsModal onClose={() => (shortcutsOpen = false)} />
 {/if}
 
 <style>

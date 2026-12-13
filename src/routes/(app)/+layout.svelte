@@ -34,6 +34,7 @@
 	}
 
 	onNavigate((navigation) => {
+		if (navigation.type === 'goto') return;
 		if (typeof document === 'undefined' || typeof document.startViewTransition !== 'function') return;
 		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
