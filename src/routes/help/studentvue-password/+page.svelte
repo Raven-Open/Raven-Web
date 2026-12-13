@@ -60,6 +60,28 @@
 			</a>
 		</div>
 
+		<section class="block" aria-labelledby="svp-manual-h">
+			<h2 id="svp-manual-h" class="type-title">Steps for Pleasanton</h2>
+			<div class="manual">
+				<ol class="steps">
+					<li><span class="n tabular-nums" aria-hidden="true">1</span>Go to your StudentVUE login page (log out first if you need to).</li>
+					<li><span class="n tabular-nums" aria-hidden="true">2</span>Open <strong>More Options</strong>.</li>
+					<li><span class="n tabular-nums" aria-hidden="true">3</span>Click <strong>Forgot Password</strong>. It doesn’t matter if you never had one.</li>
+				</ol>
+				<img
+					src="/help/studentvue-more-options.png"
+					alt="StudentVUE login page with More Options open, showing the Forgot Password link"
+					width="961"
+					height="1242"
+					loading="lazy"
+				/>
+			</div>
+		</section>
+
+		<p class="alert-info">
+			You’ll get an email with a link to set your password. It can take a few minutes. No email? Wait a while and try again; some students needed a few tries over a couple of days.
+		</p>
+
 		<section class="block" aria-labelledby="svp-other-h">
 			<h2 id="svp-other-h" class="type-title">Other district? Find it automatically</h2>
 			<form class="stack tight" onsubmit={openPasted} novalidate>
@@ -85,28 +107,6 @@
 				</div>
 			</form>
 		</section>
-
-		<section class="block" aria-labelledby="svp-manual-h">
-			<h2 id="svp-manual-h" class="type-title">Or find it yourself</h2>
-			<div class="manual">
-				<ol class="steps">
-					<li><span class="n tabular-nums" aria-hidden="true">1</span>Go to your StudentVUE login page (log out first if you need to).</li>
-					<li><span class="n tabular-nums" aria-hidden="true">2</span>Open <strong>More Options</strong>.</li>
-					<li><span class="n tabular-nums" aria-hidden="true">3</span>Click <strong>Forgot Password</strong>. It doesn’t matter if you never had one.</li>
-				</ol>
-				<img
-					src="/help/studentvue-more-options.png"
-					alt="StudentVUE login page with More Options open, showing the Forgot Password link"
-					width="961"
-					height="1242"
-					loading="lazy"
-				/>
-			</div>
-		</section>
-
-		<p class="alert-info">
-			You’ll get an email with a link to set your password. It can take a few minutes. No email? Wait a while and try again; some students needed a few tries over a couple of days.
-		</p>
 
 		{#if beforeSignup}
 			<footer class="foot">

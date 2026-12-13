@@ -22,23 +22,12 @@
 	import { recordFunnelEvent } from '$lib/api/funnel';
 	import { takeSignupToGradesMs } from '$lib/onboarding/session';
 	import { hasRealGrades, markRealGradesSeen } from '$lib/push/prompt';
-	import { onMount } from 'svelte';
-
-	/** Apps Script needs a computer, so the setup prompt is for desktop widths only. */
-	let desktop = $state(false);
-	onMount(() => {
-		const query = window.matchMedia('(min-width: 768px)');
-		const update = () => (desktop = query.matches);
-		update();
-		query.addEventListener('change', update);
-		return () => query.removeEventListener('change', update);
-	});
 
 	/** Not before onboarding is finished or skipped (the field is missing on older servers). */
 	const onboardingDone = $derived(
 		(authStore.user as { onboarding_completed?: boolean } | null)?.onboarding_completed !== false
 	);
-	const showClassroomSetup = $derived(desktop && classroomStore.notConnected && onboardingDone);
+	const showClassroomSetup = $derived(classroomStore.notConnected && onboardingDone);
 
 	type Source = 'all' | 'gc' | 'sv';
 
@@ -267,7 +256,9 @@
 			/>
 		</label>
 
-		<FilterMenu label="Filter classes" group="Source" options={filters} bind:value={source} />
+		{#if mixedSources}
+			<FilterMenu label="Filter classes" group="Source" options={filters} bind:value={source} />
+		{/if}
 
 		{#if privacyStore.blurGrades}
 			<button
@@ -300,12 +291,6 @@
 			</button>
 		{/if}
 	</div>
-
-	{#if showClassroomSetup}
-		<ClassroomSetupCard />
-	{/if}
-
-	<NextSteps hideClassroom={showClassroomSetup} />
 
 	{#if hideError}
 		<div class="alert-error" role="alert">{hideError}</div>
@@ -393,6 +378,12 @@
 			{/each}
 		</ul>
 	{/if}
+
+	{#if showClassroomSetup}
+		<ClassroomSetupCard />
+	{/if}
+
+	<NextSteps hideClassroom={showClassroomSetup} />
 
 	{#if hidden.length > 0}
 		<details class="hidden-classes">

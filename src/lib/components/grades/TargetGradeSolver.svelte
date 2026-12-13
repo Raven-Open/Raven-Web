@@ -14,7 +14,7 @@
 		type TargetSpec
 	} from '$lib/grades/calcs';
 	import { assignmentTitle } from '$lib/format';
-	import { canTryTarget, parseTargetInput, targetMessage, type TryTarget } from './helpers';
+	import { TARGET_LETTERS, canTryTarget, parseTargetInput, targetMessage, type TryTarget } from './helpers';
 
 	interface Props {
 		categories: CalcCategory[];
@@ -119,13 +119,25 @@
 					id={`${uid}-target`}
 					class="input"
 					type="text"
-					inputmode="decimal"
+					inputmode="text"
 					autocomplete="off"
 					placeholder="90 or A-"
 					aria-invalid={targetError ? 'true' : undefined}
 					aria-describedby={targetError ? `${uid}-target-err` : undefined}
 					bind:value={targetRaw}
 				/>
+				<div class="letters" role="group" aria-label="Target letter grades">
+					{#each TARGET_LETTERS as letter (letter)}
+						<button
+							type="button"
+							class="btn btn-secondary btn-sm letter-chip"
+							aria-pressed={targetRaw.trim().toUpperCase() === letter}
+							onclick={() => (targetRaw = letter)}
+						>
+							{letter}
+						</button>
+					{/each}
+				</div>
 				{#if targetError}
 					<p id={`${uid}-target-err`} class="field-error type-body-sm">{targetError}</p>
 				{/if}
@@ -203,6 +215,17 @@
 </section>
 
 <style>
+	.letters {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-xs);
+	}
+
+	.letter-chip {
+		min-width: 44px;
+		min-height: 44px;
+	}
+
 	.solver {
 		border: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-lg);

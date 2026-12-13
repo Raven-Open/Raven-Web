@@ -22,6 +22,7 @@
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
+	import ClassroomSetupCard from './ClassroomSetupCard.svelte';
 
 	/**
 	 * `onboarding` is the setup right after signup; otherwise it's the Settings page.
@@ -622,6 +623,7 @@
 					{redeploy ? 'Redeploy your Google Classroom script on a computer' : 'Set up Google Classroom on a computer'}
 				</h2>
 				<p class="type-body muted">Google Apps Script only works in a desktop browser. It takes about 5 minutes.</p>
+				<ClassroomSetupCard bare />
 				<div class="actions">
 					<a href={later.href} class="btn btn-primary">{later.label}</a>
 				</div>

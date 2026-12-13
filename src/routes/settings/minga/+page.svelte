@@ -5,6 +5,7 @@
 	import { errorMessage, goToLogin, redirectIfUnauthorized } from '$lib/auth/guard';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import ManageCard from '$lib/components/ManageCard.svelte';
+	import MingaSignIn from '$lib/components/flextime/MingaSignIn.svelte';
 	import '$lib/styles/app.css';
 
 	// Like the Classroom and StudentVUE pages: a full page outside the app sidebar.
@@ -68,6 +69,16 @@
 	{:else if loadError}
 		<div class="alert-error" role="alert">{loadError}</div>
 		<button type="button" class="btn btn-primary" onclick={load}>Try again</button>
+	{:else if status?.connected && status.needs_relogin}
+		<div class="alert-error" role="status">
+			Minga didn’t accept your saved password, so FlexTime auto-signup is paused. Enter your current Minga password below to turn it back on.
+		</div>
+		<MingaSignIn
+			initialEmail={status.email ?? authStore.user?.email ?? ''}
+			relogin
+			inactiveOff={status.inactive_off}
+			onConnected={load}
+		/>
 	{:else if status?.connected}
 		<ManageCard title="Connected" detail={status.email}>
 			<p class="type-body-sm muted">

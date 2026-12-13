@@ -40,16 +40,10 @@
 {/snippet}
 
 {#if !hasClassroomCourses && connected !== true}
-	<!-- Desktop: the same setup card as the Classes page. Mobile: Apps Script needs a computer. -->
-	<div class="desktop-only stack">
+	<div class="stack">
 		<ClassroomSetupCard description={`Connect Google Classroom to see ${section.toLowerCase()} here.`} />
 		{@render openLink()}
 	</div>
-	<section class="card empty mobile-only">
-		<h2 class="type-title">Not linked to Classroom</h2>
-		<p class="type-body muted">Set up Google Classroom on a computer to see {section.toLowerCase()} here.</p>
-		{@render openLink()}
-	</section>
 {:else}
 	<section class="card empty">
 		<h2 class="type-title">Not linked to Classroom</h2>
@@ -63,19 +57,3 @@
 		{@render openLink()}
 	</section>
 {/if}
-
-<style>
-	.desktop-only {
-		display: none;
-	}
-
-	@media (min-width: 768px) {
-		.desktop-only {
-			display: flex;
-		}
-
-		.mobile-only {
-			display: none;
-		}
-	}
-</style>

@@ -532,7 +532,7 @@
 												id={domId('earned', r.id)}
 												class="input num-input tabular-nums"
 												type="text"
-												inputmode="decimal"
+												inputmode="text"
 												autocomplete="off"
 												placeholder="18, 18/20 or 90%"
 												value={earnedRaw}
@@ -622,7 +622,7 @@
 							id={`${uid}-new-earned`}
 							class="input tabular-nums"
 							type="text"
-							inputmode="decimal"
+							inputmode="text"
 							autocomplete="off"
 							aria-invalid={addError ? 'true' : undefined}
 							aria-describedby={addError ? `${uid}-add-err` : undefined}

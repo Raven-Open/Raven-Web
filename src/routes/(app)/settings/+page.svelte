@@ -306,8 +306,7 @@
 					{:else if classroom && isDev}
 						Not connected
 					{:else if classroom}
-						<span class="desktop-only">Not connected</span>
-						<span class="mobile-only">Set up Google Classroom on a computer</span>
+						Not connected
 					{:else}
 						Couldn't check the connection
 					{/if}
@@ -322,12 +321,9 @@
 					Set up<span class="sr-only"> Google Classroom</span>
 				</a>
 			{:else}
-				<a href="/settings/classroom" data-sveltekit-preload-data="hover" class="btn btn-secondary btn-sm desktop-only">
+				<a href="/settings/classroom" data-sveltekit-preload-data="hover" class="btn btn-secondary btn-sm">
 					Set up<span class="sr-only"> Google Classroom</span>
 				</a>
-				<button type="button" class="btn btn-secondary btn-sm mobile-only" disabled>
-					Set up<span class="sr-only"> Google Classroom (computer only)</span>
-				</button>
 			{/if}
 		</section>
 
@@ -577,22 +573,5 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-sm);
-	}
-	.desktop-only {
-		display: none;
-	}
-
-	@media (min-width: 768px) {
-		.desktop-only {
-			display: inline-flex;
-		}
-
-		span.desktop-only {
-			display: inline;
-		}
-
-		.mobile-only {
-			display: none;
-		}
 	}
 </style>

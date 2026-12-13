@@ -64,6 +64,14 @@
 	// Not before `/auth/me` confirms the student: a hint-only boot would flash a card they already dismissed.
 	const visible = $derived(authStore.user !== null && shouldShowNextSteps(dismissed, stepState));
 
+	$effect(() => {
+		const shown = visible && stepState !== null;
+		uiStore.nextStepsShown = shown;
+		return () => {
+			uiStore.nextStepsShown = false;
+		};
+	});
+
 	/**
 	 * Dismissing is permanent on the server (only dev accounts can bring the card back), so nothing is
 	 * sent until the "Dismissed." toast ends without Undo: Undo then really undoes it. The toast calls

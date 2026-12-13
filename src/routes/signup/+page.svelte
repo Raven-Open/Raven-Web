@@ -117,12 +117,12 @@
 		const trimmedEmail = email.trim();
 		touchedEmail = true;
 		touchedPassword = true;
-		if (needsSeparateStudentvue) touchedSvPassword = true;
+		if (separateStudentvue) touchedSvPassword = true;
 		const invalidField = validateEmail(email)
 			? 'signup-email'
 			: validateNewPassword(password)
 				? 'signup-password'
-				: needsSeparateStudentvue && !studentvuePassword
+				: separateStudentvue && !studentvuePassword
 					? 'studentvue-password'
 					: null;
 		if (invalidField) {
@@ -344,6 +344,14 @@
 				</div>
 
 				<div class="field">
+					<a
+						href="/help/studentvue-password?from=signup"
+						class="link sv-help-link"
+						target="_blank"
+						rel="noopener"
+					>
+						Sign in to StudentVUE with Google? Set a StudentVUE password first →<span class="sr-only"> (opens in a new tab)</span>
+					</a>
 					{#if !needsSeparateStudentvue}
 						<span class="field-label" id="sv-same-label">Is your StudentVUE password the same as this one?</span>
 						<div class="segmented" role="group" aria-labelledby="sv-same-label">
@@ -427,10 +435,6 @@
 							{/if}
 						</div>
 					{/if}
-
-					<a href="/help/studentvue-password?from=signup" class="link sv-help-link">
-						Sign in to StudentVUE with Google? Set a StudentVUE password first →
-					</a>
 				</div>
 
 				<RecaptchaWidget

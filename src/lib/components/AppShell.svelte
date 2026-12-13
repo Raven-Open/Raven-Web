@@ -10,6 +10,7 @@
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { SIDEBAR_MAX, SIDEBAR_MIN, uiStore } from '$lib/stores/ui.svelte';
 	import { deriveSyncSnapshot, type FlexTimeAttempt, type SyncIssueKind } from '$lib/sync/status';
+	import InstallHelp from './InstallHelp.svelte';
 	import Modal from './Modal.svelte';
 	import NotificationsControl from './NotificationsControl.svelte';
 	import RavenMark from './RavenMark.svelte';
@@ -498,7 +499,7 @@
 		<SyncStatus variant="banners" {snapshot} {now} hide={hiddenIssues} {onSync} onDismiss={dismissIssue} />
 
 		<main id="main-content" class="content" tabindex="-1">
-			{#if notifyContext}
+			{#if notifyContext && !uiStore.nextStepsShown}
 				<div class="notify-prompt-slot">
 					<NotificationsControl variant="prompt" context={notifyContext} />
 				</div>
@@ -540,11 +541,7 @@
 
 {#if installHelp}
 	<Modal title="Install Raven" width="narrow" onClose={() => (installHelp = false)}>
-		<ul class="install-steps">
-			<li><strong>iPhone or iPad:</strong> tap Share, then <strong>Add to Home Screen</strong>.</li>
-			<li><strong>Chrome or Edge:</strong> open the browser menu and choose <strong>Install Raven</strong>.</li>
-			<li><strong>Safari on a Mac:</strong> choose <strong>File → Add to Dock</strong>.</li>
-		</ul>
+		<InstallHelp onInstalled={() => (installHelp = false)} />
 	</Modal>
 {/if}
 
@@ -728,15 +725,6 @@
 	.switcher-menu a:hover,
 	.switcher-menu a[aria-current='page'] {
 		background-color: var(--color-surface-container-high);
-	}
-
-	.install-steps {
-		margin: 0;
-		padding-left: 1.2em;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-sm);
-		font-size: 14px;
 	}
 
 	.topbar-title {

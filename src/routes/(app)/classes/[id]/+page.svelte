@@ -92,6 +92,9 @@
 	let loadError = $state<string | null>(null);
 	let notFound = $state(false);
 	let periodChoice = $state<string | null>(null);
+	/** A grading-period switch in flight, or the note left when one failed (the old period stays shown). */
+	let periodSwitching = $state(false);
+	let periodError = $state<string | null>(null);
 
 	let tab = $state<TabId>('grades');
 	/** Set when this class comes from Google Classroom only (no grades to load). */
@@ -137,6 +140,8 @@
 		loading = !hadData;
 		loadError = null;
 		notFound = false;
+		periodError = null;
+		periodSwitching = hadData && period !== null && period !== data?.active_period_gu;
 		try {
 			const res = await getCourseGrades(id, period);
 			if (token !== loadToken) return;
@@ -147,12 +152,22 @@
 			if (token !== loadToken) return;
 			if (await redirectIfUnauthorized(err)) return;
 			// Keep cached data visible if a background refresh fails (DESIGN.md §8).
-			if (hadData) return;
+			if (hadData) {
+				// The shown grades belong to the old period: put the selector back on it and say so.
+				if (data && periodChoice !== data.active_period_gu) {
+					periodChoice = data.active_period_gu;
+					periodError = 'Couldn’t switch grading period. Showing the previous one.';
+				}
+				return;
+			}
 			data = null;
 			if (err instanceof ApiError && err.status === 404) notFound = true;
 			else loadError = errorMessage(err, 'Could not load this class.');
 		} finally {
-			if (token === loadToken) loading = false;
+			if (token === loadToken) {
+				loading = false;
+				periodSwitching = false;
+			}
 		}
 	}
 
@@ -776,7 +791,8 @@
 					aria-label="Grading period"
 					class="select period-select"
 					value={periodChoice ?? data.active_period_gu}
-					disabled={loading}
+					disabled={loading || periodSwitching}
+					aria-busy={periodSwitching}
 					onchange={(e) => changePeriod(e.currentTarget.value)}
 				>
 					{#each periodGroups as [group, periods] (group)}
@@ -793,6 +809,11 @@
 						{/if}
 					{/each}
 				</select>
+				{#if periodSwitching}
+					<span class="type-body-sm muted" role="status">Loading grading period…</span>
+				{:else if periodError}
+					<span class="type-body-sm" style="color: var(--color-error)" role="alert">{periodError}</span>
+				{/if}
 			{/if}
 
 			<FilterMenu label="Filter assignments" group="Status" options={filters} bind:value={filter} />
