@@ -1,15 +1,19 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { todayStore } from '$lib/stores/today.svelte';
+	import { notificationsStore } from '$lib/stores/notifications.svelte';
 	import { formatSynced } from '$lib/format';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
+	import ChangedTodayRow from '$lib/components/today/ChangedTodayRow.svelte';
 	import FlexTimeCard from '$lib/components/today/FlexTimeCard.svelte';
 	import { dueSummary, EMPTY_MESSAGE, isTodayClear, missingLabel } from '$lib/components/today/helpers';
 	import TodayDueList from '$lib/components/today/TodayDueList.svelte';
+	import WeekAhead from '$lib/components/today/WeekAhead.svelte';
 
 	onMount(() => {
 		void todayStore.load();
+		void notificationsStore.load();
 	});
 
 	const data = $derived(todayStore.data);
@@ -76,14 +80,17 @@
 				{#if missing}
 					<a class="missing type-body-sm" href="/due#missing" data-sveltekit-preload-data="hover">{missing}</a>
 				{/if}
+
+				<ChangedTodayRow items={notificationsStore.items} />
 			</div>
 
-			<aside class="today-side" aria-label="FlexTime status">
+			<aside class="today-side" aria-label="FlexTime and week ahead">
 				<FlexTimeCard
 					flextime={data.flextime}
 					mingaStatus={data.sources_status?.minga ?? 'ok'}
 					onRetry={retry}
 				/>
+				<WeekAhead items={data.due_items} />
 			</aside>
 		</div>
 	{/if}

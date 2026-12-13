@@ -12,6 +12,7 @@
 	import { deriveSyncSnapshot, type FlexTimeAttempt, type SyncIssueKind } from '$lib/sync/status';
 	import InstallHelp from './InstallHelp.svelte';
 	import Modal from './Modal.svelte';
+	import NotificationBell from './NotificationBell.svelte';
 	import NotificationsControl from './NotificationsControl.svelte';
 	import RavenMark from './RavenMark.svelte';
 	import SyncStatus from './SyncStatus.svelte';
@@ -495,9 +496,12 @@
 				{/if}
 			</div>
 
-			{#if controlShown}
-				<SyncStatus variant="control" placement="top" {snapshot} {now} {own} {onSync} />
-			{/if}
+			<div class="topbar-right">
+				{#if controlShown}
+					<SyncStatus variant="control" placement="top" {snapshot} {now} {own} {onSync} />
+				{/if}
+				<NotificationBell />
+			</div>
 		</header>
 
 		<SyncStatus variant="banners" {snapshot} {now} hide={hiddenIssues} {onSync} onDismiss={dismissIssue} />
@@ -600,6 +604,13 @@
 		align-items: center;
 		gap: var(--space-sm);
 		min-width: 0;
+	}
+
+	.topbar-right {
+		display: flex;
+		align-items: center;
+		gap: var(--space-xs);
+		flex-shrink: 0;
 	}
 
 	.mobile-brand {
