@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
   <rect width="128" height="128" rx="28" fill="#252B40"/>
-  <path d="M36 92V36h26c14.36 0 24 8.2 24 20.5 0 9.4-5.4 16.3-14.6 19.1L88 92H73.2L58.4 77.2H49.5V92H36zm13.5-25.6h11.8c7.1 0 11.4-3.7 11.4-9.8 0-6.1-4.3-9.8-11.4-9.8H49.5v19.6z" fill="#FDF8F8"/>
+  <defs><mask id="eye" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><rect width="128" height="128" fill="#fff"/><circle cx="58" cy="54" r="5.5" fill="#000"/></mask></defs>
+  <g transform="translate(64 64) scale(0.88) translate(-72 -66)"><path mask="url(#eye)" fill="#FDF8F8" d="M22 104 C24 70 32 42 54 32 C66 26 78 28 86 36 C100 38 113 55 123 76 C108 75 92 74 80 72 L90 82 L76 82 L88 93 L72 93 L82 104 Z"/></g>
 </svg>
