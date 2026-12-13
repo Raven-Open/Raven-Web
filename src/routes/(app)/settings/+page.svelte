@@ -7,6 +7,7 @@
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { getClassroomStatus, refreshClassroomCourses, type ClassroomStatus } from '$lib/api/classroom';
 	import { getCourseMatching } from '$lib/api/matching';
+	import { getPushPreferences, updatePushPreferences, type GradeAlertsMode } from '$lib/api/push';
 	import { VERSION_STORAGE_KEY } from '$lib/pwa/updater';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
@@ -30,6 +31,10 @@
 	let classroomChecked = $state(false);
 
 	let blurError = $state<string | null>(null);
+	let gradeAlertsMode = $state<GradeAlertsMode>('instant');
+	let digestTime = $state('18:00');
+	let pushPrefsError = $state<string | null>(null);
+	let pushPrefsSaving = $state(false);
 
 	/** Shows the change at once; if the save fails it goes back and says so. */
 	async function toggleBlur() {
@@ -39,6 +44,47 @@
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
 			blurError = errorMessage(err, 'Couldn’t save this setting. Try again.');
+		}
+	}
+
+	async function setGradeAlertsMode(next: GradeAlertsMode) {
+		if (gradeAlertsMode === next) return;
+		const prev = gradeAlertsMode;
+		gradeAlertsMode = next;
+		pushPrefsError = null;
+		pushPrefsSaving = true;
+		try {
+			const saved = await updatePushPreferences({ grade_alerts_mode: next });
+			gradeAlertsMode = saved.grade_alerts_mode;
+			digestTime = saved.digest_time;
+		} catch (err) {
+			gradeAlertsMode = prev;
+			if (await redirectIfUnauthorized(err)) return;
+			pushPrefsError = errorMessage(err, 'Couldn’t save grade alert setting. Try again.');
+		} finally {
+			pushPrefsSaving = false;
+		}
+	}
+
+	async function saveDigestTime(event: Event) {
+		const target = event.currentTarget as HTMLInputElement;
+		const next = target.value;
+		if (!next || next === digestTime) return;
+		const prev = digestTime;
+		digestTime = next;
+		pushPrefsError = null;
+		pushPrefsSaving = true;
+		try {
+			const saved = await updatePushPreferences({ grade_alerts_mode: gradeAlertsMode, digest_time: next });
+			gradeAlertsMode = saved.grade_alerts_mode;
+			digestTime = saved.digest_time;
+		} catch (err) {
+			digestTime = prev;
+			target.value = prev;
+			if (await redirectIfUnauthorized(err)) return;
+			pushPrefsError = errorMessage(err, 'Couldn’t save digest time. Try again.');
+		} finally {
+			pushPrefsSaving = false;
 		}
 	}
 
@@ -93,6 +139,17 @@
 			classroom = null;
 		} finally {
 			classroomChecked = true;
+		}
+	});
+
+	// Grade alert delivery preferences; keep defaults (instant / 18:00) if unavailable.
+	onMount(async () => {
+		try {
+			const prefs = await getPushPreferences();
+			gradeAlertsMode = prefs.grade_alerts_mode === 'digest' ? 'digest' : 'instant';
+			if (prefs.digest_time) digestTime = prefs.digest_time;
+		} catch {
+			// Leave defaults in place until the server responds.
 		}
 	});
 
@@ -293,6 +350,52 @@
 
 		<NotificationsControl variant="setting" />
 
+		<section class="card stack grade-alerts-card" aria-labelledby="grade-alerts-h">
+			<div class="row grade-alerts-row">
+				<div class="row-text">
+					<h2 id="grade-alerts-h" class="type-subtitle">Grade alerts</h2>
+					<p id="grade-alerts-hint" class="field-hint">Grade alerts show the class name, never scores.</p>
+				</div>
+				<div
+					class="segmented"
+					role="group"
+					aria-labelledby="grade-alerts-h"
+					aria-describedby="grade-alerts-hint"
+					aria-busy={pushPrefsSaving}
+				>
+					<button
+						type="button"
+						aria-pressed={gradeAlertsMode === 'instant'}
+						onclick={() => setGradeAlertsMode('instant')}
+					>
+						Instant
+					</button>
+					<button
+						type="button"
+						aria-pressed={gradeAlertsMode === 'digest'}
+						onclick={() => setGradeAlertsMode('digest')}
+					>
+						Daily digest
+					</button>
+				</div>
+			</div>
+			{#if gradeAlertsMode === 'digest'}
+				<div class="digest-time-field">
+					<label class="field-label" for="digest-time">Digest time</label>
+					<input
+						id="digest-time"
+						type="time"
+						class="digest-time-input tabular-nums"
+						value={digestTime}
+						onchange={saveDigestTime}
+					/>
+				</div>
+			{/if}
+			{#if pushPrefsError}
+				<div class="alert-error" role="alert">{pushPrefsError}</div>
+			{/if}
+		</section>
+
 		<section id="classroom" class="card row" aria-labelledby="classroom-h">
 			<div class="row-text">
 				<h2 id="classroom-h" class="type-subtitle">Google Classroom</h2>
@@ -474,6 +577,40 @@
 
 	.blur-row .switch {
 		flex-shrink: 0;
+	}
+
+	.grade-alerts-row {
+		flex-wrap: wrap;
+	}
+
+	.grade-alerts-card .segmented button {
+		min-height: 44px;
+		padding: 0 var(--space-md);
+	}
+
+	.digest-time-field {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-md);
+		flex-wrap: wrap;
+	}
+
+	.digest-time-input {
+		min-height: 44px;
+		padding: var(--space-xs) var(--space-sm);
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-outline-variant);
+		background-color: var(--color-surface-container-lowest);
+		color: var(--color-on-surface);
+		font-family: var(--font-sans);
+		font-size: 16px;
+		line-height: 1.25;
+	}
+
+	.digest-time-input:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
 	}
 
 	/* The switch is 24 px tall; this stretches its tap area to 44 px without changing the layout. */
