@@ -5,10 +5,13 @@ import {
 	logoutAll as apiLogoutAll,
 	type AuthUser
 } from '$lib/api/auth';
-import { ApiError } from '$lib/api/client';
+import { isAccountSwitch, isUnauthorizedError } from '$lib/auth/guard';
+import { clearLastUser, readLastUser, writeLastUser } from '$lib/auth/lastUser';
+import { clearAllRestoreState } from '$lib/navigation/restore';
 import { removePush } from '$lib/push/subscription';
 import { classroomStore } from '$lib/stores/classroom.svelte';
 import { studentVueStore } from '$lib/stores/studentvue.svelte';
+import { uiStore } from '$lib/stores/ui.svelte';
 
 class AuthStore {
 	user = $state<AuthUser | null>(null);
@@ -20,36 +23,88 @@ class AuthStore {
 	notice = $state<string | null>(null);
 	/** The server just handed the student's login back to the background worker (sync was paused). */
 	syncResumed = $state(false);
+	/** The session is "keep me logged in". Starts from the device's hint; the server confirms it. */
+	persistent = $state(readLastUser()?.persistent ?? false);
+	/** A check already on its way, shared so the layout and a page don't ask twice. */
+	private inflightMe: Promise<AuthUser | null> | null = null;
 
-	async refreshMe(): Promise<AuthUser | null> {
+	/**
+	 * Asks the server who is signed in. Returns null only on a real 401 (and then wipes this device's
+	 * hint and cached data). Offline, 5xx, 429 and aborts throw and leave everything as it was.
+	 */
+	refreshMe(): Promise<AuthUser | null> {
+		this.inflightMe ??= this.fetchMe().finally(() => {
+			this.inflightMe = null;
+		});
+		return this.inflightMe;
+	}
+
+	private async fetchMe(): Promise<AuthUser | null> {
 		this.loading = true;
 		try {
 			const profile = await getMe();
+			// Another account on this device: its cached data is not this student's.
+			if (isAccountSwitch(readLastUser(), profile.id)) this.wipeLocal();
 			this.user = profile;
 			if (profile.sync_resumed) this.syncResumed = true;
 			this.initialized = true;
+			this.persistent = profile.session_persistent ?? this.persistent;
+			this.remember(profile);
 			return profile;
 		} catch (err) {
-			if (err instanceof ApiError && err.status === 401) {
+			this.initialized = true;
+			if (isUnauthorizedError(err)) {
 				this.user = null;
-				this.initialized = true;
+				this.wipeLocal();
 				return null;
 			}
-			this.initialized = true;
 			throw err;
 		} finally {
 			this.loading = false;
 		}
 	}
 
-	setUser(profile: AuthUser | null): void {
-		this.user = profile;
+	/** Signs a student in (or out, with null). `persistent` is the "keep me logged in" choice. */
+	setUser(profile: AuthUser | null, options?: { persistent?: boolean }): void {
 		this.initialized = true;
+		if (profile === null) {
+			this.user = null;
+			this.wipeLocal();
+			return;
+		}
+		if (isAccountSwitch(readLastUser(), profile.id)) this.wipeLocal();
+		this.user = profile;
+		this.persistent = options?.persistent ?? profile.session_persistent ?? this.persistent;
+		this.remember(profile);
 	}
 
 	/** Updates fields of the signed-in user after the server accepted the change. */
 	patchUser(fields: Partial<AuthUser>): void {
-		if (this.user) this.user = { ...this.user, ...fields };
+		if (!this.user) return;
+		this.user = { ...this.user, ...fields };
+		if ('onboarding_completed' in fields) this.remember(this.user);
+	}
+
+	/** Saves the small hint that lets the next visit open the app at once. */
+	private remember(profile: Pick<AuthUser, 'id' | 'onboarding_completed'>): void {
+		writeLastUser({
+			userId: profile.id,
+			onboardingCompleted: profile.onboarding_completed,
+			persistent: this.persistent,
+			updatedAt: Date.now()
+		});
+	}
+
+	/** Logout, logout-all, delete, any 401 or an account switch: no hint and no cached grades stay. */
+	private wipeLocal(): void {
+		clearLastUser();
+		this.persistent = false;
+		// A pending toast commit (Next steps dismiss) must not fire under the next session or after logout.
+		uiStore.clearToastWithoutCommit();
+		// Unsaved assignment drafts, scroll and tab memory must not leak to the next person on this tab.
+		clearAllRestoreState();
+		studentVueStore.reset();
+		classroomStore.reset();
 	}
 
 	setPendingBackupCodes(codes: string[]): void {
@@ -73,7 +128,7 @@ class AuthStore {
 		try {
 			await request();
 		} catch (err) {
-			if (!(err instanceof ApiError && err.status === 401)) {
+			if (!isUnauthorizedError(err)) {
 				throw err;
 			}
 		}
@@ -81,8 +136,7 @@ class AuthStore {
 		this.pendingBackupCodes = null;
 		this.notice = null;
 		this.syncResumed = false;
-		studentVueStore.reset();
-		classroomStore.reset();
+		this.wipeLocal();
 	}
 
 	/** This browser stops getting the account's notifications, while it can still say so. */

@@ -32,10 +32,12 @@ export interface UserProfile extends UserSummary {
 	remaining_backup_codes: number;
 	/** Background sync had stopped and opening Raven just resumed it (said once). */
 	sync_resumed?: boolean;
+	/** This session is a "keep me logged in" one. Only `GET /auth/me` says so. */
+	session_persistent?: boolean;
 }
 
 /** What the auth store keeps: a profile, or a summary plus the backup-code count. */
-export type AuthUser = UserSummary & { remaining_backup_codes: number };
+export type AuthUser = UserSummary & { remaining_backup_codes: number; session_persistent?: boolean };
 
 export interface SignupChallengeResponse {
 	nonce: string;

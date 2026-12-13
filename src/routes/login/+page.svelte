@@ -60,7 +60,7 @@
 				keep_logged_in: keepLoggedIn,
 				device_label: detectDeviceLabel()
 			});
-			authStore.setUser({ ...res.user, remaining_backup_codes: res.remaining_backup_codes });
+			authStore.setUser({ ...res.user, remaining_backup_codes: res.remaining_backup_codes }, { persistent: keepLoggedIn });
 			if (res.backup_code_used) {
 				authStore.setNotice(`Backup code accepted. ${res.remaining_backup_codes} left.`);
 			}

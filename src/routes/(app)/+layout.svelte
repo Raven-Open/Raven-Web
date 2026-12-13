@@ -5,7 +5,15 @@
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
-	import { errorMessage, goToLogin, redirectIfUnauthorized } from '$lib/auth/guard';
+	import {
+		canRenderShellEarly,
+		decideSessionAction,
+		errorMessage,
+		goToLogin,
+		redirectIfUnauthorized,
+		type SessionCheck
+	} from '$lib/auth/guard';
+	import { readLastUser } from '$lib/auth/lastUser';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { getClassroomStatus } from '$lib/api/classroom';
 	import { onboardingResumePath } from '$lib/onboarding/resume';
@@ -15,9 +23,25 @@
 
 	let { children }: { children: Snippet } = $props();
 
+	/** The student is known (from this session or this device's hint) and their stores are open. */
 	let ready = $state(false);
-	let loadError = $state<string | null>(null);
+	/** The shell may show before the server answers, unless unfinished onboarding is about to move the student on. */
+	function earlyUserId(hint = readLastUser()): string | null {
+		const known = authStore.user;
+		if (known) return known.onboarding_completed === false ? null : known.id;
+		return canRenderShellEarly(hint) ? (hint?.userId ?? null) : null;
+	}
+
+	/** The app frame is on screen. False only while an unfinished onboarding is being resumed. */
+	let showShell = $state(earlyUserId() !== null || (authStore.user === null && canRenderShellEarly(readLastUser())));
+	/** The server could not be asked and nothing is known about this device. */
+	let sessionNotice = $state<string | null>(null);
 	let classroomNeedsSetup = $state(false);
+	/** Whose data the open stores hold. Pages remount when it changes (account switch). */
+	let openedFor = $state<string | null>(null);
+	/** The server has answered about this session since the page loaded. */
+	let confirmed = false;
+	let confirming = false;
 
 	async function checkClassroom() {
 		try {
@@ -41,47 +65,108 @@
 		void classroomStore.manualSync();
 	}
 
-	async function boot() {
-		loadError = null;
-		try {
-			const user = authStore.user ?? (await authStore.refreshMe());
-			if (!user) {
-				await goToLogin();
-				return;
-			}
-			// Unfinished onboarding picks up where the student left off.
-			if (user.onboarding_completed === false) {
-				await goto(await onboardingResumePath(), { replaceState: true });
-				return;
-			}
-			// Before any page renders, so each can show what's cached.
-			classroomStore.open(user.id);
-			ready = true;
-		} catch (err) {
-			loadError = errorMessage(err, 'Unable to reach the Raven server.');
-			return;
-		}
+	/** Opens the device caches before any page renders, so each can show what's cached. */
+	function openStores(userId: string) {
+		openedFor = userId;
+		sessionNotice = null;
+		showShell = true;
+		classroomStore.open(userId);
+		studentVueStore.open(userId, authStore.persistent);
+		ready = true;
+		void loadData();
+	}
+
+	async function loadData() {
 		void checkClassroom();
 		try {
 			await studentVueStore.refresh();
 			// Automatically pull fresh StudentVUE data when never synced or stale.
 			void studentVueStore.autoSyncIfStale();
 		} catch (err) {
+			// Only a real 401 leaves; offline and server errors keep what is on screen.
 			await redirectIfUnauthorized(err);
 		}
 	}
 
+	/** Asks the server who is signed in, without holding up the screen. */
+	async function confirmSession(hint = readLastUser()) {
+		if (confirming) return;
+		confirming = true;
+		try {
+			let check: SessionCheck;
+			try {
+				const user = authStore.user ?? (await authStore.refreshMe());
+				check = user
+					? { kind: 'user', userId: user.id, onboardingCompleted: user.onboarding_completed !== false }
+					: { kind: 'unauthorized' };
+			} catch (err) {
+				check = { kind: 'failed', err };
+			}
+			const action = decideSessionAction(check, hint);
+			if (check.kind === 'failed' && action.type === 'keep') {
+				// Offline or a server error: nothing changes. With nothing known, say so and offer a retry.
+				if (!ready) sessionNotice = errorMessage(check.err, 'Unable to reach the Raven server.');
+				return;
+			}
+			confirmed = true;
+			switch (action.type) {
+				case 'login':
+					ready = false;
+					openedFor = null;
+					authStore.setUser(null);
+					await goToLogin();
+					return;
+				case 'onboarding':
+					ready = false;
+					showShell = false;
+					try {
+						await goto(await onboardingResumePath(), { replaceState: true });
+					} catch (err) {
+						if (!(await redirectIfUnauthorized(err))) sessionNotice = errorMessage(err, 'Unable to reach the Raven server.');
+					}
+					return;
+				case 'switch':
+					// The auth store already threw the other account's hint and cache out.
+					openStores(action.userId);
+					return;
+				case 'keep':
+					if (check.kind === 'user' && (!ready || openedFor !== check.userId)) openStores(check.userId);
+					// The profile is in: if "Keep me logged in" differs from the device hint, move or drop the cache now.
+					else if (check.kind === 'user') studentVueStore.open(check.userId, authStore.persistent);
+					return;
+			}
+		} finally {
+			confirming = false;
+		}
+	}
+
+	function boot() {
+		sessionNotice = null;
+		const hint = readLastUser();
+		const userId = earlyUserId(hint);
+		// A returning student sees the shell and cached data at once.
+		if (userId && !ready) openStores(userId);
+		void confirmSession(hint);
+	}
+
 	onMount(() => {
-		void boot();
+		boot();
 		const onVisible = () => {
-			if (document.visibilityState === 'visible' && ready) autoSync();
+			if (document.visibilityState !== 'visible') return;
+			if (ready) autoSync();
+			if (!confirmed) void confirmSession();
+		};
+		const onOnline = () => {
+			if (!confirmed) void confirmSession();
 		};
 		document.addEventListener('visibilitychange', onVisible);
+		window.addEventListener('online', onOnline);
 		const timer = setInterval(() => {
 			if (document.visibilityState === 'visible' && ready) autoSync();
 		}, 60_000);
 		return () => {
 			document.removeEventListener('visibilitychange', onVisible);
+			window.removeEventListener('online', onOnline);
 			clearInterval(timer);
 		};
 	});
@@ -96,36 +181,44 @@
 	});
 </script>
 
-{#if ready && authStore.user}
+{#snippet retry()}
+	{#if sessionNotice}
+		<div class="card stack boot-card">
+			<div class="alert-error" role="alert">{sessionNotice}</div>
+			<div class="boot-actions">
+				<button type="button" class="btn btn-primary" onclick={boot}>Try again</button>
+				<a href="/welcome" class="btn btn-secondary">Go to welcome</a>
+			</div>
+		</div>
+	{/if}
+{/snippet}
+
+{#if showShell}
 	<AppShell
 		lastSyncedAt={studentVueStore.lastSyncedAt}
 		syncing={studentVueStore.syncing}
 		syncCooling={studentVueStore.cooling}
-		coursesLoaded={studentVueStore.loaded}
+		coursesLoaded={studentVueStore.loaded || studentVueStore.hasCachedData}
 		needsRelogin={studentVueStore.workerNeedsRelogin}
 		{classroomNeedsSetup}
 		syncResumed={authStore.syncResumed}
 		onDismissSyncResumed={() => (authStore.syncResumed = false)}
 		onSync={syncNow}
 	>
-		{@render children()}
+		{#if ready}
+			{#key openedFor}
+				{@render children()}
+			{/key}
+		{:else}
+			{@render retry()}
+		{/if}
 	</AppShell>
-	{#if uiStore.pairOpen}
+	{#if ready && uiStore.pairOpen}
 		<PairClassesModal onClose={() => (uiStore.pairOpen = false)} />
 	{/if}
 {:else}
 	<main id="main-content" class="boot" tabindex="-1">
-		{#if loadError}
-			<div class="card stack boot-card">
-				<div class="alert-error" role="alert">{loadError}</div>
-				<div class="boot-actions">
-					<button type="button" class="btn btn-primary" onclick={boot}>Try again</button>
-					<a href="/welcome" class="btn btn-secondary">Back to welcome</a>
-				</div>
-			</div>
-		{:else}
-			<p class="type-body muted" role="status">Loading your account…</p>
-		{/if}
+		{@render retry()}
 	</main>
 {/if}
 

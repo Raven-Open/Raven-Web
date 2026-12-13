@@ -2,30 +2,31 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { authStore } from '$lib/stores/auth.svelte';
+	import { rootDestination } from '$lib/auth/guard';
+	import { readLastUser } from '$lib/auth/lastUser';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 
+	/** Set only when nothing is known about this device and the server can't be reached. */
 	let errorMessage = $state<string | null>(null);
-	let checking = $state(true);
 
 	async function checkSession() {
-		checking = true;
 		errorMessage = null;
+		// A returning student goes straight in; the app confirms the session in the background.
+		const known = rootDestination(readLastUser());
+		if (known) {
+			await goto(known, { replaceState: true });
+			return;
+		}
 		try {
 			const user = await authStore.refreshMe();
-			if (user) {
-				await goto('/classes', { replaceState: true });
-			} else {
-				await goto('/welcome', { replaceState: true });
-			}
+			await goto(user ? '/classes' : '/welcome', { replaceState: true });
 		} catch (err) {
-			errorMessage =
-				err instanceof Error ? err.message : 'Unable to reach the Raven server.';
-			checking = false;
+			errorMessage = err instanceof Error ? err.message : 'Unable to reach the Raven server.';
 		}
 	}
 
 	onMount(() => {
-		checkSession();
+		void checkSession();
 	});
 </script>
 
@@ -34,17 +35,15 @@
 </svelte:head>
 
 <AuthShell>
-	<div class="card status-card">
-		{#if checking}
-			<p class="type-body" role="status" aria-live="polite">Loading your account…</p>
-		{:else if errorMessage}
+	{#if errorMessage}
+		<div class="card status-card">
 			<div class="alert-error" role="alert">{errorMessage}</div>
 			<div class="actions">
 				<button type="button" class="btn btn-primary" onclick={checkSession}>Try again</button>
-				<a href="/welcome" class="btn btn-secondary">Continue to welcome</a>
+				<a href="/welcome" class="btn btn-secondary">Go to welcome</a>
 			</div>
-		{/if}
-	</div>
+		</div>
+	{/if}
 </AuthShell>
 
 <style>

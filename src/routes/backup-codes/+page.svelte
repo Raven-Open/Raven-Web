@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { readLastUser } from '$lib/auth/lastUser';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 
@@ -11,16 +12,28 @@
 
 	onMount(() => {
 		const pending = authStore.pendingBackupCodes;
-		if (!pending || pending.length === 0) {
-			if (authStore.user) {
-				goto('/classes', { replaceState: true });
-			} else {
-				goto('/login', { replaceState: true });
-			}
+		if (pending && pending.length > 0) {
+			codes = pending;
 			return;
 		}
-		codes = pending;
+		// No codes to show (a reload, a bookmark): a signed-in student goes to Classes. `authStore.user`
+		// is empty until `/auth/me` answers, so ask the hint, then the server. Only a 401 means login.
+		void leave();
 	});
+
+	async function leave() {
+		if (authStore.user || readLastUser()) {
+			await goto('/classes', { replaceState: true });
+			return;
+		}
+		try {
+			const user = await authStore.refreshMe();
+			await goto(user ? '/classes' : '/login', { replaceState: true });
+		} catch {
+			// Not a 401 (offline, a server error): the app layout shows its own retry.
+			await goto('/classes', { replaceState: true });
+		}
+	}
 
 	onDestroy(() => {
 		authStore.clearPendingBackupCodes();

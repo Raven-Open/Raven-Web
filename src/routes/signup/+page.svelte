@@ -132,7 +132,7 @@
 				device_label: detectDeviceLabel()
 			});
 
-			authStore.setUser({ ...res.user, remaining_backup_codes: res.backup_codes.length });
+			authStore.setUser({ ...res.user, remaining_backup_codes: res.backup_codes.length }, { persistent: keepLoggedIn });
 			authStore.setPendingBackupCodes(res.backup_codes);
 			await goto('/backup-codes');
 		} catch (err) {
