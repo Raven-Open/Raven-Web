@@ -49,7 +49,7 @@
 		aria-controls={open ? `${uid}-menu` : undefined}
 		onclick={() => (open = !open)}
 	>
-		<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 			<path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
 			<circle cx="15" cy="7" r="2" />
 			<circle cx="9" cy="17" r="2" />
@@ -137,6 +137,33 @@
 		border-radius: var(--radius-md);
 		border: 1px solid var(--color-outline-variant);
 		background-color: var(--color-popover);
+		box-shadow: var(--shadow-floating);
+		transform-origin: top left;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.filter-menu {
+			animation: filter-pop-in var(--duration-enter) var(--ease-enter);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.filter-menu {
+			animation: filter-pop-fade var(--duration-enter) var(--ease-enter);
+		}
+	}
+
+	@keyframes filter-pop-in {
+		from {
+			opacity: 0;
+			transform: translateY(-4px) scale(0.96);
+		}
+	}
+
+	@keyframes filter-pop-fade {
+		from {
+			opacity: 0;
+		}
 	}
 
 	.group {

@@ -6,6 +6,7 @@
 	import { announcementsKey } from '$lib/classroom/cache';
 	import { formatDateTime } from '$lib/format';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
+	import EmptyState from '$lib/components/EmptyState.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import MaterialsList from './MaterialsList.svelte';
 	import { safeHttpUrl } from './helpers';
@@ -66,19 +67,18 @@
 {#if loading && !data}
 	<Skeleton variant="card" count={3} label="Loading announcements" />
 {:else if error || notice}
-	<section class="card stack">
-		<h2 class="type-title">Announcements aren't available right now</h2>
-		<div class={error ? 'alert-error' : 'alert-info'} role={error ? 'alert' : 'status'}>{error ?? notice}</div>
-		<div class="actions">
-			<button type="button" class="btn btn-primary" onclick={load} disabled={loading}>Try again</button>
-		</div>
-	</section>
+	<div role={error ? 'alert' : 'status'}>
+		<EmptyState
+			offline
+			message="Announcements aren't available right now"
+			detail={error ?? notice ?? undefined}
+			actionLabel="Try again"
+			onAction={load}
+		/>
+	</div>
 {:else if data}
 	{#if sorted.length === 0}
-		<section class="card empty">
-			<h2 class="type-title">No announcements yet</h2>
-			<p class="type-body muted">Your teacher hasn't posted any yet.</p>
-		</section>
+		<EmptyState message="No announcements yet" detail="Your teacher hasn't posted any yet." />
 	{:else}
 		<ol class="list">
 			{#each sorted as a (a.id)}
@@ -129,12 +129,6 @@
 		.list {
 			gap: var(--space-md);
 		}
-	}
-
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-sm);
 	}
 
 	.when {

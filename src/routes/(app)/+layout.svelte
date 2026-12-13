@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { Snippet } from 'svelte';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate, goto, onNavigate } from '$app/navigation';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
@@ -23,6 +23,29 @@
 	import '$lib/styles/app.css';
 
 	let { children }: { children: Snippet } = $props();
+
+	function isClassRoute(pathname: string | undefined): 'list' | 'detail' | null {
+		if (!pathname) return null;
+		if (pathname === '/classes') return 'list';
+		if (pathname.startsWith('/classes/') && pathname.length > '/classes/'.length) return 'detail';
+		return null;
+	}
+
+	onNavigate((navigation) => {
+		if (typeof document === 'undefined' || typeof document.startViewTransition !== 'function') return;
+		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+		const fromKind = isClassRoute(navigation.from?.url.pathname);
+		const toKind = isClassRoute(navigation.to?.url.pathname);
+		if (!fromKind || !toKind || fromKind === toKind) return;
+
+		return new Promise((resolve) => {
+			document.startViewTransition(async () => {
+				resolve();
+				await navigation.complete;
+			});
+		});
+	});
 
 	/** The student is known (from this session or this device's hint) and their stores are open. */
 	let ready = $state(false);

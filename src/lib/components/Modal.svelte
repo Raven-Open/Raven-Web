@@ -53,7 +53,7 @@
 				{#if subtitle}<p class="type-body-sm muted modal-sub">{subtitle}</p>{/if}
 			</div>
 			<button type="button" class="close" aria-label="Close" onclick={onClose}>
-				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
 					<path d="M6 6l12 12M18 6 6 18" />
 				</svg>
 			</button>
@@ -80,6 +80,8 @@
 		border-radius: var(--radius-lg);
 		background-color: var(--color-card);
 		color: var(--color-on-surface);
+		box-shadow: var(--shadow-dialog);
+		overscroll-behavior: contain;
 		overflow: hidden;
 	}
 
@@ -100,6 +102,13 @@
 			animation: modal-in var(--duration-enter) var(--ease-enter);
 		}
 
+		.modal[open]::backdrop {
+			animation: backdrop-in var(--duration-enter) var(--ease-enter);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.modal[open],
 		.modal[open]::backdrop {
 			animation: backdrop-in var(--duration-enter) var(--ease-enter);
 		}
@@ -201,6 +210,7 @@
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
+		overscroll-behavior: contain;
 		padding: var(--space-md);
 	}
 </style>
