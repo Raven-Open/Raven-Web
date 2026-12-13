@@ -9,6 +9,7 @@ import { isAccountSwitch, isUnauthorizedError } from '$lib/auth/guard';
 import { clearLastUser, readLastUser, writeLastUser } from '$lib/auth/lastUser';
 import { clearAllRestoreState } from '$lib/navigation/restore';
 import { privacyStore } from '$lib/stores/privacy.svelte';
+import { clearRealGradesSeen } from '$lib/push/prompt';
 import { removePush } from '$lib/push/subscription';
 import { classroomStore } from '$lib/stores/classroom.svelte';
 import { studentVueStore } from '$lib/stores/studentvue.svelte';
@@ -58,6 +59,7 @@ class AuthStore {
 			this.persistent = profile.session_persistent ?? this.persistent;
 			this.remember(profile);
 			privacyStore.hydrateFromUser(profile, this.persistent);
+			uiStore.recordStandaloneLaunch();
 			return profile;
 		} catch (err) {
 			this.initialized = true;
@@ -115,6 +117,7 @@ class AuthStore {
 		clearAllRestoreState();
 		studentVueStore.reset();
 		classroomStore.reset();
+		clearRealGradesSeen();
 	}
 
 	setPendingBackupCodes(codes: string[]): void {

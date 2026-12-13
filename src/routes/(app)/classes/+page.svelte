@@ -19,6 +19,9 @@
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import ClassroomSetupCard from '$lib/components/classroom/ClassroomSetupCard.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
+	import { recordFunnelEvent } from '$lib/api/funnel';
+	import { takeSignupToGradesMs } from '$lib/onboarding/session';
+	import { hasRealGrades, markRealGradesSeen } from '$lib/push/prompt';
 	import { onMount } from 'svelte';
 
 	/** Apps Script needs a computer, so the setup prompt is for desktop widths only. */
@@ -145,6 +148,17 @@
 
 	$effect(() => {
 		if (!store.loaded && !store.loading && !loadError) void reload();
+	});
+
+	/** First real grades on screen: time the signup funnel once, and make the soft notification prompt eligible. */
+	let gradesMarked = false;
+	$effect(() => {
+		const user = authStore.user;
+		if (gradesMarked || !user || !hasRealGrades(store.courses)) return;
+		gradesMarked = true;
+		markRealGradesSeen(user.id);
+		const elapsedMs = takeSignupToGradesMs();
+		if (elapsedMs !== null) recordFunnelEvent('first_grades_loaded', { elapsedMs });
 	});
 
 	/** Dev accounts: run one call and report it in a line with its latency. */

@@ -1,9 +1,19 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { redirectIfUnauthorized, errorMessage } from '$lib/auth/guard';
-	import Modal from '$lib/components/Modal.svelte';
+	import { recordFunnelEvent, type FunnelEventName } from '$lib/api/funnel';
 	import { readPromptDismissed, saveDismissal, type Dismissal } from '$lib/push/dismissal';
+	import {
+		PUSH_PROMPT_EVENTS,
+		hasRealGrades,
+		hasSeenRealGrades,
+		markRealGradesSeen,
+		shouldShowPushPrompt
+	} from '$lib/push/prompt';
 	import { enablePush, loadPush, removePush, type PushState } from '$lib/push/subscription';
+	import { authStore } from '$lib/stores/auth.svelte';
+	import { studentVueStore } from '$lib/stores/studentvue.svelte';
+	import { page } from '$app/state';
 
 	interface Props {
 		/** `prompt` only shows while notifications are off, until dismissed; `setting` also turns them off. */
@@ -20,16 +30,50 @@
 	/** Which way a request in flight is going, so only the matching button says "Turning …". */
 	let pending = $state<'on' | 'off' | null>(null);
 	let error = $state<string | null>(null);
-	let turnedOnHere = $state(false);
+	/** What the browser's dialog ended with, kept on screen after the prompt's own conditions stop holding. */
+	let answered = $state<'on' | 'denied' | null>(null);
 	let doneEl = $state<HTMLParagraphElement | null>(null);
 	let dismissed = $state(readPromptDismissed());
-	/** The "remind me tomorrow / don't show again" modal. */
-	let dismissing = $state(false);
+
+	const userId = $derived(authStore.user?.id ?? null);
+	/** Raven's own prompt waits until the student has seen real grades (#48). Remembered on this device. */
+	let seenGrades = $state(false);
+	$effect(() => {
+		if (variant !== 'prompt') return;
+		if (!userId) {
+			seenGrades = false;
+			return;
+		}
+		if (hasSeenRealGrades(userId) || hasRealGrades(studentVueStore.courses)) {
+			markRealGradesSeen(userId);
+			seenGrades = true;
+		} else {
+			seenGrades = false;
+		}
+	});
+
+	const promptShown = $derived(
+		variant === 'prompt' &&
+			shouldShowPushPrompt({ pushState: push, hasRealGrades: seenGrades, dismissed, pathname: page.url.pathname })
+	);
+
+	/** Fire and forget: the funnel never blocks or breaks the prompt. */
+	function track(event: FunnelEventName) {
+		recordFunnelEvent(event);
+	}
+
+	let shownRecorded = false;
+	$effect(() => {
+		if (promptShown && !shownRecorded) {
+			shownRecorded = true;
+			track(PUSH_PROMPT_EVENTS.shown);
+		}
+	});
 
 	function dismiss(choice: Dismissal) {
 		saveDismissal(choice);
-		dismissing = false;
 		dismissed = true;
+		if (choice === 'never') track(PUSH_PROMPT_EVENTS.never);
 	}
 
 	const help: Partial<Record<PushState, string>> = {
@@ -55,11 +99,19 @@
 		try {
 			// The permission request has to start in this click: Safari ignores it after an await.
 			push = await enablePush(publicKey);
-			if (push === 'on' && variant === 'prompt') {
-				turnedOnHere = true;
-				await tick();
-				// The button is gone; keep keyboard focus where it was.
-				doneEl?.focus();
+			if (variant === 'prompt') {
+				if (push === 'on') {
+					answered = 'on';
+					track(PUSH_PROMPT_EVENTS.accepted);
+				} else if (push === 'denied') {
+					answered = 'denied';
+					track(PUSH_PROMPT_EVENTS.denied);
+				}
+				if (answered) {
+					await tick();
+					// The buttons are gone; keep keyboard focus on the result.
+					doneEl?.focus();
+				}
 			}
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
@@ -92,12 +144,6 @@
 	}
 </script>
 
-{#snippet onButton()}
-	<button type="button" class="btn btn-secondary btn-sm" aria-disabled={busy} aria-busy={pending === 'on'} onclick={turnOn}>
-		{pending === 'on' ? 'Turning on…' : 'Turn on'}<span class="sr-only"> notifications</span>
-	</button>
-{/snippet}
-
 {#if variant === 'setting' && push && push !== 'hidden'}
 	<section class="card control" aria-labelledby="notify-h">
 		<div class="text">
@@ -122,37 +168,36 @@
 			<div class="alert-error wide" role="alert">{error}</div>
 		{/if}
 	</section>
-{:else if variant === 'prompt' && !dismissed && push && push !== 'hidden' && (push !== 'on' || turnedOnHere)}
+{:else if variant === 'prompt' && (answered || promptShown)}
 	<section class="card control prompt" aria-label="Notifications">
-		{#if push === 'on'}
-			<p class="type-body-sm" role="status" tabindex="-1" bind:this={doneEl}>Notifications are on.</p>
+		{#if answered}
+			<p class="type-body-sm" role="status" tabindex="-1" bind:this={doneEl}>
+				{answered === 'on' ? 'Notifications are on.' : help.denied}
+			</p>
 		{:else}
 			<div class="text">
 				<p class="type-label">{context}</p>
-				<p class="field-hint" role="status">{help[push] ?? ''}</p>
+				{#if push === 'needs-install'}
+					<p class="field-hint">{help['needs-install']}</p>
+				{/if}
 			</div>
-			{#if push === 'off'}
-				{@render onButton()}
-			{/if}
-			<button type="button" class="dismiss" aria-label="Dismiss" aria-haspopup="dialog" onclick={() => (dismissing = true)}>
-				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-					<path d="M6 6l12 12M18 6 6 18" />
-				</svg>
-			</button>
+			<!-- "Never" is the same size and weight as "Turn on", in the same row (DESIGN.md §12). -->
+			<div class="actions">
+				{#if push === 'off'}
+					<button type="button" class="btn btn-secondary" aria-disabled={busy} aria-busy={pending === 'on'} onclick={turnOn}>
+						{pending === 'on' ? 'Turning on…' : 'Turn on'}<span class="sr-only"> notifications</span>
+					</button>
+				{/if}
+				<button type="button" class="btn btn-secondary" onclick={() => dismiss('tomorrow')}>Not now</button>
+				<button type="button" class="btn btn-secondary" onclick={() => dismiss('never')}>
+					Never<span class="sr-only"> turn on notifications on this device</span>
+				</button>
+			</div>
 			{#if error}
 				<div class="alert-error wide" role="alert">{error}</div>
 			{/if}
 		{/if}
 	</section>
-{/if}
-
-{#if dismissing}
-	<Modal title="Dismiss this reminder?" width="narrow" onClose={() => (dismissing = false)}>
-		<div class="stack">
-			<button type="button" class="btn btn-secondary" onclick={() => dismiss('tomorrow')}>Remind me tomorrow</button>
-			<button type="button" class="btn btn-secondary" onclick={() => dismiss('never')}>Don’t show again</button>
-		</div>
-	</Modal>
 {/if}
 
 <style>
@@ -187,38 +232,18 @@
 
 	/* The prompt is a thin bar: the text wraps before the buttons do. */
 	.control.prompt {
-		gap: var(--space-xs) var(--space-sm);
+		gap: var(--space-sm) var(--space-md);
 		min-height: 46px;
-		padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-md);
+		padding: var(--space-compact) var(--space-md);
 	}
 
 	.prompt .text {
 		min-width: 0;
 	}
 
-	.dismiss {
-		flex-shrink: 0;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 44px;
-		height: 44px;
-		border: none;
-		border-radius: var(--radius-md);
-		background: transparent;
-		color: var(--color-on-surface-variant);
-		cursor: pointer;
-	}
-
-	.dismiss:hover {
-		color: var(--color-on-surface);
-		background-color: var(--color-surface-container-high);
-	}
-
-	@media (min-width: 768px) {
-		.dismiss {
-			width: 36px;
-			height: 36px;
-		}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-sm);
 	}
 </style>
