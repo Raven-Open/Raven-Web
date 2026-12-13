@@ -5,6 +5,7 @@
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { classworkKey } from '$lib/classroom/cache';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
+	import EmptyState from '$lib/components/EmptyState.svelte';
 	import FilterMenu from '$lib/components/FilterMenu.svelte';
 	import LinkedScoreBadge from '$lib/components/matching/LinkedScoreBadge.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -93,23 +94,50 @@
 	const resultText = $derived(
 		data ? `${filtered.length} ${filtered.length === 1 ? 'item' : 'items'} shown.` : ''
 	);
+
+	function isStatusPill(label: string): boolean {
+		return label === 'Late' || label === 'Missing' || label === 'Overdue';
+	}
 </script>
 
-{#snippet itemBody(item: GcClassworkItemWithPartial, due: string | null, overdue: boolean, sub: ReturnType<typeof submissionInfo>, external: boolean)}
+{#snippet itemBody(item: GcClassworkItemWithPartial, due: string | null, overdue: boolean, sub: ReturnType<typeof submissionInfo>, href: string | null, external: boolean)}
+	<span class="item-lead" aria-hidden="true">
+		{#if sub?.tone === 'done' && !overdue}
+			<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="check-icon">
+				<path d="M5 12.5 9.5 17 19 7.5" />
+			</svg>
+		{/if}
+	</span>
 	<span class="item-main">
-		<span class="item-title">{item.title}</span>
+		{#if href && external}
+			<!-- Stretched link: its ::after covers the row, so the score button can sit above it. -->
+			<a class="item-title item-link" {href} target="_blank" rel="noopener noreferrer">{item.title}<span class="sr-only"> (opens in new tab)</span></a>
+		{:else if href}
+			<a
+				class="item-title item-link"
+				{href}
+				data-sveltekit-preload-data="hover"
+				onclick={() => saveOpenAssignment(courseId, item.id)}
+			>{item.title}</a>
+		{:else}
+			<span class="item-title">{item.title}</span>
+		{/if}
 		<span class="item-meta tabular-nums">
-			<span>{itemTypeLabel(item.item_type)}</span>{#if due}{' · '}<span class:overdue>Due {formatDateTime(due)}</span>{/if}{#if item.max_points !== null}{' · '}<span>{formatPoints(item.max_points)} points</span>{/if}{#if external}{' · '}<span>Opens Classroom ↗<span class="sr-only"> (new tab)</span></span>{/if}
+			<span>{itemTypeLabel(item.item_type)}</span>{#if due}{' · '}<span class:overdue>Due {formatDateTime(due)}</span>{/if}{#if item.max_points !== null}{' · '}<span>{formatPoints(item.max_points)} pts</span>{/if}{#if external}{' · '}<span class="ext-label">Classroom<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="ext-icon"><path d="M7 17 17 7M8 7h9v9" /></svg></span>{/if}
 		</span>
 	</span>
-	<span class="item-badges">
+	<span class="item-trail">
 		{#if linkedScores[item.id]}
-			<LinkedScoreBadge summary={linkedScores[item.id]} compact />
+			<span class="trail-score"><LinkedScoreBadge summary={linkedScores[item.id]} compact /></span>
 		{/if}
-		{#if sub}
-			<span class="badge" class:badge-error={overdue}>{overdue ? 'Overdue' : sub.label}</span>
-		{:else if overdue}
+		{#if overdue}
 			<span class="badge badge-error">Overdue</span>
+		{:else if sub}
+			{#if isStatusPill(sub.label)}
+				<span class="badge" class:badge-error={sub.label === 'Missing'}>{sub.label}</span>
+			{:else}
+				<span class="status-word">{sub.label}</span>
+			{/if}
 		{/if}
 	</span>
 {/snippet}
@@ -117,24 +145,23 @@
 {#if loading && !data}
 	<Skeleton variant="row" count={5} label="Loading classwork" />
 {:else if error || notice}
-	<section class="card stack">
-		<h2 class="type-title">Classwork isn't available right now</h2>
-		<div class={error ? 'alert-error' : 'alert-info'} role={error ? 'alert' : 'status'}>{error ?? notice}</div>
-		<div class="actions">
-			<button type="button" class="btn btn-primary" onclick={load} disabled={loading}>Try again</button>
-		</div>
-	</section>
+	<div role={error ? 'alert' : 'status'}>
+		<EmptyState
+			offline
+			message="Classwork isn't available right now"
+			detail={error ?? notice ?? undefined}
+			actionLabel="Try again"
+			onAction={load}
+		/>
+	</div>
 {:else if data}
 	{#if data.items.length === 0}
-		<section class="card empty">
-			<h2 class="type-title">No classwork yet</h2>
-			<p class="type-body muted">Your teacher hasn't posted anything yet.</p>
-		</section>
+		<EmptyState message="No classwork yet" detail="Your teacher hasn't posted anything yet." />
 	{:else}
 		<div class="toolbar">
 			<div class="input-icon-wrap search-wrap">
 				<span class="input-icon" aria-hidden="true">
-					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+					<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
 						<circle cx="11" cy="11" r="7" />
 						<path d="m20 20-3.5-3.5" />
 					</svg>
@@ -153,21 +180,14 @@
 		<p class="sr-only" role="status">{resultText}</p>
 
 		{#if groups.length === 0}
-			<section class="card empty">
-				<h2 class="type-title">Nothing matches</h2>
-				{#if filtering}
-					<button
-						type="button"
-						class="btn btn-secondary"
-						onclick={() => {
-							query = '';
-							type = 'all';
-						}}
-					>
-						Clear filters
-					</button>
-				{/if}
-			</section>
+			<EmptyState
+				message="Nothing matches"
+				actionLabel={filtering ? 'Clear filters' : undefined}
+				onAction={() => {
+					query = '';
+					type = 'all';
+				}}
+			/>
 		{:else}
 			<div class="groups">
 				{#each groups as group (group.topicId ?? '__none')}
@@ -185,24 +205,20 @@
 									{#if itemKind(item.item_type) === 'material'}
 										<!-- Materials have no detail page here: they open in Google Classroom. -->
 										{@const link = safeHttpUrl(item.alternate_link)}
-										{#if link}
-											<a class="item" href={link} target="_blank" rel="noopener noreferrer">
-												{@render itemBody(item, due, overdue, sub, true)}
-											</a>
-										{:else}
-											<div class="item item-static">
-												{@render itemBody(item, due, overdue, sub, false)}
-											</div>
-										{/if}
+										<div class={['item', !link && 'item-static']}>
+											{@render itemBody(item, due, overdue, sub, link, link !== null)}
+										</div>
 									{:else}
-										<a
-											class="item"
-											href={`/classes/${encodeURIComponent(courseId)}/assignments/${encodeURIComponent(item.id)}`}
-											data-sveltekit-preload-data="hover"
-											onclick={() => saveOpenAssignment(courseId, item.id)}
-										>
-											{@render itemBody(item, due, overdue, sub, false)}
-										</a>
+										<div class="item">
+											{@render itemBody(
+												item,
+												due,
+												overdue,
+												sub,
+												`/classes/${encodeURIComponent(courseId)}/assignments/${encodeURIComponent(item.id)}`,
+												false
+											)}
+										</div>
 									{/if}
 								</li>
 							{/each}
@@ -228,15 +244,15 @@
 	}
 
 	.search {
-		min-height: 40px;
-		padding-top: 8px;
-		padding-bottom: 8px;
+		min-height: 44px;
+		padding-top: var(--space-sm);
+		padding-bottom: var(--space-sm);
 	}
 
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-sm);
+	@media (min-width: 768px) {
+		.search {
+			min-height: 40px;
+		}
 	}
 
 	.groups {
@@ -246,54 +262,89 @@
 	}
 
 	.group-title {
-		margin: 0 0 var(--space-sm);
+		margin: 0 0 var(--space-xs);
 		overflow-wrap: anywhere;
 	}
 
+	/* Flat list with hairline dividers directly on the page background (DESIGN.md §6 & §9). */
 	.items {
 		list-style: none;
 		margin: 0;
 		padding: 0;
-		border: 1px solid var(--color-outline-variant);
-		border-radius: var(--radius-lg);
-		background-color: var(--color-card);
-		overflow: hidden;
-	}
-
-	.items li + li {
 		border-top: 1px solid var(--color-outline-variant);
 	}
 
+	.items li {
+		border-bottom: 1px solid var(--color-outline-variant);
+	}
+
 	.item {
+		position: relative;
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-sm) var(--space-md);
-		min-height: 56px;
-		padding: var(--space-md);
+		gap: var(--space-sm);
+		min-height: var(--space-section);
+		padding: var(--space-compact) var(--space-sm);
+		margin-inline: calc(var(--space-sm) * -1);
+		border-radius: var(--radius-md);
 		color: inherit;
 		text-decoration: none;
 		transition: background-color var(--duration-state) var(--ease-state);
-	}
-
-	@media (min-width: 640px) {
-		.item {
-			align-items: center;
-			padding: var(--space-md) var(--space-lg);
-		}
 	}
 
 	.item-static {
 		cursor: default;
 	}
 
-	a.item:hover {
-		background-color: var(--color-surface-container-low);
+	@media (hover: hover) and (pointer: fine) {
+		.item:has(.item-link):hover {
+			background-color: var(--color-surface-container-low);
+		}
 	}
 
-	.item:focus-visible {
+	.item-link {
+		color: inherit;
+		text-decoration: none;
+	}
+
+	.item-link::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: var(--radius-md);
+	}
+
+	.item-link:focus-visible {
+		outline: none;
+	}
+
+	.item-link:focus-visible::after {
 		outline: 2px solid var(--color-primary);
 		outline-offset: -2px;
+	}
+
+	/* The StudentVUE score button sits above the stretched link so it can be reached and tapped. */
+	.trail-score {
+		position: relative;
+		z-index: 1;
+	}
+
+	.item-lead {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: var(--space-md);
+		flex-shrink: 0;
+		color: var(--color-on-surface-variant);
+	}
+
+	.item-lead:empty {
+		display: none;
+	}
+
+	.check-icon {
+		display: block;
 	}
 
 	.item-main {
@@ -305,13 +356,16 @@
 	}
 
 	.item-title {
-		font-weight: 600;
+		font-weight: 500;
 		font-size: 14px;
+		line-height: 1.35;
+		color: var(--color-on-surface);
 		overflow-wrap: anywhere;
 	}
 
 	.item-meta {
 		font-size: 12px;
+		line-height: 1.35;
 		color: var(--color-on-surface-variant);
 		overflow-wrap: anywhere;
 	}
@@ -321,7 +375,18 @@
 		font-weight: 600;
 	}
 
-	.item-badges {
+	.ext-label {
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+		vertical-align: bottom;
+	}
+
+	.ext-icon {
+		display: inline-block;
+	}
+
+	.item-trail {
 		display: flex;
 		flex-direction: column;
 		align-items: flex-end;
@@ -330,8 +395,19 @@
 		max-width: 45%;
 	}
 
+	.status-word {
+		font-size: 12px;
+		color: var(--color-on-surface-variant);
+		white-space: nowrap;
+	}
+
 	@media (min-width: 640px) {
-		.item-badges {
+		.item {
+			gap: var(--space-compact);
+			padding: var(--space-compact) var(--space-sm);
+		}
+
+		.item-trail {
 			flex-direction: row;
 			flex-wrap: wrap;
 			align-items: center;

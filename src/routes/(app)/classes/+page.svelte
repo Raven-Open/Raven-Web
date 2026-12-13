@@ -1,11 +1,16 @@
 <script lang="ts">
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { studentVueStore as store } from '$lib/stores/studentvue.svelte';
+	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import CardMenu from '$lib/components/CardMenu.svelte';
+	import ClassColorPicker from '$lib/components/ClassColorPicker.svelte';
+	import GradeValue from '$lib/components/GradeValue.svelte';
+	import Modal from '$lib/components/Modal.svelte';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
-	import { accentVar, classIcon, type ClassIcon } from '$lib/classes/accent';
-	import { formatPercent } from '$lib/format';
+	import { classTitleTransitionName, resolveClassColorVar } from '$lib/styles/classColors';
+	import { gradeText, officialDisplay } from '$lib/components/grades/helpers';
+	import EmptyState from '$lib/components/EmptyState.svelte';
 	import type { CourseListItem } from '$lib/api/studentvue';
 	import { refreshClassroomCourses } from '$lib/api/classroom';
 	import { getCourseMatching } from '$lib/api/matching';
@@ -39,6 +44,8 @@
 	let loadError = $state<string | null>(null);
 	let devBusy = $state(false);
 	let devStatus = $state('');
+	let revealAll = $state(false);
+	let colorPickerCourse = $state<CourseListItem | null>(null);
 
 	const filters: { value: Source; label: string }[] = [
 		{ value: 'all', label: 'All' },
@@ -184,51 +191,20 @@
 		return course.source === 'gc' ? 'Classroom' : 'StudentVUE';
 	}
 
-	function statusLine(course: CourseListItem): { text: string; error?: boolean } | null {
+	function secondaryLine(course: CourseListItem): { text: string; error?: boolean } | null {
 		if (course.missing_count > 0) return { text: `${course.missing_count} missing`, error: true };
 		if (course.upcoming_count > 0) return { text: `${course.upcoming_count} upcoming` };
-		return null;
+		const meta = [course.teacher, course.period ? `Period ${course.period}` : null].filter(Boolean).join(' · ');
+		return meta ? { text: meta } : null;
 	}
 
-	function gradeText(course: CourseListItem): string {
-		if (course.percent !== null) {
-			return `${formatPercent(course.percent, 1)}${course.mark ? ` · ${course.mark}` : ''}`;
-		}
-		return course.mark ?? '';
-	}
-
-	function metaLine(course: CourseListItem): string {
-		return [
-			course.period ? `Period ${course.period}` : null,
-			course.teacher,
-			course.room ? `Room ${course.room}` : null
-		]
-			.filter(Boolean)
-			.join(' · ');
+	/** StudentVUE's own grade only: a marks-only class never shows Raven's calculated percent here. */
+	function cardGrade(course: CourseListItem): string {
+		const official = officialDisplay(course);
+		const text = gradeText(official.percent, official.mark);
+		return text === '—' ? '' : text;
 	}
 </script>
-
-{#snippet subjectIcon(kind: ClassIcon)}
-	<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-		{#if kind === 'bio'}
-			<path d="M9 3h6M10 3v6.5L5.5 18A2 2 0 0 0 7.2 21h9.6a2 2 0 0 0 1.7-3L14 9.5V3M8.5 14h7" />
-		{:else if kind === 'history'}
-			<path d="M3 20h18M5 20V10M9 20V10M15 20V10M19 20V10M3 10l9-6 9 6H3z" />
-		{:else if kind === 'math'}
-			<path d="M18 5H7l6 7-6 7h11" />
-		{:else if kind === 'art'}
-			<path d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H13a1.5 1.5 0 0 1 0-3h4a4 4 0 0 0 4-4c0-3.3-4-6-9-6z" />
-			<circle cx="8" cy="10" r="1" fill="currentColor" stroke="none" />
-			<circle cx="11.5" cy="7.5" r="1" fill="currentColor" stroke="none" />
-			<circle cx="15.5" cy="9" r="1" fill="currentColor" stroke="none" />
-		{:else if kind === 'english'}
-			<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v17H6.5A2.5 2.5 0 0 0 4 22zM20 5.5A2.5 2.5 0 0 0 17.5 3H12v17h5.5a2.5 2.5 0 0 1 2.5 2z" />
-		{:else}
-			<path d="M22 10v6M2 10l10-5 10 5-10 5z" />
-			<path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5" />
-		{/if}
-	</svg>
-{/snippet}
 
 <svelte:head>
 	<title>Classes — Raven</title>
@@ -262,7 +238,7 @@
 		<label class="input-icon-wrap search-box">
 			<span class="sr-only">Search classes</span>
 			<span class="input-icon" aria-hidden="true">
-				<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+				<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
 					<circle cx="11" cy="11" r="7" />
 					<path d="m20 20-3.5-3.5" />
 				</svg>
@@ -279,6 +255,17 @@
 
 		<FilterMenu label="Filter classes" group="Source" options={filters} bind:value={source} />
 
+		{#if privacyStore.blurGrades}
+			<button
+				type="button"
+				class="btn btn-secondary reveal-all-btn"
+				aria-pressed={revealAll}
+				onclick={() => (revealAll = !revealAll)}
+			>
+				Show grades
+			</button>
+		{/if}
+
 		{#if canPair}
 			{@const suggested = store.courseSuggestionsCount}
 			<button
@@ -287,7 +274,7 @@
 				aria-haspopup="dialog"
 				onclick={() => (uiStore.pairOpen = true)}
 			>
-				<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2" />
 				</svg>
 				<span>Pair <span class="pair-long">classes</span></span>
@@ -320,71 +307,72 @@
 			<div><button type="button" class="btn btn-secondary" onclick={reload}>Try again</button></div>
 		</div>
 	{:else if !store.loaded && !store.hasCachedData}
-		<Skeleton variant="card" count={6} label="Loading classes" />
+		<div class="skeleton-grid">
+			<Skeleton variant="card" count={6} label="Loading classes" />
+		</div>
 	{:else if store.courses.length === 0 && store.syncing}
 		<p class="type-body muted" role="status">Syncing your classes from StudentVUE…</p>
 	{:else if store.courses.length === 0}
-		<section class="card empty" aria-labelledby="empty-h">
-			<h2 id="empty-h" class="type-title">No classes yet</h2>
-			<p class="type-body muted">
-				{#if store.lastSyncedAt}
-					StudentVUE didn’t return any classes for this term.
-				{:else}
-					Your classes sync automatically once StudentVUE responds.
-				{/if}
-			</p>
-		</section>
+		<EmptyState
+			message="No classes yet"
+			detail={store.lastSyncedAt
+				? 'StudentVUE didn’t return any classes for this term.'
+				: 'Your classes sync automatically once StudentVUE responds.'}
+		/>
 	{:else if visible.length === 0}
-		<section class="card empty">
-			{#if hidden.length === cards.length}
-				<h2 class="type-title">All your classes are hidden</h2>
-				<p class="type-body muted">Bring them back from the list below.</p>
-			{:else}
-				<h2 class="type-title">No matching classes</h2>
-				<p class="type-body muted">Try a different search or filter.</p>
-			{/if}
-		</section>
+		{#if hidden.length === cards.length}
+			<EmptyState message="All your classes are hidden" detail="Bring them back from the list below." />
+		{:else}
+			<EmptyState message="No matching classes" detail="Try a different search or filter." />
+		{/if}
 	{:else}
 		<ul class="grid" aria-label="Your classes">
 			{#each visible as course (course.id)}
-				{@const st = statusLine(course)}
-				{@const grade = gradeText(course)}
-				{@const meta = metaLine(course)}
+				{@const grade = cardGrade(course)}
+				{@const secondary = secondaryLine(course)}
 				{@const label = mixedSources ? sourceLabel(course) : null}
-				<li class="grid-item">
-					<a
-						href={`/classes/${encodeURIComponent(course.id)}`}
-						class="class-card"
-						data-sveltekit-preload-data="hover"
-						style:--accent={accentVar(course.name)}
-					>
-						<span class="subj-icon">
-							{@render subjectIcon(classIcon(course.name))}
-						</span>
-						<div class="card-text">
-							<h2 class="type-subtitle course-name">{course.name}</h2>
-							{#if meta}
-								<p class="type-body-sm muted meta">{meta}</p>
-							{/if}
-						</div>
+				{@const accent = resolveClassColorVar(course.id, course.name, privacyStore.classColors)}
+				{@const transitionName = classTitleTransitionName(course.id)}
+				<li class="grid-item class-card" style:--accent={accent}>
+					<div class="card-top">
+						<h2 class="course-name" style="view-transition-name: {transitionName}">
+							<span class="color-dot" aria-hidden="true"></span>
+							<!-- Stretched link: its ::after covers the card, so the grade button can sit above it. -->
+							<a
+								href={`/classes/${encodeURIComponent(course.id)}`}
+								class="card-link"
+								data-sveltekit-preload-data="hover"
+							>{course.name}</a>
+						</h2>
 						{#if label}
 							<span class={['pill', course.source === 'sv' ? 'pill-outline' : 'pill-filled']}>
 								{label}
 							</span>
 						{/if}
-						{#if st || grade}
-							<div class="card-foot">
-								<span class="foot-status type-body-sm tabular-nums" class:status-err={st?.error}>
-									{st?.text ?? ''}
-								</span>
-								<span class="foot-grade tabular-nums">{grade}</span>
-							</div>
-						{/if}
-					</a>
+					</div>
+
+					{#if grade}
+						<div class="card-grade tabular-nums">
+							<GradeValue
+								value={grade}
+								ariaLabel={`${course.name} grade`}
+								revealedOverride={revealAll}
+							/>
+						</div>
+					{/if}
+
+					{#if secondary}
+						<p class={['type-body-sm muted card-secondary tabular-nums', secondary.error && 'status-err']}>
+							{secondary.text}
+						</p>
+					{/if}
 					<div class="card-menu">
 						<CardMenu
 							label={`Options for ${course.name}`}
-							actions={[{ label: 'Hide class', onSelect: () => setHidden(course, true) }]}
+							actions={[
+								{ label: 'Class color', onSelect: () => (colorPickerCourse = course) },
+								{ label: 'Hide class', onSelect: () => setHidden(course, true) }
+							]}
 						/>
 					</div>
 				</li>
@@ -406,6 +394,23 @@
 				{/each}
 			</ul>
 		</details>
+	{/if}
+
+	{#if colorPickerCourse}
+		{@const activeCourse = colorPickerCourse}
+		<Modal
+			title="Class color"
+			subtitle={activeCourse.name}
+			width="narrow"
+			onClose={() => (colorPickerCourse = null)}
+		>
+			<ClassColorPicker courseId={activeCourse.id} courseName={activeCourse.name} />
+			{#snippet footer()}
+				<button type="button" class="btn btn-primary" onclick={() => (colorPickerCourse = null)}>
+					Done
+				</button>
+			{/snippet}
+		</Modal>
 	{/if}
 </div>
 
@@ -432,42 +437,39 @@
 	.controls {
 		display: flex;
 		align-items: center;
+		flex-wrap: wrap;
 		gap: var(--space-sm);
 	}
 
 	.search-box {
 		flex: 1;
-		min-width: 0;
+		min-width: 140px;
 		max-width: 360px;
 	}
 
 	.search-input {
-		min-height: 40px;
-		padding-top: 8px;
-		padding-bottom: 8px;
+		min-height: 44px;
+		padding-top: var(--space-sm);
+		padding-bottom: var(--space-sm);
 	}
 
+	.reveal-all-btn,
 	.pair-btn {
 		flex-shrink: 0;
-		gap: 6px;
-		padding: 8px 12px;
+		min-height: 44px;
+		gap: var(--space-xs);
+		padding: var(--space-sm) var(--space-compact);
 		white-space: nowrap;
 	}
 
 	/* Phones say just "Pair"; the full name stays available to screen readers. */
 	@media (max-width: 479px) {
 		.pair-btn {
-			padding-inline: 10px;
+			padding-inline: var(--space-compact);
 		}
 
-		/* Together these leave room for the whole placeholder at 360px. */
 		.controls {
-			gap: 6px;
-		}
-
-		.controls .search-input {
-			padding-left: 34px;
-			padding-right: 0;
+			gap: var(--space-xs);
 		}
 
 		.pair-long {
@@ -481,6 +483,8 @@
 	}
 
 	@media (min-width: 768px) {
+		.search-input,
+		.reveal-all-btn,
 		.pair-btn {
 			min-height: 40px;
 		}
@@ -501,7 +505,8 @@
 		background-color: color-mix(in srgb, var(--color-on-primary) 20%, transparent);
 	}
 
-	.grid {
+	.grid,
+	.skeleton-grid :global(.skeleton-card) {
 		list-style: none;
 		margin: 0;
 		padding: 0;
@@ -510,22 +515,17 @@
 		gap: var(--space-sm);
 	}
 
-	.grid-item {
-		position: relative;
-		display: flex;
-		min-width: 0;
-	}
-
-	/* Sits over the card's top-right corner; it can't live inside the card's link. */
+	/* Sits over the card's top-right corner, above the stretched link. */
 	.card-menu {
 		position: absolute;
-		top: 6px;
-		right: 4px;
+		z-index: 1;
+		top: var(--space-sm);
+		right: var(--space-xs);
 	}
 
 	.hidden-classes summary {
 		cursor: pointer;
-		padding: 10px 0;
+		padding: var(--space-compact) 0;
 		font-size: 14px;
 		font-weight: 600;
 		color: var(--color-on-surface-variant);
@@ -545,7 +545,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-sm);
-		padding: 8px 14px;
+		padding: var(--space-sm) var(--space-md);
 	}
 
 	.hidden-classes li + li {
@@ -560,66 +560,111 @@
 	}
 
 	.class-card {
-		flex: 1;
+		position: relative;
 		min-width: 0;
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
-		grid-template-areas:
-			'icon text pill'
-			'foot foot foot';
-		align-content: start;
-		align-items: center;
-		column-gap: 10px;
-		padding: 12px 40px 12px 14px;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-sm);
+		padding: var(--space-md) var(--space-section) var(--space-md) var(--space-md);
 		border-radius: var(--radius-lg);
 		border: 1px solid var(--color-outline-variant);
 		border-top: 2px solid var(--accent);
 		background-color: var(--color-card);
 		color: var(--color-on-surface);
+		transition:
+			border-color var(--duration-state) var(--ease-state),
+			transform var(--duration-state) var(--ease-state);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.class-card:hover {
+			border-color: var(--color-outline);
+			border-top-color: var(--accent);
+		}
+	}
+
+	/* Only a press on the link scales the card, not a press on the grade button inside it. */
+	.class-card:has(.card-link:active) {
+		transform: scale(var(--press-scale));
+	}
+
+	.card-link {
+		color: inherit;
 		text-decoration: none;
-		transition: border-color var(--duration-state) var(--ease-state);
 	}
 
-	.class-card:hover {
-		border-color: var(--color-outline);
-		border-top-color: var(--accent);
+	.card-link::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: var(--radius-lg);
 	}
 
-	.subj-icon {
-		grid-area: icon;
-		width: 34px;
-		height: 34px;
-		border-radius: var(--radius-md);
-		background-color: color-mix(in srgb, var(--accent) 14%, transparent);
-		color: var(--accent);
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
+	.card-link:focus-visible {
+		outline: none;
 	}
 
-	.card-text {
-		grid-area: text;
+	.card-link:focus-visible::after {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
+	}
+
+	.card-top {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: var(--space-sm);
 		min-width: 0;
 	}
 
 	.course-name {
-		overflow: hidden;
-		display: -webkit-box;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		-webkit-box-orient: vertical;
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-sm);
+		margin: 0;
+		min-width: 0;
+		font-family: var(--font-display);
+		font-size: 16px;
+		font-weight: 600;
+		line-height: 1.25;
+		text-wrap: balance;
 		overflow-wrap: anywhere;
 	}
 
-	.meta {
-		margin: 0;
+	.color-dot {
+		flex-shrink: 0;
+		width: var(--space-sm);
+		height: var(--space-sm);
+		border-radius: var(--radius-full);
+		background-color: var(--accent);
+		transform: translateY(-1px);
+	}
+
+	.card-grade {
+		position: relative;
+		z-index: 1;
+		align-self: flex-start;
+		font-family: var(--font-display);
+		font-size: 28px;
+		font-weight: 600;
+		line-height: 1.15;
+		letter-spacing: -0.02em;
+		color: var(--color-on-surface);
+	}
+
+	.card-secondary {
+		margin: auto 0 0;
 		overflow-wrap: anywhere;
+	}
+
+	.status-err {
+		color: var(--color-error);
+		font-weight: 600;
 	}
 
 	.pill {
-		grid-area: pill;
-		align-self: start;
-		padding: 2px 8px;
+		flex-shrink: 0;
+		padding: 2px var(--space-sm);
 		border-radius: var(--radius-full);
 		border: 1px solid transparent;
 		font-size: 11px;
@@ -637,80 +682,46 @@
 		background-color: var(--color-surface-container-high);
 	}
 
-	.card-foot {
-		grid-area: foot;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-sm);
-		margin-top: 10px;
-		padding-top: 8px;
-		border-top: 1px solid var(--color-outline-variant);
-	}
-
-	.foot-status {
-		color: var(--color-on-surface-variant);
-	}
-
-	.status-err {
-		color: var(--color-error);
-		font-weight: 600;
-	}
-
-	.foot-grade {
-		font-size: 13px;
-		font-weight: 600;
-		white-space: nowrap;
-	}
-
-	/* Tablet and desktop: Stitch grid with the icon above the name and the footer at the bottom */
 	@media (min-width: 640px) {
-		.grid {
+		.grid,
+		.skeleton-grid :global(.skeleton-card) {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			gap: var(--space-md);
 		}
 
 		.class-card {
-			grid-template-columns: minmax(0, 1fr) auto;
-			grid-template-rows: auto 1fr auto;
-			grid-template-areas:
-				'icon pill'
-				'text text'
-				'foot foot';
-			align-content: stretch;
-			align-items: start;
-			row-gap: var(--space-md);
-			padding: 18px 20px;
+			padding: var(--space-md) var(--space-lg) var(--space-md) var(--space-lg);
+			gap: var(--space-compact);
 		}
 
-		/* Level with the kebab, and clear of it. */
-		.pill {
-			margin-right: 22px;
+		/* Keep unpaired source pill clear of the kebab button. */
+		.card-top {
+			padding-right: var(--space-lg);
 		}
 
 		.card-menu {
-			top: 10px;
-			right: 8px;
-		}
-
-		.card-foot {
-			margin-top: 0;
-		}
-
-		.meta {
-			margin-top: 2px;
+			top: var(--space-compact);
+			right: var(--space-sm);
 		}
 	}
 
 	@media (min-width: 1120px) {
-		.grid {
+		.grid,
+		.skeleton-grid :global(.skeleton-card) {
 			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 	}
 
 	@media (min-width: 1600px) {
-		.grid {
+		.grid,
+		.skeleton-grid :global(.skeleton-card) {
 			grid-template-columns: repeat(4, minmax(0, 1fr));
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.class-card:has(.card-link:active) {
+			transform: none;
 		}
 	}
 </style>

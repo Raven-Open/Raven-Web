@@ -1,11 +1,12 @@
 <script lang="ts">
 	import type { SvAssignmentSummary } from '$lib/api/matching';
+	import GradeValue from '$lib/components/GradeValue.svelte';
 	import { assignmentTitle, formatDate } from '$lib/format';
 	import { scoreFlags, scoreParts } from './helpers';
 
 	interface Props {
 		summary: SvAssignmentSummary;
-		/** Inline badge for list rows. Non-interactive, so it can sit inside a link. */
+		/** Inline score for list rows. */
 		compact?: boolean;
 		/** Detail view only: shows an Unlink button. */
 		onUnlink?: () => void;
@@ -19,13 +20,20 @@
 	const scoreText = $derived([parts.points, parts.percent].filter(Boolean).join(' · '));
 	/** "Not graded" adds nothing next to "Missing" or "Excused". */
 	const showScore = $derived(parts.graded || flags.length === 0);
+	const title = $derived(assignmentTitle(summary.name));
 </script>
 
 {#if compact}
 	<span class="compact">
 		<span class="sr-only">StudentVUE score: </span>
 		{#if showScore}
-			<span class="badge score">{scoreText}</span>
+			<span class={['score-inline tabular-nums', !parts.graded && 'ungraded']}>
+				{#if parts.graded}
+					<GradeValue value={scoreText} ariaLabel={`${title} score`} />
+				{:else}
+					{scoreText}
+				{/if}
+			</span>
 		{/if}
 		{#each flags as flag (flag.label)}
 			<span class="badge" class:badge-error={flag.error}>{flag.label}</span>
@@ -37,7 +45,13 @@
 			{#if showScore || flags.length > 0}
 				<div class="line">
 					{#if showScore}
-						<span class="big tabular-nums" class:ungraded={!parts.graded}>{scoreText}</span>
+						<span class="big tabular-nums" class:ungraded={!parts.graded}>
+							{#if parts.graded}
+								<GradeValue value={scoreText} ariaLabel={`${title} score`} />
+							{:else}
+								{scoreText}
+							{/if}
+						</span>
 					{/if}
 					{#each flags as flag (flag.label)}
 						<span class="badge" class:badge-error={flag.error}>{flag.label}</span>
@@ -45,12 +59,12 @@
 				</div>
 			{/if}
 			<p class="type-body-sm muted source">
-				StudentVUE: {assignmentTitle(summary.name)}{summary.due_date ? ` · Due ${formatDate(summary.due_date)}` : ''}
+				StudentVUE: {title}{summary.due_date ? ` · Due ${formatDate(summary.due_date)}` : ''}
 			</p>
 		</div>
 		{#if onUnlink}
 			<button type="button" class="btn btn-ghost btn-sm unlink" disabled={unlinking} onclick={onUnlink}>
-				{unlinking ? 'Unlinking…' : 'Unlink'}<span class="sr-only"> {assignmentTitle(summary.name)}</span>
+				{unlinking ? 'Unlinking…' : 'Unlink'}<span class="sr-only"> {title}</span>
 			</button>
 		{/if}
 	</section>
@@ -60,9 +74,22 @@
 	.compact {
 		display: inline-flex;
 		flex-wrap: wrap;
-		gap: 4px;
+		align-items: center;
+		gap: var(--space-xs);
 		max-width: 100%;
 		min-width: 0;
+	}
+
+	.score-inline {
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--color-on-surface);
+		white-space: nowrap;
+	}
+
+	.score-inline.ungraded {
+		font-weight: 400;
+		color: var(--color-on-surface-variant);
 	}
 
 	.compact .badge {
@@ -76,7 +103,7 @@
 		justify-content: space-between;
 		gap: var(--space-sm);
 		min-width: 0;
-		padding: 12px 14px;
+		padding: var(--space-compact) var(--space-md);
 		border: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-lg);
 		background-color: var(--color-card);
@@ -97,13 +124,15 @@
 	.big {
 		font-family: var(--font-display);
 		font-size: 20px;
-		font-weight: 700;
+		font-weight: 600;
 		line-height: 28px;
+		color: var(--color-on-surface);
 	}
 
 	.big.ungraded {
 		font-size: 16px;
-		font-weight: 600;
+		font-weight: 500;
+		color: var(--color-on-surface-variant);
 	}
 
 	.source {
@@ -112,5 +141,12 @@
 
 	.unlink {
 		flex-shrink: 0;
+		min-height: 44px;
+	}
+
+	@media (min-width: 768px) {
+		.unlink {
+			min-height: 36px;
+		}
 	}
 </style>
