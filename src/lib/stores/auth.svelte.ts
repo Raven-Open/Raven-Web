@@ -14,6 +14,7 @@ import { clearRealGradesSeen } from '$lib/push/prompt';
 import { removePush } from '$lib/push/subscription';
 import { classroomStore } from '$lib/stores/classroom.svelte';
 import { studentVueStore } from '$lib/stores/studentvue.svelte';
+import { todayStore } from '$lib/stores/today.svelte';
 import { uiStore } from '$lib/stores/ui.svelte';
 
 class AuthStore {
@@ -118,6 +119,7 @@ class AuthStore {
 		clearAllRestoreState();
 		studentVueStore.reset();
 		classroomStore.reset();
+		todayStore.reset();
 		clearRealGradesSeen();
 		void applyAppBadge(0);
 	}
