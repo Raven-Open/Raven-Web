@@ -11,6 +11,7 @@
 
 .page-header h1 {
 	margin: 0;
+	text-wrap: balance;
 }
 
 .stack {
@@ -39,6 +40,8 @@
 	letter-spacing: 0.1px;
 	white-space: nowrap;
 	font-variant-numeric: tabular-nums;
+	user-select: none;
+	-webkit-user-select: none;
 }
 
 .badge-error {
@@ -64,6 +67,8 @@
 	border-radius: var(--radius-md);
 	border: 1px solid var(--color-outline-variant);
 	background-color: var(--color-surface-container-lowest);
+	user-select: none;
+	-webkit-user-select: none;
 }
 
 :root[data-theme='dark'] .segmented {
@@ -76,11 +81,14 @@
 	}
 }
 
+/* Frequent filter/tab switches don't animate (DESIGN.md §7).
+ * Inner radius is concentric with outer --radius-md minus 3px padding.
+ */
 .segmented button {
 	min-height: 30px;
 	padding: 4px 12px;
 	border: none;
-	border-radius: var(--radius-sm);
+	border-radius: calc(var(--radius-md) - 3px);
 	background: transparent;
 	color: var(--color-on-surface-variant);
 	font-family: var(--font-sans);
@@ -88,13 +96,14 @@
 	font-weight: 500;
 	line-height: 18px;
 	cursor: pointer;
-	transition:
-		background-color var(--duration-state) var(--ease-state),
-		color var(--duration-state) var(--ease-state);
+	user-select: none;
+	-webkit-user-select: none;
 }
 
-.segmented button:hover:not([aria-pressed='true']):not([aria-selected='true']) {
-	color: var(--color-on-surface);
+@media (hover: hover) and (pointer: fine) {
+	.segmented button:hover:not([aria-pressed='true']):not([aria-selected='true']) {
+		color: var(--color-on-surface);
+	}
 }
 
 .segmented button[aria-pressed='true'],
@@ -116,6 +125,8 @@
 	border: 1px solid var(--color-outline-variant);
 	background-color: var(--color-surface-container-high);
 	cursor: pointer;
+	user-select: none;
+	-webkit-user-select: none;
 	transition:
 		background-color var(--duration-state) var(--ease-state),
 		border-color var(--duration-state) var(--ease-state);
@@ -152,6 +163,8 @@
 	font-size: 12px;
 	font-weight: 500;
 	line-height: 16px;
+	user-select: none;
+	-webkit-user-select: none;
 }
 
 .state-pill-on {

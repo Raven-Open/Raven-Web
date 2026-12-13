@@ -6,11 +6,20 @@
 
 html {
 	-webkit-text-size-adjust: 100%;
+	-webkit-tap-highlight-color: transparent;
 	background-color: var(--color-background);
 	color: var(--color-on-background);
 	font-family: var(--font-sans);
 	font-size: 14px;
 	line-height: 21px;
+}
+
+/* Body text is 16px on phones (DESIGN.md §4); 14px is used on wider screens. */
+@media (max-width: 639px) {
+	html {
+		font-size: 16px;
+		line-height: 24px;
+	}
 }
 
 /* Safety net only: every layout must fit on its own. `clip` (unlike `hidden`) keeps
@@ -84,6 +93,13 @@ body {
 	line-height: 21px;
 }
 
+@media (max-width: 639px) {
+	.type-body {
+		font-size: 16px;
+		line-height: 24px;
+	}
+}
+
 .type-body-sm {
 	font-family: var(--font-sans);
 	font-size: 13px;
@@ -131,10 +147,57 @@ body {
 	border: 0;
 }
 
+/* Native-feel utilities (#57): keep chrome non-selectable and content selectable,
+ * contain overscroll inside scroll panes without fighting main viewport pull-to-refresh,
+ * and expose safe-area padding helpers.
+ */
+button,
+[role='button'],
+[role='tab'],
+[role='tablist'],
+[role='switch'],
+nav,
+header,
+.btn,
+.coming-pill,
+.skip-link {
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+input,
+textarea,
+select,
+[contenteditable='true'],
+.type-mono,
+.dev-log,
+.dev-status,
+.select-text {
+	user-select: text;
+	-webkit-user-select: text;
+}
+
+.scroll-contain {
+	overscroll-behavior: contain;
+}
+
+.safe-top {
+	padding-top: var(--safe-top);
+}
+
+.safe-bottom {
+	padding-bottom: var(--safe-bottom);
+}
+
+.safe-inline {
+	padding-left: var(--safe-left);
+	padding-right: var(--safe-right);
+}
+
 .skip-link {
 	position: absolute;
 	left: -9999px;
-	top: 8px;
+	top: max(8px, var(--safe-top));
 	z-index: 100;
 	padding: 10px 16px;
 	background: var(--color-primary);
@@ -145,7 +208,7 @@ body {
 }
 
 .skip-link:focus {
-	left: 8px;
+	left: max(8px, var(--safe-left));
 }
 
 :focus-visible {
@@ -153,12 +216,13 @@ body {
 	outline-offset: 2px;
 }
 
-/* Hairline cards — zero drop shadows */
+/* Hairline cards — flat, zero drop shadows (DESIGN.md §6) */
 .card {
 	min-width: 0;
 	background-color: var(--color-card);
 	border: 1px solid var(--color-outline-variant);
 	border-radius: var(--radius-lg);
+	box-shadow: var(--shadow-none);
 	padding: var(--space-md);
 }
 
@@ -166,6 +230,29 @@ body {
 	.card {
 		padding: var(--space-lg);
 	}
+}
+
+.card-interactive {
+	cursor: pointer;
+	transition: transform var(--duration-state) var(--ease-state);
+}
+
+.card-interactive:active {
+	transform: scale(var(--press-scale));
+}
+
+/* Floating layers only (menus, popovers, toasts, dialogs): faint layered shadow + hairline. */
+.floating-layer {
+	background-color: var(--color-popover);
+	border: 1px solid var(--color-outline-variant);
+	box-shadow: var(--shadow-floating);
+}
+
+.dialog-layer {
+	background-color: var(--color-popover);
+	border: 1px solid var(--color-outline-variant);
+	box-shadow: var(--shadow-dialog);
+	overscroll-behavior: contain;
 }
 
 /* Buttons — >=44px touch target on mobile, zero drop shadows */
@@ -187,7 +274,12 @@ body {
 	transition:
 		background-color var(--duration-state) var(--ease-state),
 		border-color var(--duration-state) var(--ease-state),
-		color var(--duration-state) var(--ease-state);
+		color var(--duration-state) var(--ease-state),
+		transform var(--duration-state) var(--ease-state);
+}
+
+.btn:active:not(:disabled) {
+	transform: scale(var(--press-scale));
 }
 
 .btn:disabled {
@@ -201,32 +293,16 @@ body {
 	border-color: var(--color-primary);
 }
 
-.btn-primary:hover:not(:disabled) {
-	background-color: var(--color-primary-container);
-	border-color: var(--color-primary-container);
-	color: var(--color-on-primary-container);
-}
-
 .btn-secondary {
 	background-color: transparent;
 	color: var(--color-on-surface);
 	border-color: var(--color-outline-variant);
 }
 
-.btn-secondary:hover:not(:disabled) {
-	background-color: var(--color-surface-container);
-	border-color: var(--color-outline);
-}
-
 .btn-danger {
 	background-color: transparent;
 	color: var(--color-error);
 	border-color: var(--color-error);
-}
-
-.btn-danger:hover:not(:disabled) {
-	background-color: var(--color-error-container);
-	color: var(--color-on-error-container);
 }
 
 .btn-ghost {
@@ -236,8 +312,26 @@ body {
 	padding-inline: 12px;
 }
 
-.btn-ghost:hover:not(:disabled) {
-	background-color: var(--color-surface-container);
+@media (hover: hover) and (pointer: fine) {
+	.btn-primary:hover:not(:disabled) {
+		background-color: var(--color-primary-container);
+		border-color: var(--color-primary-container);
+		color: var(--color-on-primary-container);
+	}
+
+	.btn-secondary:hover:not(:disabled) {
+		background-color: var(--color-surface-container);
+		border-color: var(--color-outline);
+	}
+
+	.btn-danger:hover:not(:disabled) {
+		background-color: var(--color-error-container);
+		color: var(--color-on-error-container);
+	}
+
+	.btn-ghost:hover:not(:disabled) {
+		background-color: var(--color-surface-container);
+	}
 }
 
 .btn-sm {
@@ -277,8 +371,10 @@ body {
 	border-color: var(--color-dev-border);
 }
 
-.btn-dev:hover:not(:disabled) {
-	background-color: var(--color-dev-hover);
+@media (hover: hover) and (pointer: fine) {
+	.btn-dev:hover:not(:disabled) {
+		background-color: var(--color-dev-hover);
+	}
 }
 
 @media (min-width: 768px) {
@@ -324,6 +420,7 @@ body {
 	min-width: 0;
 	max-height: 320px;
 	overflow: auto;
+	overscroll-behavior: contain;
 	padding: 10px 12px;
 	border: 1px solid var(--color-outline-variant);
 	border-radius: var(--radius-md);
@@ -386,9 +483,11 @@ body {
 	}
 }
 
-.input:hover:not(:disabled),
-.select:hover:not(:disabled) {
-	border-color: var(--color-on-surface-variant);
+@media (hover: hover) and (pointer: fine) {
+	.input:hover:not(:disabled),
+	.select:hover:not(:disabled) {
+		border-color: var(--color-on-surface-variant);
+	}
 }
 
 .input:focus,
@@ -404,7 +503,7 @@ body {
 
 /* iOS zooms the page when a focused field's text is under 16px, which leaves it
  * scrolled sideways with the bottom bar off screen. */
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 639px) {
 	input,
 	select,
 	textarea {
@@ -497,8 +596,10 @@ a.link {
 	text-underline-offset: 3px;
 }
 
-a.link:hover {
-	text-decoration-thickness: 2px;
+@media (hover: hover) and (pointer: fine) {
+	a.link:hover {
+		text-decoration-thickness: 2px;
+	}
 }
 
 /* Per-class marker utility strip */
@@ -565,7 +666,7 @@ a.link:hover {
 			border-radius: var(--radius-lg);
 			background-color: var(--color-popover);
 			color: var(--color-on-surface);
-			box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+			box-shadow: var(--shadow-floating);
 		}
 
 		select option {
@@ -601,13 +702,29 @@ a.link:hover {
 	}
 }
 
+/* Reduced motion (DESIGN.md §7): keep opacity fades, drop movement and scale. */
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,
 	*::after {
 		animation-duration: 0.01ms !important;
 		animation-iteration-count: 1 !important;
-		transition-duration: 0.01ms !important;
 		scroll-behavior: auto !important;
+	}
+
+	.btn:active:not(:disabled),
+	.card-interactive:active {
+		transform: none !important;
+	}
+
+	select::picker-icon {
+		transition: none;
+	}
+
+	.btn,
+	.card-interactive,
+	.input,
+	.select {
+		transition-property: opacity, background-color, border-color, color;
 	}
 }
