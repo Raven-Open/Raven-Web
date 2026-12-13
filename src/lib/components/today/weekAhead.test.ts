@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import {
+	buildWeekAhead,
+	formatDaySummary,
+	isAssessmentTitle,
+	toSchoolDateKey
+} from './weekAhead.ts';
+
+describe('isAssessmentTitle', () => {
+	test('detects tests, exams, midterms, finals, quizzes, and assessments', () => {
+		assert.equal(isAssessmentTitle('Unit 4 Test'), true);
+		assert.equal(isAssessmentTitle('AP Bio Exam'), true);
+		assert.equal(isAssessmentTitle('Midterm Review'), true);
+		assert.equal(isAssessmentTitle('Final Project'), true);
+		assert.equal(isAssessmentTitle('Pop Quiz 3'), true);
+		assert.equal(isAssessmentTitle('Chapter 7 Assessment'), true);
+	});
+
+	test('ignores non-assessment titles and partial word matches', () => {
+		assert.equal(isAssessmentTitle('Worksheet 5'), false);
+		assert.equal(isAssessmentTitle('Contest Essay'), false);
+		assert.equal(isAssessmentTitle('Protesting Laws Reading'), false);
+		assert.equal(isAssessmentTitle('Lab Report: Osmosis'), false);
+	});
+});
+
+describe('toSchoolDateKey', () => {
+	test('keeps date-only strings unshifted', () => {
+		assert.equal(toSchoolDateKey('2026-12-17'), '2026-12-17');
+	});
+
+	test('converts UTC timestamps into America/Los_Angeles calendar date', () => {
+		// 2026-12-18T02:00:00Z is 2026-12-17 18:00 PST
+		assert.equal(toSchoolDateKey('2026-12-18T02:00:00Z'), '2026-12-17');
+	});
+
+	test('rejects invalid dates', () => {
+		assert.equal(toSchoolDateKey(null), null);
+		assert.equal(toSchoolDateKey(''), null);
+		assert.equal(toSchoolDateKey('2026-02-30'), null);
+		assert.equal(toSchoolDateKey('not-a-date'), null);
+	});
+});
+
+describe('formatDaySummary', () => {
+	test('formats clear, due-only, test-only, and mixed counts', () => {
+		assert.equal(formatDaySummary(0, 0), 'Clear');
+		assert.equal(formatDaySummary(0, 2), '2 due');
+		assert.equal(formatDaySummary(1, 1), '1 test');
+		assert.equal(formatDaySummary(2, 2), '2 tests');
+		assert.equal(formatDaySummary(1, 5), '1 test + 4 due');
+		assert.equal(formatDaySummary(2, 3), '2 tests + 1 due');
+	});
+});
+
+describe('buildWeekAhead', () => {
+	// Monday 2026-12-14 09:00 PST (17:00 UTC)
+	const NOW = '2026-12-14T17:00:00Z';
+
+	test('returns 7 clear days and hasItems=false when empty', () => {
+		const res = buildWeekAhead([], NOW);
+		assert.equal(res.hasItems, false);
+		assert.equal(res.totalItems, 0);
+		assert.equal(res.totalTests, 0);
+		assert.equal(res.days.length, 7);
+		assert.equal(res.days[0].dateKey, '2026-12-14');
+		assert.equal(res.days[0].weekday, 'Mon');
+		assert.equal(res.days[0].isToday, true);
+		assert.equal(res.days[0].label, 'Mon: Clear');
+		assert.equal(res.days[0].loadPct, 0);
+		assert.equal(res.days[6].dateKey, '2026-12-20');
+		assert.equal(res.days[6].weekday, 'Sun');
+	});
+
+	test('buckets items across days, scales load bars, and formats labels', () => {
+		const res = buildWeekAhead(
+			[
+				// Out of window (yesterday and 7 days out)
+				{ title: 'Old HW', due_at: '2026-12-13' },
+				{ title: 'Next Mon Exam', due_at: '2026-12-21' },
+				{ title: 'Undated Task', due_at: null },
+				// Thu 2026-12-17: 1 test + 4 due (max load = 5)
+				{ title: 'Unit 4 Test', due_at: '2026-12-18T02:00:00Z' }, // PST Thu
+				{ title: 'HW 4.1', due_at: '2026-12-17' },
+				{ title: 'HW 4.2', due_at: '2026-12-17' },
+				{ title: 'Lab Notes', due_at: '2026-12-17' },
+				{ title: 'Reading Ch 8', due_at: '2026-12-17' },
+				// Fri 2026-12-18: 2 due (40% of 5)
+				{ title: 'Essay Draft', due_at: '2026-12-18' },
+				{ title: 'Reflection', due_at: '2026-12-18' }
+			],
+			NOW
+		);
+
+		assert.equal(res.hasItems, true);
+		assert.equal(res.totalItems, 7);
+		assert.equal(res.totalTests, 1);
+
+		const mon = res.days[0];
+		const thu = res.days[3];
+		const fri = res.days[4];
+
+		assert.equal(mon.label, 'Mon: Clear');
+		assert.equal(mon.loadPct, 0);
+
+		assert.equal(thu.weekday, 'Thu');
+		assert.equal(thu.tests, 1);
+		assert.equal(thu.total, 5);
+		assert.equal(thu.loadPct, 100);
+		assert.equal(thu.label, 'Thu: 1 test + 4 due');
+
+		assert.equal(fri.weekday, 'Fri');
+		assert.equal(fri.tests, 0);
+		assert.equal(fri.total, 2);
+		assert.equal(fri.loadPct, 40);
+		assert.equal(fri.label, 'Fri: 2 due');
+	});
+});
