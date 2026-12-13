@@ -17,11 +17,6 @@
 
 	onMount(() => {
 		if (!import.meta.env.PROD) return;
-		if ('serviceWorker' in navigator) {
-			navigator.serviceWorker.register('/sw.js').catch(() => {
-				// Ignore registration failure in unsupported/private contexts
-			});
-		}
 		return startPwaAutoUpdater(version);
 	});
 </script>
