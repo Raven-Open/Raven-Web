@@ -17,6 +17,8 @@
 	let push = $state<PushState | null>(null);
 	let publicKey = '';
 	let busy = $state(false);
+	/** Which way a request in flight is going, so only the matching button says "Turning …". */
+	let pending = $state<'on' | 'off' | null>(null);
 	let error = $state<string | null>(null);
 	let turnedOnHere = $state(false);
 	let doneEl = $state<HTMLParagraphElement | null>(null);
@@ -48,8 +50,10 @@
 	async function turnOn() {
 		if (busy) return;
 		busy = true;
+		pending = 'on';
 		error = null;
 		try {
+			// The permission request has to start in this click: Safari ignores it after an await.
 			push = await enablePush(publicKey);
 			if (push === 'on' && variant === 'prompt') {
 				turnedOnHere = true;
@@ -62,22 +66,35 @@
 			error = `Couldn’t turn on notifications. ${errorMessage(err, 'Try again.')}`;
 		} finally {
 			busy = false;
+			pending = null;
 		}
 	}
 
+	/** Shows "off" at once. `removePush` never throws, so it's checked afterwards and put back if it didn't take. */
 	async function turnOff() {
 		if (busy) return;
 		busy = true;
+		pending = 'off';
 		error = null;
-		await removePush();
+		const before = push;
 		push = 'off';
-		busy = false;
+		try {
+			await removePush();
+			const after = await loadPush().catch(() => null);
+			if (after?.state === 'on') {
+				push = before;
+				error = 'Couldn’t turn off notifications. Try again.';
+			}
+		} finally {
+			busy = false;
+			pending = null;
+		}
 	}
 </script>
 
 {#snippet onButton()}
-	<button type="button" class="btn btn-secondary btn-sm" aria-disabled={busy} aria-busy={busy} onclick={turnOn}>
-		{busy ? 'Turning on…' : 'Turn on'}<span class="sr-only"> notifications</span>
+	<button type="button" class="btn btn-secondary btn-sm" aria-disabled={busy} aria-busy={pending === 'on'} onclick={turnOn}>
+		{pending === 'on' ? 'Turning on…' : 'Turn on'}<span class="sr-only"> notifications</span>
 	</button>
 {/snippet}
 
@@ -89,11 +106,16 @@
 				{help[push] ?? (push === 'on' ? 'On for this device' : 'Off. Turn them on to hear when a FlexTime sign-up fails.')}
 			</p>
 		</div>
-		{#if push === 'off'}
-			{@render onButton()}
-		{:else if push === 'on'}
-			<button type="button" class="btn btn-secondary btn-sm" aria-disabled={busy} aria-busy={busy} onclick={turnOff}>
-				{busy ? 'Turning off…' : 'Turn off'}<span class="sr-only"> notifications</span>
+		<!-- One button for both ways, so keyboard focus stays on it when the state flips. -->
+		{#if push === 'off' || push === 'on'}
+			<button
+				type="button"
+				class="btn btn-secondary btn-sm"
+				aria-disabled={busy}
+				aria-busy={pending !== null}
+				onclick={push === 'on' ? turnOff : turnOn}
+			>
+				{push === 'on' ? 'Turn off' : pending === 'on' ? 'Turning on…' : 'Turn on'}<span class="sr-only"> notifications</span>
 			</button>
 		{/if}
 		{#if error}

@@ -11,6 +11,7 @@
 	import { getCourseMatching } from '$lib/api/matching';
 	import FilterMenu from '$lib/components/FilterMenu.svelte';
 	import NextSteps from '$lib/components/NextSteps.svelte';
+	import Skeleton from '$lib/components/Skeleton.svelte';
 	import ClassroomSetupCard from '$lib/components/classroom/ClassroomSetupCard.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { onMount } from 'svelte';
@@ -45,7 +46,16 @@
 		{ value: 'sv', label: 'StudentVUE' }
 	];
 
-	const byId = $derived(new Map(store.courses.map((c) => [c.id, c])));
+	/**
+	 * Hide and unhide show at once. A change waits here until the server confirms it (then the store
+	 * has it) or fails (then it's dropped and the card goes back).
+	 */
+	let pendingHidden = $state<Record<string, boolean>>({});
+	const courses = $derived(
+		store.courses.map((c) => (c.id in pendingHidden ? { ...c, hidden: pendingHidden[c.id] } : c))
+	);
+
+	const byId = $derived(new Map(courses.map((c) => [c.id, c])));
 
 	/** A Classroom class paired with a StudentVUE class in this list shows up as that one card. */
 	function isMerged(course: CourseListItem): boolean {
@@ -58,7 +68,7 @@
 		return wanted === 'gc' && (course.linked_course_ids ?? []).some((id) => byId.get(id)?.source === 'gc');
 	}
 
-	const cards = $derived(store.courses.filter((c) => !isMerged(c)));
+	const cards = $derived(courses.filter((c) => !isMerged(c)));
 	const hidden = $derived(cards.filter((c) => c.hidden));
 
 	const visible = $derived.by(() => {
@@ -73,17 +83,46 @@
 	});
 
 	let hideError = $state<string | null>(null);
-	let hideStatus = $state('');
 
-	async function setHidden(course: CourseListItem, value: boolean) {
+	/** One request at a time per class, and the newest request decides what's shown. */
+	const hideQueue = new Map<string, Promise<void>>();
+	const hideLatest = new Map<string, number>();
+	let hideSeq = 0;
+
+	/** Applies the change now, saves it in the background, and puts it back if the save fails. */
+	function applyHidden(course: CourseListItem, value: boolean, toastId?: number): void {
+		const mine = ++hideSeq;
+		hideLatest.set(course.id, mine);
 		hideError = null;
-		try {
-			await store.setHidden(course.id, value);
-			hideStatus = value ? `${course.name} hidden.` : `${course.name} is back in your classes.`;
-		} catch (err) {
-			if (await redirectIfUnauthorized(err)) return;
-			hideError = errorMessage(err, value ? 'Could not hide that class.' : 'Could not bring that class back.');
-		}
+		pendingHidden[course.id] = value;
+		const run: Promise<void> = (hideQueue.get(course.id) ?? Promise.resolve()).then(async () => {
+			try {
+				await store.setHidden(course.id, value);
+			} catch (err) {
+				if (await redirectIfUnauthorized(err)) return;
+				// A newer request for this class decides what's shown, not this one.
+				if (hideLatest.get(course.id) !== mine) return;
+				// "Hidden." would be untrue now; the note says what happened.
+				if (toastId !== undefined) uiStore.dismissToast(toastId);
+				hideError = `Couldn’t ${value ? 'hide' : 'unhide'} ${course.name}. ${errorMessage(err, 'Try again.')}`;
+			} finally {
+				if (hideLatest.get(course.id) === mine) {
+					delete pendingHidden[course.id];
+					hideLatest.delete(course.id);
+				}
+				if (hideQueue.get(course.id) === run) hideQueue.delete(course.id);
+			}
+		});
+		hideQueue.set(course.id, run);
+	}
+
+	function setHidden(course: CourseListItem, value: boolean) {
+		const toastId = uiStore.showToast({
+			message: value ? 'Hidden.' : 'Unhidden.',
+			undoLabel: 'Undo',
+			onUndo: () => applyHidden(course, !value)
+		});
+		applyHidden(course, value, toastId);
 	}
 
 	async function reload() {
@@ -267,24 +306,23 @@
 
 	<NextSteps hideClassroom={showClassroomSetup} />
 
-	<p class="sr-only" role="status">{hideStatus}</p>
 	{#if hideError}
 		<div class="alert-error" role="alert">{hideError}</div>
 	{/if}
 
 	<p class="sr-only" role="status">
-		{store.loaded ? `${visible.length} ${visible.length === 1 ? 'class' : 'classes'} shown.` : ''}
+		{store.loaded || store.hasCachedData ? `${visible.length} ${visible.length === 1 ? 'class' : 'classes'} shown.` : ''}
 	</p>
 
-	{#if loadError}
+	{#if loadError && !store.hasCachedData}
 		<div class="card stack">
 			<div class="alert-error" role="alert">{loadError}</div>
 			<div><button type="button" class="btn btn-secondary" onclick={reload}>Try again</button></div>
 		</div>
-	{:else if !store.loaded || (store.courses.length === 0 && store.syncing)}
-		<p class="type-body muted" role="status">
-			{store.syncing ? 'Syncing your classes from StudentVUE…' : 'Loading your classes…'}
-		</p>
+	{:else if !store.loaded && !store.hasCachedData}
+		<Skeleton variant="card" count={6} label="Loading classes" />
+	{:else if store.courses.length === 0 && store.syncing}
+		<p class="type-body muted" role="status">Syncing your classes from StudentVUE…</p>
 	{:else if store.courses.length === 0}
 		<section class="card empty" aria-labelledby="empty-h">
 			<h2 id="empty-h" class="type-title">No classes yet</h2>
@@ -317,6 +355,7 @@
 					<a
 						href={`/classes/${encodeURIComponent(course.id)}`}
 						class="class-card"
+						data-sveltekit-preload-data="hover"
 						style:--accent={accentVar(course.name)}
 					>
 						<span class="subj-icon">

@@ -3,6 +3,7 @@
 	import { dismissNextSteps } from '$lib/api/auth';
 	import { getMingaStatus } from '$lib/api/minga';
 	import { loadPush } from '$lib/push/subscription';
+	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -14,6 +15,8 @@
 
 	/** Hidden at once on dismiss; the server remembers it for every device. */
 	let dismissedHere = $state(false);
+	/** Shown in the card when the server didn't save the dismissal and the card came back. */
+	let dismissError = $state<string | null>(null);
 	const dismissed = $derived(dismissedHere || authStore.user?.next_steps_dismissed === true);
 	let mingaConnected = $state<boolean | null>(null);
 	let pushSubscribed = $state<boolean | null>(null);
@@ -50,13 +53,36 @@
 		};
 	});
 
-	const visible = $derived(shouldShowNextSteps(dismissed, stepState));
+	// Not before `/auth/me` confirms the student: a hint-only boot would flash a card they already dismissed.
+	const visible = $derived(authStore.user !== null && shouldShowNextSteps(dismissed, stepState));
 
+	/**
+	 * Dismissing is permanent on the server (only dev accounts can bring the card back), so nothing is
+	 * sent until the "Dismissed." toast ends without Undo: Undo then really undoes it. The toast calls
+	 * `commitDismiss` when it times out, is dismissed or replaced, or the page is leaving.
+	 */
 	function dismiss() {
+		dismissError = null;
 		dismissedHere = true;
-		void dismissNextSteps().catch(() => {
-			// Not remembered on the server; it shows again on the next visit.
+		uiStore.showToast({
+			message: 'Dismissed.',
+			undoLabel: 'Undo',
+			onUndo: () => {
+				dismissedHere = false;
+			},
+			onExpire: commitDismiss
 		});
+	}
+
+	async function commitDismiss() {
+		try {
+			await dismissNextSteps();
+		} catch (err) {
+			if (await redirectIfUnauthorized(err)) return;
+			// Not saved: the card comes back with a note, and the next dismissal tries again.
+			dismissedHere = false;
+			dismissError = `Couldn’t dismiss Next steps. ${errorMessage(err, 'Try again.')}`;
+		}
 	}
 
 	async function install() {
@@ -96,6 +122,10 @@
 				</svg>
 			</button>
 		</div>
+
+		{#if dismissError}
+			<div class="alert-error" role="alert">{dismissError}</div>
+		{/if}
 
 		<ul class="list">
 			{#if !hideClassroom}
@@ -214,6 +244,10 @@
 	.dismiss-btn:hover {
 		background-color: var(--color-surface-container-high);
 		color: var(--color-on-surface);
+	}
+
+	.alert-error {
+		margin-bottom: var(--space-xs);
 	}
 
 	.list {

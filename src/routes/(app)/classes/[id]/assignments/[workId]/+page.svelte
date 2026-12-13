@@ -42,7 +42,9 @@
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
+	import { clearDraft, readDraft, saveDraft } from '$lib/navigation/restore';
 	import InfoTip from '$lib/components/InfoTip.svelte';
+	import Skeleton from '$lib/components/Skeleton.svelte';
 
 	interface LinkRow {
 		key: number;
@@ -115,6 +117,18 @@
 
 	let token = 0;
 
+	/** Unsaved edits survive Back, resize, rotation and app resume until Cancel or a confirmed Save. */
+	interface AssignmentDraft {
+		title: string;
+		due: string;
+		description: string;
+		links: { title: string; url: string }[];
+		shared: boolean;
+	}
+	const draftKeyFor = (course: string, work: string) => `assignment-draft:${course}/${work}`;
+	/** The assignment whose draft was last looked for, so it's restored once per load. */
+	let draftChecked = '';
+
 	async function load(course: string, work: string) {
 		const mine = ++token;
 		loading = true;
@@ -124,6 +138,7 @@
 		data = null;
 		partial = null;
 		editing = false;
+		draftChecked = '';
 		status = '';
 		++matchToken;
 		matching = null;
@@ -131,7 +146,10 @@
 		unlinkError = null;
 		matchStatus = '';
 		try {
-			if (!studentVueStore.loaded) {
+			// The cached course list is enough; the layout refreshes it in the background.
+			const known =
+				studentVueStore.hasCachedData && studentVueStore.courses.some((c) => c.id === course);
+			if (!studentVueStore.loaded && !known) {
 				try {
 					await studentVueStore.refresh();
 				} catch (err) {
@@ -308,6 +326,7 @@
 	}
 
 	async function startEdit() {
+		if (saving) return;
 		fillForm(partial);
 		shared = partial?.shared ?? true;
 		status = '';
@@ -322,9 +341,52 @@
 		document.getElementById('edit-open')?.focus();
 	}
 
-	function onKeydown(event: KeyboardEvent) {
-		if (editing && !saving && event.key === 'Escape' && !event.defaultPrevented) void stopEdit();
+	/** Cancel throws the draft away; a Save keeps it until the server confirms. */
+	async function cancelEdit() {
+		clearDraft(draftKeyFor(courseId, workId));
+		await stopEdit();
 	}
+
+	function onKeydown(event: KeyboardEvent) {
+		if (editing && !saving && event.key === 'Escape' && !event.defaultPrevented) void cancelEdit();
+	}
+
+	// Puts an unsaved draft back once the assignment is on screen.
+	$effect(() => {
+		if (loading || !assignment) return;
+		const key = draftKeyFor(courseId, workId);
+		if (draftChecked === key) return;
+		draftChecked = key;
+		untrack(() => {
+			const draft = readDraft<AssignmentDraft>(key);
+			if (!draft || typeof draft.title !== 'string') return;
+			titleDraft = draft.title;
+			dueDraft = typeof draft.due === 'string' ? draft.due : '';
+			descDraft = typeof draft.description === 'string' ? draft.description : '';
+			rows = (Array.isArray(draft.links) ? draft.links : []).map((l) => ({
+				key: nextKey++,
+				title: String(l?.title ?? ''),
+				url: String(l?.url ?? '')
+			}));
+			shared = draft.shared !== false;
+			linkErrors = [];
+			formError = null;
+			editing = true;
+		});
+	});
+
+	// Keeps the draft current while the form is open.
+	$effect(() => {
+		if (!editing || saving) return;
+		const draft: AssignmentDraft = {
+			title: titleDraft,
+			due: dueDraft,
+			description: descDraft,
+			links: rows.map((r) => ({ title: r.title, url: r.url })),
+			shared
+		};
+		saveDraft(draftKeyFor(courseId, workId), draft);
+	});
 
 	async function addRow() {
 		if (rows.length >= MAX_LINKS) return;
@@ -370,29 +432,45 @@
 			}
 		}
 		const unchanged = titleOverride === null && newDescription === null && due === null && check.links.length === 0;
+
+		// The student's changes show now. They're saved in the background and put back if that fails.
+		const previous = partial;
+		const input = {
+			title_override: titleOverride,
+			description: newDescription,
+			added_links: check.links,
+			due_at_override: due,
+			shared
+		};
+		const course = courseId;
+		const work = workId;
 		saving = true;
+		partial = unchanged
+			? null
+			: { ...input, description_diff_stale: false, updated_at: new Date().toISOString() };
+		// A reload still on its way has the old edit.
+		++token;
+		void stopEdit();
 		try {
 			if (!unchanged) {
-				const res = await savePartial(courseId, workId, {
-					title_override: titleOverride,
-					description: newDescription,
-					added_links: check.links,
-					due_at_override: due,
-					shared
-				});
-				partial = res.partial;
-			} else if (partial) {
+				const res = await savePartial(course, work, input);
+				if (course === courseId && work === workId) partial = res.partial;
+			} else if (previous) {
 				// Everything is back to Classroom's version, so there's nothing to keep.
-				await deletePartial(courseId, workId);
-				partial = null;
+				await deletePartial(course, work);
 			}
-			// A reload still on its way has the old edit.
 			++token;
-			status = 'Saved.';
-			await stopEdit();
+			clearDraft(draftKeyFor(course, work));
+			if (course === courseId && work === workId) status = 'Saved.';
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
+			if (course !== courseId || work !== workId) return;
+			// Back to what was saved, with the form open and the student's text still in it.
+			partial = previous;
 			formError = errorMessage(err, 'Could not save your changes.');
+			editing = true;
+			await tick();
+			document.getElementById('edit-title')?.focus();
 		} finally {
 			saving = false;
 		}
@@ -412,7 +490,7 @@
 <svelte:window onkeydown={onKeydown} />
 
 {#if loading}
-	<p class="type-body muted" role="status">Loading assignment…</p>
+	<Skeleton variant="detail" label="Loading assignment" />
 {:else if notFound}
 	<section class="card empty">
 		<h1 class="type-headline">Assignment not found</h1>
@@ -471,7 +549,7 @@
 				</div>
 			</div>
 			<div class="head-actions">
-				<button type="button" class="btn btn-secondary" onclick={stopEdit} disabled={saving}>Cancel</button>
+				<button type="button" class="btn btn-secondary" onclick={cancelEdit} disabled={saving}>Cancel</button>
 				<button type="submit" class="btn btn-primary" form="edit-form" disabled={saving}>
 					{saving ? 'Saving…' : 'Save'}
 				</button>
@@ -484,7 +562,7 @@
 					<span>{meta}</span>
 				</p>
 			</div>
-			<button type="button" id="edit-open" class="pencil" aria-label="Edit assignment info" title="Edit assignment info" onclick={startEdit}>
+			<button type="button" id="edit-open" class="pencil" disabled={saving} aria-label="Edit assignment info" title="Edit assignment info" onclick={startEdit}>
 				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.500l4 4" />
 				</svg>

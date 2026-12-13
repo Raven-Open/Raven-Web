@@ -1,4 +1,6 @@
-/** Shell-level UI state: the sidebar, app-wide modals, breadcrumbs and PWA install. */
+/** Shell-level UI state: the sidebar, app-wide modals, breadcrumbs, the undo toast and PWA install. */
+
+import { ToastController, type ToastOptions, type ToastState } from '$lib/ui/toast';
 
 const SIDEBAR_KEY = 'raven-sidebar-collapsed';
 const WIDTH_KEY = 'raven-sidebar-width';
@@ -56,9 +58,17 @@ class UiStore {
 	crumbLeaf = $state<string | null>(null);
 	installed = $state(isStandalone());
 	installPrompt = $state<InstallPromptEvent | null>(null);
+	/** The undo toast showing now, if any. `<UndoToast />` renders it. */
+	toast = $state<ToastState | null>(null);
+
+	readonly #toasts = new ToastController((state) => {
+		this.toast = state;
+	});
 
 	constructor() {
 		if (typeof window === 'undefined') return;
+		// Leaving the page ends the toast without Undo, so a delayed commit (Next steps) still goes out.
+		window.addEventListener('pagehide', () => this.#toasts.flush());
 		window.addEventListener('beforeinstallprompt', (event) => {
 			event.preventDefault();
 			this.installPrompt = event as InstallPromptEvent;
@@ -67,6 +77,38 @@ class UiStore {
 			this.installed = true;
 			this.installPrompt = null;
 		});
+	}
+
+	/**
+	 * Shows a low-stakes confirmation with an optional Undo, replacing any toast showing. Never for an
+	 * error the student must act on. See `$lib/ui/toast` for `onUndo` and `onExpire` (delayed commit).
+	 */
+	showToast(options: ToastOptions): number {
+		return this.#toasts.show(options);
+	}
+
+	/** Closes the toast without Undo; with an `id` (from `showToast`), only if that toast is still showing. */
+	dismissToast(id?: number): void {
+		this.#toasts.dismiss(id);
+	}
+
+	/** Drops the toast and its timer without running `onExpire` or `onUndo` (logout, 401, account switch). */
+	clearToastWithoutCommit(): void {
+		this.#toasts.cancel();
+	}
+
+	/** The student pressed Undo: closes the toast and runs its `onUndo` once. */
+	triggerToastUndo(): void {
+		this.#toasts.undo();
+	}
+
+	/** Holds the toast's clock while it's hovered or focused (`key` separates the two). */
+	pauseToast(key: string): void {
+		this.#toasts.pause(key);
+	}
+
+	resumeToast(key: string): void {
+		this.#toasts.resume(key);
 	}
 
 	setSidebarWidth(px: number | null): void {

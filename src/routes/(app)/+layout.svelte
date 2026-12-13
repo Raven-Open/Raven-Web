@@ -18,6 +18,7 @@
 	import { getClassroomStatus } from '$lib/api/classroom';
 	import { onboardingResumePath } from '$lib/onboarding/resume';
 	import AppShell from '$lib/components/AppShell.svelte';
+	import UndoToast from '$lib/components/UndoToast.svelte';
 	import PairClassesModal from '$lib/components/matching/PairClassesModal.svelte';
 	import '$lib/styles/app.css';
 
@@ -213,6 +214,7 @@
 			{@render retry()}
 		{/if}
 	</AppShell>
+	<UndoToast />
 	{#if ready && uiStore.pairOpen}
 		<PairClassesModal onClose={() => (uiStore.pairOpen = false)} />
 	{/if}
