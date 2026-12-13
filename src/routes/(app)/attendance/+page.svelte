@@ -3,7 +3,8 @@
 	import { getAttendance, type AttendanceResponse } from '$lib/api/studentvue';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
-	import { accentVar } from '$lib/classes/accent';
+	import { resolveClassColorVarByName } from '$lib/styles/classColors';
+	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { formatDate, formatPercent } from '$lib/format';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { restoreScrollOnBack } from '$lib/navigation/restore';
@@ -168,7 +169,7 @@
 									<div class="record-info">
 										<span class="record-course">
 											{#if r.course_name}
-												<span class="class-dot" style:background-color={accentVar(r.course_name)} aria-hidden="true"></span>
+												<span class="class-dot" style:background-color={resolveClassColorVarByName(r.course_name, studentVueStore.courses, privacyStore.classColors)} aria-hidden="true"></span>
 											{/if}
 											<span>
 												{r.period ? `Period ${r.period} · ` : ''}{r.course_name ?? 'All periods'}
@@ -195,7 +196,7 @@
 						{#each data.by_class as c (c.course_name + (c.period ?? ''))}
 							<li class="by-class-row">
 								<span class="by-class-name">
-									<span class="class-dot" style:background-color={accentVar(c.course_name)} aria-hidden="true"></span>
+									<span class="class-dot" style:background-color={resolveClassColorVarByName(c.course_name, studentVueStore.courses, privacyStore.classColors)} aria-hidden="true"></span>
 									<span>{c.course_name}</span>
 								</span>
 								<span class="type-label-md muted tabular-nums by-class-counts">

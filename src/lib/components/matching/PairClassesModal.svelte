@@ -10,7 +10,8 @@
 		type MatchSvCourse
 	} from '$lib/api/matching';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
-	import { accentVar } from '$lib/classes/accent';
+	import { resolveClassColorVar } from '$lib/styles/classColors';
+	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import {
 		coursePairKey,
 		groupCourses,
@@ -257,7 +258,7 @@
 						{@const meta = svCourseMeta(course)}
 						<li class="row">
 							<div class="course">
-								<span class="class-dot" style:background-color={accentVar(course.name)} aria-hidden="true"
+								<span class="class-dot" style:background-color={resolveClassColorVar(course.id, course.name, privacyStore.classColors)} aria-hidden="true"
 								></span>
 								<div class="side">
 									<h3 id={`sv-${course.id}`} class="name" tabindex="-1">{course.name}</h3>
@@ -340,7 +341,7 @@
 					{#each view.classroomOnly as gc (gc.id)}
 						<li class="only">
 							<div class="only-info">
-								<span class="class-dot" style:background-color={accentVar(gc.name)} aria-hidden="true"></span>
+								<span class="class-dot" style:background-color={resolveClassColorVar(gc.id, gc.name, privacyStore.classColors)} aria-hidden="true"></span>
 								<div class="side">
 									<a href={`/classes/${encodeURIComponent(gc.id)}`} class="only-link">{gc.name}</a>
 									<p class="type-body-sm muted">

@@ -127,7 +127,13 @@ const TEXT_PAIRS: ReadonlyArray<[string, string]> = [
 	['--color-class-art', '--color-background'],
 	['--color-class-art', '--color-card'],
 	['--color-class-english', '--color-background'],
-	['--color-class-english', '--color-card']
+	['--color-class-english', '--color-card'],
+	['--color-class-teal', '--color-background'],
+	['--color-class-teal', '--color-card'],
+	['--color-class-amber', '--color-background'],
+	['--color-class-amber', '--color-card'],
+	['--color-class-slate', '--color-background'],
+	['--color-class-slate', '--color-card']
 ];
 
 const MUTED_TEXT_PAIRS: ReadonlyArray<[string, string]> = [

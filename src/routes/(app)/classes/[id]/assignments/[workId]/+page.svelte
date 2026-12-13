@@ -24,7 +24,8 @@
 		type PartialDto
 	} from '$lib/api/classroom';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
-	import { accentVar } from '$lib/classes/accent';
+	import { resolveClassColorVar } from '$lib/styles/classColors';
+	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { assignmentKey } from '$lib/classroom/cache';
 	import MaterialsList from '$lib/components/classroom/MaterialsList.svelte';
 	import {
@@ -558,7 +559,7 @@
 			<div class="head-main">
 				<h1 class="type-headline">{title}</h1>
 				<p class="meta tabular-nums">
-					<span class="dot" style:background-color={accentVar(home?.name ?? '')} aria-hidden="true"></span>
+					<span class="dot" style:background-color={resolveClassColorVar(home?.id ?? '', home?.name ?? '', privacyStore.classColors)} aria-hidden="true"></span>
 					<span>{meta}</span>
 				</p>
 			</div>

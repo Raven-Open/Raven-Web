@@ -108,6 +108,9 @@
 	--color-class-math: #2D3F5B;
 	--color-class-art: #5C3142;
 	--color-class-english: #403354;
+	--color-class-teal: #1F4F52;
+	--color-class-amber: #6B4514;
+	--color-class-slate: #3D4B59;
 }
 
 @media (min-width: 640px) {
@@ -173,6 +176,9 @@
 		--color-class-math: #ACC1DE;
 		--color-class-art: #DEB4C4;
 		--color-class-english: #C7BBE0;
+		--color-class-teal: #9EC9CC;
+		--color-class-amber: #E5C391;
+		--color-class-slate: #B4C3D4;
 	}
 }
 
@@ -232,6 +238,9 @@
 	--color-class-math: #ACC1DE;
 	--color-class-art: #DEB4C4;
 	--color-class-english: #C7BBE0;
+	--color-class-teal: #9EC9CC;
+	--color-class-amber: #E5C391;
+	--color-class-slate: #B4C3D4;
 }
 
 /* Explicit light override */

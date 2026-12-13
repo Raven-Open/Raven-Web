@@ -3,7 +3,8 @@
 	import { page } from '$app/state';
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { clearBackRestore, markBackRestore, saveScroll } from '$lib/navigation/restore';
-	import { accentVar } from '$lib/classes/accent';
+	import { resolveClassColorVar } from '$lib/styles/classColors';
+	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
@@ -104,12 +105,12 @@
 			const home = paired ?? course;
 			return [
 				classes,
-				{ label: home?.name ?? 'Class', href: classHref(home?.id ?? id), accent: home && accentVar(home.name) },
+				{ label: home?.name ?? 'Class', href: classHref(home?.id ?? id), accent: home && resolveClassColorVar(home.id, home.name, privacyStore.classColors) },
 				{ label: uiStore.crumbLeaf ?? 'Assignment' }
 			];
 		}
 		if (path.startsWith('/classes/')) {
-			return [classes, { label: course?.name ?? 'Class', accent: course && accentVar(course.name), switcher: true }];
+			return [classes, { label: course?.name ?? 'Class', accent: course && resolveClassColorVar(course.id, course.name, privacyStore.classColors), switcher: true }];
 		}
 		if (path.startsWith('/classes')) return [{ label: 'Classes' }];
 		if (path.startsWith('/attendance')) return [{ label: 'Attendance' }];
@@ -467,7 +468,7 @@
 													{#each switchable as c (c.id)}
 														<li>
 															<a href={classHref(c.id)} data-sveltekit-preload-data="hover" aria-current={c.id === page.params.id ? 'page' : undefined}>
-																<span class="crumb-dot" style:background-color={accentVar(c.name)} aria-hidden="true"></span>
+																<span class="crumb-dot" style:background-color={resolveClassColorVar(c.id, c.name, privacyStore.classColors)} aria-hidden="true"></span>
 																<span>{c.name}</span>
 															</a>
 														</li>
