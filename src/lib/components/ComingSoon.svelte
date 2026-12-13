@@ -16,7 +16,7 @@
 	.center {
 		display: grid;
 		place-items: center;
-		min-height: calc(100dvh - var(--topbar-h) - 65px - 2 * var(--space-md));
+		min-height: calc(100dvh - var(--topbar-h) - var(--bottom-nav-h) - 2 * var(--space-md));
 	}
 
 	@media (min-width: 1024px) {

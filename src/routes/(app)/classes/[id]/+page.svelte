@@ -989,9 +989,14 @@
 
 	.tablist {
 		display: flex;
+		overflow-x: auto;
+		scrollbar-width: none;
 		gap: var(--space-lg);
-		border-bottom: 1px solid var(--color-outline-variant);
-		margin-bottom: var(--space-md);
+		/* Hairline is an inset shadow so the active underline and focus ring sit
+		   fully inside the scroll box and are never clipped. */
+		box-shadow: inset 0 -1px 0 var(--color-outline-variant);
+		padding: 4px 4px 0;
+		margin: -4px -4px var(--space-md);
 	}
 
 	.tab {
@@ -1000,7 +1005,6 @@
 		padding: 0 2px var(--space-sm);
 		border: none;
 		border-bottom: 2px solid transparent;
-		margin-bottom: -1px;
 		background: transparent;
 		color: var(--color-on-surface-variant);
 		font-family: var(--font-sans);
@@ -1015,6 +1019,11 @@
 		.tab:hover {
 			color: var(--color-on-surface);
 		}
+	}
+
+	.tab:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: -2px;
 	}
 
 	.tab[aria-selected='true'] {

@@ -241,7 +241,7 @@
 		align-items: center;
 		justify-content: center;
 		width: 44px;
-		height: 44px;
+		min-height: 44px;
 		margin: -10px -10px -10px 0;
 		border: none;
 		border-radius: var(--radius-md);

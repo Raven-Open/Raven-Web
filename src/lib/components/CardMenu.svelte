@@ -163,7 +163,7 @@
 	@media (max-width: 767px) {
 		.kebab {
 			width: 44px;
-			height: 44px;
+			min-height: 44px;
 			margin: -6px -4px 0 0;
 		}
 	}

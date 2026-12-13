@@ -285,7 +285,7 @@
 		position: absolute;
 		right: 4px;
 		width: 36px;
-		height: 36px;
+		min-height: 36px;
 		border: none;
 		border-radius: var(--radius-sm);
 		background: transparent;

@@ -167,7 +167,7 @@
 		align-items: center;
 		justify-content: center;
 		width: 44px;
-		height: 44px;
+		min-height: 44px;
 		border: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-md);
 		background-color: var(--color-card);

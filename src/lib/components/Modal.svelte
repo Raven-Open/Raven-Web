@@ -73,8 +73,8 @@
 	}
 
 	.modal {
-		width: min(720px, calc(100vw - 24px));
-		max-height: min(86dvh, 900px);
+		width: min(720px, calc(100% - 24px));
+		max-height: min(calc(100dvh - 2 * var(--space-md)), 900px);
 		padding: 0;
 		border: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-lg);
@@ -86,7 +86,7 @@
 	}
 
 	.modal.narrow {
-		width: min(440px, calc(100vw - 24px));
+		width: min(440px, calc(100% - 24px));
 	}
 
 	.modal[open] {
@@ -132,7 +132,7 @@
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		max-height: min(86dvh, 900px);
+		max-height: min(calc(100dvh - 2 * var(--space-md)), 900px);
 	}
 
 	.head,
@@ -192,7 +192,7 @@
 		align-items: center;
 		justify-content: center;
 		width: 44px;
-		height: 44px;
+		min-height: 44px;
 		margin: -6px -8px -6px 0;
 		border: none;
 		border-radius: var(--radius-md);

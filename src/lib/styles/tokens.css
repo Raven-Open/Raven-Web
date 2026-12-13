@@ -22,6 +22,7 @@
 	--space-xl: 32px;
 	--space-section: 48px;
 	--page-margin: 16px;
+	--bottom-nav-h: 65px;
 
 	/* Safe-area insets (PWA / notched devices) */
 	--safe-top: env(safe-area-inset-top, 0px);

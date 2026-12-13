@@ -321,7 +321,7 @@
 
 	.flex-skeleton-summary {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--space-sm);
 	}
 
@@ -345,7 +345,7 @@
 
 	.summary {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		padding: 0;
 	}
 
@@ -369,7 +369,7 @@
 
 	.filters {
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		overflow: hidden;
 		border: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-lg);

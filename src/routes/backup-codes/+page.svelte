@@ -254,7 +254,7 @@
 	}
 
 	.screenshot-hint {
-		white-space: nowrap;
+		overflow-wrap: anywhere;
 	}
 
 	.code-actions .btn {

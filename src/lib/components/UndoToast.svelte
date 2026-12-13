@@ -92,7 +92,7 @@
 		position: fixed;
 		left: 0;
 		right: 0;
-		bottom: calc(64px + var(--safe-bottom) + var(--space-sm));
+		bottom: calc(var(--bottom-nav-h) + var(--safe-bottom) + var(--space-sm));
 		z-index: 60;
 		display: flex;
 		justify-content: center;

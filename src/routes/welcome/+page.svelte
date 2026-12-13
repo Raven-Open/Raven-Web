@@ -516,7 +516,7 @@
 	}
 
 	.header-inner {
-		height: 56px;
+		min-height: 56px;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -525,7 +525,7 @@
 
 	@media (min-width: 640px) {
 		.header-inner {
-			height: 64px;
+			min-height: 64px;
 		}
 	}
 
@@ -586,14 +586,14 @@
 	/* Hero */
 	.hero-grid {
 		display: grid;
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-xl);
 		align-items: center;
 	}
 
 	@media (min-width: 1024px) {
 		.hero-grid {
-			grid-template-columns: 5fr 7fr;
+			grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
 		}
 	}
 
@@ -1007,7 +1007,7 @@
 
 	.features-grid {
 		display: grid;
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-lg);
 	}
 
@@ -1244,18 +1244,18 @@
 	.split-grid,
 	.faq-grid {
 		display: grid;
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-lg);
 		align-items: start;
 	}
 
 	@media (min-width: 1024px) {
 		.split-grid {
-			grid-template-columns: 5fr 7fr;
+			grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
 		}
 
 		.faq-grid {
-			grid-template-columns: 4fr 8fr;
+			grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
 		}
 	}
 
@@ -1299,7 +1299,7 @@
 	/* Privacy summary */
 	.privacy-grid {
 		display: grid;
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-md);
 	}
 
@@ -1318,7 +1318,7 @@
 
 	.privacy-icon {
 		width: 36px;
-		height: 36px;
+		min-height: 36px;
 		border-radius: var(--radius-md);
 		background-color: color-mix(in srgb, var(--color-primary) 12%, transparent);
 		color: var(--color-primary);

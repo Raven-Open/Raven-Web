@@ -160,7 +160,7 @@
 		display: grid;
 		place-items: center;
 		width: 48px;
-		height: 48px;
+		min-height: 48px;
 		border-radius: var(--radius-full);
 		background-color: var(--color-surface-container-high);
 		color: var(--color-primary);

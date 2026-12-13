@@ -202,6 +202,25 @@
 		}
 	}
 
+	// iOS/iPadOS ignore interactive-widget, so lift the sticky Save bar above the keyboard ourselves.
+	$effect(() => {
+		const vv = window.visualViewport;
+		if (!vv) return;
+		const root = document.documentElement;
+		const update = () => {
+			const inset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+			root.style.setProperty('--keyboard-inset', `${Math.round(inset)}px`);
+		};
+		update();
+		vv.addEventListener('resize', update);
+		vv.addEventListener('scroll', update);
+		return () => {
+			vv.removeEventListener('resize', update);
+			vv.removeEventListener('scroll', update);
+			root.style.removeProperty('--keyboard-inset');
+		};
+	});
+
 	$effect(() => {
 		const c = courseId;
 		const w = workId;
@@ -681,6 +700,13 @@
 							</button>
 						{/if}
 					</div>
+					<!-- Touch devices and narrow screens: only Cancel and Save ride above the keyboard. -->
+					<div class="foot-actions">
+						<button type="button" class="btn btn-secondary" onclick={cancelEdit} disabled={saving}>Cancel</button>
+						<button type="submit" class="btn btn-primary" form="edit-form" disabled={saving}>
+							{saving ? 'Saving…' : 'Save'}
+						</button>
+					</div>
 				{/if}
 			</section>
 		</div>
@@ -796,7 +822,7 @@
 		align-items: center;
 		justify-content: center;
 		width: 36px;
-		height: 36px;
+		min-height: 36px;
 		border: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-md);
 		background-color: var(--color-card);
@@ -812,7 +838,7 @@
 	@media (max-width: 767px) {
 		.pencil {
 			width: 44px;
-			height: 44px;
+			min-height: 44px;
 		}
 	}
 
@@ -946,6 +972,41 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-sm);
+	}
+
+	.foot-actions {
+		display: none;
+		justify-content: flex-end;
+		gap: var(--space-sm);
+	}
+
+	/* On phones, tablets and any touch device (iPad landscape included) the top Save is
+	   replaced by a sticky one, kept above the bottom nav and the on-screen keyboard. */
+	[form='edit-form']:is(input, textarea) {
+		scroll-margin-bottom: 160px;
+	}
+
+	@media (max-width: 1023px), (pointer: coarse) {
+		.head-actions {
+			display: none;
+		}
+
+		.foot-actions {
+			display: flex;
+			position: sticky;
+			bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + var(--keyboard-inset, 0px));
+			z-index: 5;
+			padding: var(--space-sm) 0;
+			border-top: 1px solid var(--color-outline-variant);
+			background-color: var(--color-card);
+		}
+	}
+
+	/* Wide touch screens (iPad landscape) have no bottom nav. */
+	@media (min-width: 1024px) and (pointer: coarse) {
+		.foot-actions {
+			bottom: calc(env(safe-area-inset-bottom) + var(--keyboard-inset, 0px));
+		}
 	}
 
 	.share {

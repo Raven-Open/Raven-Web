@@ -84,7 +84,7 @@
 
 	.auth-header {
 		width: 100%;
-		height: 56px;
+		min-height: 56px;
 		padding: 0 var(--space-md);
 		display: flex;
 		align-items: center;
@@ -188,7 +188,7 @@
 
 	@media (min-width: 640px) {
 		.auth-header {
-			height: 64px;
+			min-height: 64px;
 			padding: 0 var(--space-lg);
 		}
 
