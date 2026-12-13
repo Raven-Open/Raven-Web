@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate } from '$app/navigation';
+	import { clearBackRestore, markBackRestore, saveScroll } from '$lib/navigation/restore';
 	import { accentVar } from '$lib/classes/accent';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
@@ -176,7 +177,28 @@
 		uiStore.saveSidebarWidth();
 	}
 
-	afterNavigate(() => (switcherOpen = false));
+	function currentScrollKey(): string {
+		return page.url.pathname + page.url.search;
+	}
+
+	// Scroll is saved only when leaving a page or hiding the tab (never per frame, so a
+	// short skeleton page can't overwrite the real offset), and restored once, only on Back.
+	function onWindowVisibilityChange() {
+		if (typeof document === 'undefined') return;
+		if (document.visibilityState === 'hidden') saveScroll(currentScrollKey(), window.scrollY);
+	}
+
+	beforeNavigate(({ from, to, type }) => {
+		if (typeof window !== 'undefined' && from?.url) {
+			saveScroll(from.url.pathname + from.url.search, window.scrollY);
+		}
+		if (type === 'popstate' && to?.url) markBackRestore(to.url.pathname + to.url.search);
+		else clearBackRestore();
+	});
+
+	afterNavigate(() => {
+		switcherOpen = false;
+	});
 
 	function onWindowClick(event: MouseEvent) {
 		if (switcherOpen && switcherEl && !event.composedPath().includes(switcherEl)) switcherOpen = false;
@@ -273,7 +295,10 @@
 	onkeydown={onWindowKeydown}
 	ononline={() => ((online = true), (now = Date.now()))}
 	onoffline={() => ((online = false), (now = Date.now()))}
+	onpagehide={() => saveScroll(currentScrollKey(), window.scrollY)}
 />
+
+<svelte:document onvisibilitychange={onWindowVisibilityChange} />
 
 {#snippet icon(name: IconName)}
 	<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
@@ -310,6 +335,8 @@
 		class="nav-link"
 		class:active
 		aria-current={active ? 'page' : undefined}
+		data-sveltekit-preload-data="hover"
+		data-sveltekit-preload-code="viewport"
 		title={collapsed ? item.label + (item.soon ? ' (coming soon)' : '') : undefined}
 	>
 		<span class="nav-icon">{@render icon(item.icon)}</span>
@@ -336,7 +363,7 @@
 	<aside class="sidebar" aria-label="Sidebar" bind:offsetWidth={sidebarPx}>
 		<div class="sidebar-top">
 			<div class="brand-row">
-				<a href="/classes" class="brand" aria-label="Raven, go to classes">
+				<a href="/classes" class="brand" data-sveltekit-preload-data="hover" aria-label="Raven, go to classes">
 					<RavenMark size={28} />
 					<span class="brand-name nav-label">Raven</span>
 				</a>
@@ -373,7 +400,7 @@
 			{/if}
 			{@render sidebarLink(settingsItem)}
 			{#if email}
-				<a href="/settings" class="profile" title={email}>
+				<a href="/settings" class="profile" data-sveltekit-preload-data="hover" title={email}>
 					<span class="avatar" aria-hidden="true">{userName.charAt(0).toUpperCase()}</span>
 					<span class="profile-text nav-label">
 						<span class="profile-name">{userName}</span>
@@ -411,7 +438,7 @@
 		<header class="topbar">
 			<div class="topbar-left">
 				{#if trail.length === 1}
-					<a href="/classes" class="mobile-brand" aria-label="Raven, go to classes">
+					<a href="/classes" class="mobile-brand" data-sveltekit-preload-data="hover" aria-label="Raven, go to classes">
 						<RavenMark size={26} />
 					</a>
 					<h1 class="topbar-title">{trail[0].label}</h1>
@@ -439,7 +466,7 @@
 												<ul class="switcher-menu">
 													{#each switchable as c (c.id)}
 														<li>
-															<a href={classHref(c.id)} aria-current={c.id === page.params.id ? 'page' : undefined}>
+															<a href={classHref(c.id)} data-sveltekit-preload-data="hover" aria-current={c.id === page.params.id ? 'page' : undefined}>
 																<span class="crumb-dot" style:background-color={accentVar(c.name)} aria-hidden="true"></span>
 																<span>{c.name}</span>
 															</a>
@@ -449,7 +476,7 @@
 											{/if}
 										</div>
 									{:else if crumb.href}
-										<a href={crumb.href} class="crumb">{@render crumbText(crumb)}</a>
+										<a href={crumb.href} class="crumb" data-sveltekit-preload-data="hover">{@render crumbText(crumb)}</a>
 									{:else if crumbIsHeading}
 										<h1 class="crumb current">{@render crumbText(crumb)}</h1>
 									{:else}
@@ -494,7 +521,13 @@
 			{#each mobileNav as item (item.href)}
 				{@const active = isActive(item.href)}
 				<li>
-					<a href={item.href} class:active aria-current={active ? 'page' : undefined}>
+					<a
+						href={item.href}
+						class:active
+						aria-current={active ? 'page' : undefined}
+						data-sveltekit-preload-data="hover"
+						data-sveltekit-preload-code="viewport"
+					>
 						{@render icon(item.icon)}
 						<span>{item.label}</span>
 					</a>

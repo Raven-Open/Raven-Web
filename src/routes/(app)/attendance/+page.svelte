@@ -5,6 +5,8 @@
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { accentVar } from '$lib/classes/accent';
 	import { formatDate, formatPercent } from '$lib/format';
+	import Skeleton from '$lib/components/Skeleton.svelte';
+	import { restoreScrollOnBack } from '$lib/navigation/restore';
 
 	let data = $state<AttendanceResponse | null>(null);
 	let loading = $state(true);
@@ -41,6 +43,11 @@
 
 	$effect(() => {
 		void load(null);
+	});
+
+	$effect(() => {
+		if (!data) return;
+		restoreScrollOnBack('/attendance');
 	});
 
 	type Tone = 'absent' | 'tardy' | 'excused' | 'other';
@@ -91,7 +98,17 @@
 			<div><button type="button" class="btn btn-secondary" onclick={() => load(termChoice)}>Try again</button></div>
 		</div>
 	{:else if loading && !data}
-		<p class="type-body muted" role="status">Loading attendance…</p>
+		<div class="att-skeleton" aria-label="Loading attendance">
+			<div class="summary">
+				<Skeleton variant="card" count={1} label="Loading attendance summary" />
+				<Skeleton variant="card" count={1} label="Loading tardies" />
+				<Skeleton variant="card" count={1} label="Loading attendance rate" />
+			</div>
+			<div class="columns">
+				<Skeleton variant="row" count={5} label="Loading attendance records" />
+				<Skeleton variant="table" count={4} label="Loading attendance by class" />
+			</div>
+		</div>
 	{:else if data && !hasData}
 		<section class="card empty" aria-labelledby="empty-h">
 			<h2 id="empty-h" class="type-title">No attendance records</h2>
@@ -206,6 +223,12 @@
 
 <style>
 	.att-page {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-md);
+	}
+
+	.att-skeleton {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-md);

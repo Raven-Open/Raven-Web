@@ -6,6 +6,7 @@
 	import { announcementsKey } from '$lib/classroom/cache';
 	import { formatDateTime } from '$lib/format';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
+	import Skeleton from '$lib/components/Skeleton.svelte';
 	import MaterialsList from './MaterialsList.svelte';
 	import { safeHttpUrl } from './helpers';
 
@@ -63,7 +64,7 @@
 </script>
 
 {#if loading && !data}
-	<p class="type-body muted" role="status">Loading announcements…</p>
+	<Skeleton variant="card" count={3} label="Loading announcements" />
 {:else if error || notice}
 	<section class="card stack">
 		<h2 class="type-title">Announcements aren't available right now</h2>

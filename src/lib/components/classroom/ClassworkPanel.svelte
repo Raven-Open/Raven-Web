@@ -7,6 +7,8 @@
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import FilterMenu from '$lib/components/FilterMenu.svelte';
 	import LinkedScoreBadge from '$lib/components/matching/LinkedScoreBadge.svelte';
+	import Skeleton from '$lib/components/Skeleton.svelte';
+	import { saveOpenAssignment } from '$lib/navigation/restore';
 	import type { SvAssignmentSummary } from '$lib/api/matching';
 	import { formatDateTime, formatPoints } from '$lib/format';
 	import {
@@ -113,7 +115,7 @@
 {/snippet}
 
 {#if loading && !data}
-	<p class="type-body muted" role="status">Loading classwork…</p>
+	<Skeleton variant="row" count={5} label="Loading classwork" />
 {:else if error || notice}
 	<section class="card stack">
 		<h2 class="type-title">Classwork isn't available right now</h2>
@@ -193,7 +195,12 @@
 											</div>
 										{/if}
 									{:else}
-										<a class="item" href={`/classes/${encodeURIComponent(courseId)}/assignments/${encodeURIComponent(item.id)}`}>
+										<a
+											class="item"
+											href={`/classes/${encodeURIComponent(courseId)}/assignments/${encodeURIComponent(item.id)}`}
+											data-sveltekit-preload-data="hover"
+											onclick={() => saveOpenAssignment(courseId, item.id)}
+										>
 											{@render itemBody(item, due, overdue, sub, false)}
 										</a>
 									{/if}

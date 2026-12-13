@@ -17,6 +17,7 @@
 	import NotificationsControl from '$lib/components/NotificationsControl.svelte';
 	import ThemeSwitcher from '$lib/components/ThemeSwitcher.svelte';
 	import Modal from '$lib/components/Modal.svelte';
+	import Skeleton from '$lib/components/Skeleton.svelte';
 
 	let sessions = $state<SessionInfo[]>([]);
 	let loading = $state(true);
@@ -204,10 +205,8 @@
 		<p class="field-hint status-note" role="status">{status}</p>
 	{/if}
 
-	{#if loading}
-		<div class="card">
-			<p class="type-body" role="status">Loading…</p>
-		</div>
+	{#if loading && !authStore.user}
+		<Skeleton variant="card" count={3} label="Loading settings" />
 	{:else if authStore.user}
 		<section class="card stack" aria-labelledby="account-h">
 			<h2 id="account-h" class="type-subtitle">Account</h2>
@@ -277,15 +276,15 @@
 				</SettingsStatus>
 			</div>
 			{#if classroom?.connected}
-				<a href="/settings/classroom" class="btn btn-secondary btn-sm">
+				<a href="/settings/classroom" data-sveltekit-preload-data="hover" class="btn btn-secondary btn-sm">
 					Manage<span class="sr-only"> Google Classroom</span>
 				</a>
 			{:else if isDev}
-				<a href="/settings/classroom" class="btn btn-dev btn-sm">
+				<a href="/settings/classroom" data-sveltekit-preload-data="hover" class="btn btn-dev btn-sm">
 					Set up<span class="sr-only"> Google Classroom</span>
 				</a>
 			{:else}
-				<a href="/settings/classroom" class="btn btn-secondary btn-sm desktop-only">
+				<a href="/settings/classroom" data-sveltekit-preload-data="hover" class="btn btn-secondary btn-sm desktop-only">
 					Set up<span class="sr-only"> Google Classroom</span>
 				</a>
 				<button type="button" class="btn btn-secondary btn-sm mobile-only" disabled>
@@ -303,7 +302,7 @@
 					{studentVueStore.workerNeedsRelogin ? 'Sync paused' : 'Connected'}
 				</SettingsStatus>
 			</div>
-			<a href="/settings/studentvue" class="btn btn-secondary btn-sm">
+			<a href="/settings/studentvue" data-sveltekit-preload-data="hover" class="btn btn-secondary btn-sm">
 				Manage<span class="sr-only"> StudentVUE</span>
 			</a>
 		</section>
@@ -400,7 +399,7 @@
 							{s.label}
 						</button>
 					{/each}
-					<a href="/onboarding/studentvue?restart" class="btn btn-dev">Restart onboarding</a>
+					<a href="/onboarding/studentvue?restart" data-sveltekit-preload-data="tap" class="btn btn-dev">Restart onboarding</a>
 					<button type="button" class="btn btn-dev" disabled={devBusy} onclick={() => runDev('Show Next steps again', resetNextSteps)}>
 						Show Next steps again
 					</button>

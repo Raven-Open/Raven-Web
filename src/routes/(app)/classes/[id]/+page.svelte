@@ -15,6 +15,8 @@
 	} from '$lib/api/matching';
 	import SuggestionsButton from '$lib/components/matching/SuggestionsButton.svelte';
 	import { lastTab, rememberTab, type ClassTab } from '$lib/classes/lastTab';
+	import { readClassTab, restoreScrollOnBack, saveClassTab } from '$lib/navigation/restore';
+	import Skeleton from '$lib/components/Skeleton.svelte';
 	import {
 		getCourseGrades,
 		type CourseGradesResponse,
@@ -108,7 +110,10 @@
 
 	async function load(id: string, period: string | null) {
 		const token = ++loadToken;
-		loading = true;
+		// Read before the request: a reply that lands after an account switch isn't cached for the new student.
+		const cacheEpoch = studentVueStore.cacheEpoch();
+		const hadData = data !== null;
+		loading = !hadData;
 		loadError = null;
 		notFound = false;
 		try {
@@ -117,9 +122,12 @@
 			data = res;
 			periodChoice = res.active_period_gu;
 			newCategory = res.categories[0]?.id ?? '';
+			if (!period) studentVueStore.cacheDetail(id, res, cacheEpoch);
 		} catch (err) {
 			if (token !== loadToken) return;
 			if (await redirectIfUnauthorized(err)) return;
+			// Keep cached data visible if a background refresh fails (DESIGN.md §8).
+			if (hadData) return;
 			data = null;
 			if (err instanceof ApiError && err.status === 404) notFound = true;
 			else loadError = errorMessage(err, 'Could not load this class.');
@@ -133,9 +141,17 @@
 		if (!id) return;
 		resetHypothetical(false);
 		hypoOn = false;
-		tab = lastTab(id) ?? 'grades';
+		tab = readClassTab(id) ?? lastTab(id) ?? 'grades';
 		filter = 'all';
-		data = null;
+		const cached = studentVueStore.getCachedDetail(id);
+		data = cached;
+		if (cached) {
+			periodChoice = cached.active_period_gu;
+			newCategory = cached.categories[0]?.id ?? '';
+			loading = false;
+		} else {
+			periodChoice = null;
+		}
 		gcCourse = null;
 		classworkSeen = false;
 		announcementsSeen = false;
@@ -147,8 +163,11 @@
 
 	/** Works out whether this is a Classroom-only class before asking for StudentVUE grades. */
 	async function start(id: string) {
-		if (!studentVueStore.loaded) {
-			loading = true;
+		// The cached course list is enough to tell a Classroom class from a StudentVUE one; the
+		// layout refreshes it in the background. Only wait when this class isn't in it.
+		const known = studentVueStore.hasCachedData && studentVueStore.courses.some((c) => c.id === id);
+		if (!studentVueStore.loaded && !known) {
+			if (!data) loading = true;
 			try {
 				await studentVueStore.refresh();
 			} catch (err) {
@@ -161,7 +180,7 @@
 		if (isClassroomCourse(course)) {
 			++loadToken;
 			gcCourse = course ?? null;
-			const saved = lastTab(id);
+			const saved = readClassTab(id) ?? lastTab(id);
 			tab = saved && saved !== 'grades' ? saved : 'classwork';
 			loading = false;
 			loadError = null;
@@ -170,6 +189,11 @@
 		}
 		await load(id, null);
 	}
+
+	$effect(() => {
+		if (!courseId || (!data && !gcCourse)) return;
+		restoreScrollOnBack(page.url.pathname + page.url.search);
+	});
 
 	let lastSyncVersion = studentVueStore.syncVersion;
 	$effect(() => {
@@ -587,6 +611,7 @@
 
 	function selectTab(id: TabId) {
 		tab = id;
+		saveClassTab(courseId, id);
 		rememberTab(courseId, id);
 	}
 
@@ -740,7 +765,7 @@
 
 
 {#if loading && !data && !gcCourse}
-	<p class="type-body muted" role="status">Loading your class…</p>
+	<Skeleton variant="detail" count={6} label="Loading class" />
 {:else if notFound}
 	<section class="card empty">
 		<h1 class="type-headline">Class not found</h1>

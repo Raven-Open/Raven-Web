@@ -22,6 +22,8 @@
 	import { classOptions, filterPeriods, type PeriodFilter } from '$lib/flextime/helpers';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
+	import Skeleton from '$lib/components/Skeleton.svelte';
+	import { restoreScrollOnBack } from '$lib/navigation/restore';
 
 	let status = $state<MingaStatus | null>(null);
 	let statusError = $state<string | null>(null);
@@ -139,6 +141,11 @@
 	onMount(() => void load());
 
 	$effect(() => {
+		if (!periods) return;
+		restoreScrollOnBack('/flextime');
+	});
+
+	$effect(() => {
 		if (!status?.connected) return;
 		uiStore.pageFooter = {
 			note: status.email ? `Minga account: ${status.email}` : 'Minga is connected.',
@@ -185,7 +192,13 @@
 	{/if}
 	{#if !status}
 		{#if !statusError}
-			<p class="type-body muted" role="status">Loading FlexTime…</p>
+			<div class="flex-skeleton">
+				<div class="flex-skeleton-summary">
+					<Skeleton variant="card" count={1} label="Loading FlexTime summary" />
+					<Skeleton variant="card" count={1} label="Loading FlexTime status" />
+				</div>
+				<Skeleton variant="row" count={4} label="Loading FlexTime schedule" />
+			</div>
 		{/if}
 	{:else}
 		{#if !status.connected || status.needs_relogin}
@@ -234,7 +247,7 @@
 					{#if defaultError}
 						{@render failed(defaultError, () => void loadDefault())}
 					{:else}
-						<p class="type-body-sm muted note" role="status">Loading…</p>
+						<Skeleton variant="line" count={2} label="Loading default setup" />
 					{/if}
 				</section>
 			{/if}
@@ -252,7 +265,7 @@
 			{/if}
 			{#if !periods}
 				{#if !periodsError}
-					<p class="type-body-sm muted note" role="status">Loading your schedule…</p>
+					<Skeleton variant="row" count={3} label="Loading schedule" />
 				{/if}
 			{:else if periods.length === 0}
 				<p class="type-body-sm muted note">No FlexTime in the next two weeks.</p>
@@ -298,6 +311,18 @@
 		max-width: 1040px;
 		margin: 0 auto;
 		min-width: 0;
+	}
+
+	.flex-skeleton {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-md);
+	}
+
+	.flex-skeleton-summary {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: var(--space-sm);
 	}
 
 	h2,
