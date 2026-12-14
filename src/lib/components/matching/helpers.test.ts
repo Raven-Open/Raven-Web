@@ -5,13 +5,15 @@ import {
 	coursePairKey,
 	groupCourses,
 	pointsLabel,
+	rankAssignmentCandidates,
+	rankSvForGc,
 	reasonLabel,
 	scoreFlags,
 	scoreParts,
 	splitReasons,
 	svCourseMeta
 } from './helpers.ts';
-import type { CourseMatchingResponse, SvAssignmentSummary } from '../../api/matching.ts';
+import type { AssignmentMatchingResponse, CourseMatchingResponse, SvAssignmentSummary } from '../../api/matching.ts';
 
 const sv = (id: string) => ({
 	id,
@@ -148,4 +150,97 @@ test('scoreFlags: excused wins over missing', () => {
 	assert.deepEqual(scoreFlags({ ...summary, is_missing: true, is_excused: true }), [
 		{ label: 'Excused', error: false }
 	]);
+});
+
+test('groupCourses ranks available Classroom classes by descending score with alphabetical tie-break', () => {
+	const gA = { ...gc('gA'), name: 'Alpha' };
+	const gB = { ...gc('gB'), name: 'Beta' };
+	const gC = { ...gc('gC'), name: 'Gamma' };
+	const gD = { ...gc('gD'), name: 'Delta' };
+	const resp: CourseMatchingResponse = {
+		sv_courses: [sv('s1')],
+		gc_courses: [gC, gA, gB, gD],
+		links: [],
+		suggestions: [{ sv_course_id: 's1', gc_course_id: 'gB', score: 0.7, reasons: [] }],
+		rejections: [],
+		pair_scores: {
+			's1|gD': 0.9,
+			's1|gC': 0.2
+		}
+	};
+	const { groups } = groupCourses(resp);
+	// gD (0.9) > gB (0.7 from suggestion) > gC (0.2) > gA (0.0)
+	assert.deepEqual(
+		groups[0].available.map((c) => c.id),
+		['gD', 'gB', 'gC', 'gA']
+	);
+
+	// Tie-break alphabetically when scores match
+	const tied: CourseMatchingResponse = {
+		...resp,
+		suggestions: [],
+		pair_scores: { 's1|gC': 0.5, 's1|gA': 0.5 }
+	};
+	assert.deepEqual(
+		groupCourses(tied).groups[0].available.map((c) => c.name),
+		['Alpha', 'Gamma', 'Beta', 'Delta']
+	);
+});
+
+test('rankSvForGc sorts descending by pair_scores/suggestions then name', () => {
+	const sA = { ...sv('sA'), name: 'Art' };
+	const sB = { ...sv('sB'), name: 'Biology' };
+	const sC = { ...sv('sC'), name: 'Chemistry' };
+	const resp: CourseMatchingResponse = {
+		sv_courses: [sC, sB, sA],
+		gc_courses: [gc('g1')],
+		links: [],
+		suggestions: [{ sv_course_id: 'sA', gc_course_id: 'g1', score: 0.6, reasons: [] }],
+		rejections: [],
+		pair_scores: { 'sC|g1': 0.85, 'sB|g1': 0.6 }
+	};
+	// sC (0.85) > sA (0.6, 'Art') > sB (0.6, 'Biology')
+	assert.deepEqual(
+		rankSvForGc('g1', [sC, sB, sA], resp).map((c) => c.id),
+		['sC', 'sA', 'sB']
+	);
+});
+
+test('rankAssignmentCandidates sorts descending by pair_scores/suggestions then label', () => {
+	const items = [
+		{ id: 'sv3', label: 'Zebra HW' },
+		{ id: 'sv1', label: 'Alpha Quiz' },
+		{ id: 'sv2', label: 'Beta Lab' },
+		{ id: 'sv4', label: 'Delta Essay' }
+	];
+	const matching: AssignmentMatchingResponse = {
+		course_id: 'c1',
+		linked_courses: [],
+		links: [],
+		suggestions: [
+			{
+				sv_course_id: 'sc',
+				sv_assignment_id: 'sv2',
+				sv_name: 'Beta Lab',
+				sv_due_date: null,
+				sv_points_possible: null,
+				gc_course_id: 'gc',
+				gc_coursework_id: 'w1',
+				gc_title: 'Lab',
+				gc_due_at: null,
+				gc_max_points: null,
+				score: 0.75,
+				reasons: []
+			}
+		],
+		pair_scores: {
+			'sv3|w1': 0.9,
+			'sv4|w1': 0.75
+		}
+	};
+	// sv3 (0.9) > sv2 (0.75, 'Beta Lab') > sv4 (0.75, 'Delta Essay') > sv1 (0.0)
+	assert.deepEqual(
+		rankAssignmentCandidates('w1', items, matching).map((c) => c.id),
+		['sv3', 'sv2', 'sv4', 'sv1']
+	);
 });

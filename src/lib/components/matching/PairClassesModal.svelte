@@ -15,6 +15,7 @@
 	import {
 		coursePairKey,
 		groupCourses,
+		rankSvForGc,
 		svCourseMeta
 	} from './helpers';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
@@ -357,7 +358,7 @@
 									onchange={(e) => linkClassroomOnly(e, gc)}
 								>
 									<option value="">Link to…</option>
-									{#each unlinkedSv as sv (sv.id)}
+									{#each data ? rankSvForGc(gc.id, unlinkedSv, data) : unlinkedSv as sv (sv.id)}
 										<option value={sv.id}>{sv.name}{sv.period ? ` (P${sv.period})` : ''}</option>
 									{/each}
 								</select>

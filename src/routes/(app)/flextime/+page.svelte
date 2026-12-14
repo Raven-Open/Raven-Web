@@ -214,6 +214,13 @@
 		restoreScrollOnBack('/flextime');
 	});
 
+	function isValidIsoDate(value: string): boolean {
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+		const [y, m, d] = value.split('-').map(Number);
+		const date = new Date(Date.UTC(y, m - 1, d));
+		return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+	}
+
 	function clearPickParam() {
 		try {
 			const url = new URL(page.url);
@@ -226,7 +233,24 @@
 
 	$effect(() => {
 		if (!pickDate || pickDate === handledPick) return;
-		if (!status?.connected || status.needs_relogin) return;
+		if (!isValidIsoDate(pickDate)) {
+			handledPick = pickDate;
+			clearPickParam();
+			uiStore.showToast({ message: "Couldn't find that FlexTime day." });
+			return;
+		}
+		if (!status) return;
+		if (!status.connected || status.needs_relogin) {
+			if (syncing) return;
+			handledPick = pickDate;
+			clearPickParam();
+			uiStore.showToast({
+				message: status.needs_relogin
+					? 'Reconnect Minga to pick a FlexTime class.'
+					: 'Connect Minga to pick a FlexTime class.'
+			});
+			return;
+		}
 		if (!periods) return;
 		const matched = periods.find((p) => p.date === pickDate || p.date?.startsWith(pickDate));
 		if (matched) {
@@ -236,6 +260,7 @@
 		} else if (liveLoaded && !syncing) {
 			handledPick = pickDate;
 			clearPickParam();
+			uiStore.showToast({ message: 'No open FlexTime period for that day.' });
 		}
 	});
 

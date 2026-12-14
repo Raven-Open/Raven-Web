@@ -3,6 +3,15 @@ import { apiRequest } from './client';
 /** Where a due item falls, by the school's (Pacific) calendar date. */
 export type DueBucket = 'overdue' | 'today' | 'tomorrow' | 'later';
 
+/** Backend's probabilistic read on whether an item is a test, plus this student's own vote. */
+export interface TestSignalDto {
+	is_test: boolean;
+	base_is_test: boolean;
+	modal_mode: 'not_a_test' | 'ask_is_test';
+	user_vote: -1 | 1 | null;
+	category_match: boolean;
+}
+
 /**
  * One assignment on Today / Due, merged across StudentVUE (`sv`) and Classroom
  * (`gc`): a linked pair is one item with both sources. Never carries a score or a
@@ -15,6 +24,8 @@ export interface MergedDueItem {
 	course_id: string;
 	class_name: string;
 	title: string;
+	/** The gradebook category (StudentVUE), when known. */
+	category_name?: string | null;
 	/** RFC 3339 (Classroom) or `YYYY-MM-DD` (StudentVUE only); null when undated. */
 	due_at: string | null;
 	bucket: DueBucket;
@@ -79,6 +90,8 @@ export interface TodayResponse {
 	sources_status: TodaySourcesStatus;
 	/** Item ids the student (or others) marked "not a test". */
 	not_a_test_ids?: string[];
+	/** Per-item test signals keyed by item id. */
+	test_signals?: Record<string, TestSignalDto>;
 }
 
 /** `GET /api/v1/today`: due work, missing work and FlexTime in one request. */
@@ -86,12 +99,17 @@ export function getToday(signal?: AbortSignal): Promise<TodayResponse> {
 	return apiRequest('/api/v1/today', { signal });
 }
 
-/** `POST /api/v1/today/not-a-test`: removes the Test label from an item. */
-export function markNotATest(itemId: string): Promise<void> {
-	return apiRequest('/api/v1/today/not-a-test', { method: 'POST', body: { item_id: itemId } });
+/** `POST /api/v1/today/not-a-test`: `1` = it is a test, `-1` = it is not. */
+export function voteTestItem(itemId: string, vote: -1 | 1): Promise<void> {
+	return apiRequest('/api/v1/today/not-a-test', { method: 'POST', body: { item_id: itemId, vote } });
 }
 
-/** `DELETE /api/v1/today/not-a-test`: restores the Test label. */
+/** Removes the Test label from an item (a `-1` vote). */
+export function markNotATest(itemId: string): Promise<void> {
+	return voteTestItem(itemId, -1);
+}
+
+/** `DELETE /api/v1/today/not-a-test`: removes this student's own vote. */
 export function undoNotATest(itemId: string): Promise<void> {
 	return apiRequest('/api/v1/today/not-a-test', { method: 'DELETE', body: { item_id: itemId } });
 }

@@ -1,33 +1,57 @@
-/** Remembers which tab each class was left on (per device). */
+/** Remembers the one class tab last used on this device (not per class). */
 
 export type ClassTab = 'grades' | 'classwork' | 'announcements';
 
-const KEY = 'raven-class-tabs';
-/** The tab used most recently in any class, for classes not opened before. */
-const ANY = '*';
+const KEY = 'raven-class-tab:v1';
+/** Older builds stored a per-class map; its `*` entry held the most recent tab. */
+const LEGACY_KEY = 'raven-class-tabs';
+const LEGACY_ANY = '*';
 
 function isTab(value: unknown): value is ClassTab {
 	return value === 'grades' || value === 'classwork' || value === 'announcements';
 }
 
-function read(): Record<string, unknown> {
+function defaultStorage(): Storage | null {
 	try {
-		const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-		return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+		return typeof localStorage === 'undefined' ? null : localStorage;
 	} catch {
-		return {};
+		return null;
 	}
 }
 
-export function lastTab(courseId: string): ClassTab | null {
-	const saved = read();
-	const value = saved[courseId] ?? saved[ANY];
-	return isTab(value) ? value : null;
+function readLegacy(storage: Storage): ClassTab | null {
+	try {
+		const parsed: unknown = JSON.parse(storage.getItem(LEGACY_KEY) ?? '{}');
+		const value =
+			parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>)[LEGACY_ANY] : null;
+		return isTab(value) ? value : null;
+	} catch {
+		return null;
+	}
 }
 
-export function rememberTab(courseId: string, tab: ClassTab): void {
+/** The device-wide last tab; the course id is accepted for backward compatibility and ignored. */
+export function lastTab(_courseId?: string, storage: Storage | null = defaultStorage()): ClassTab | null {
+	if (!storage) return null;
 	try {
-		localStorage.setItem(KEY, JSON.stringify({ ...read(), [courseId]: tab, [ANY]: tab }));
+		const value = storage.getItem(KEY);
+		if (isTab(value)) return value;
+	} catch {
+		return null;
+	}
+	return readLegacy(storage);
+}
+
+/** Accepts `(tab)` or the older `(courseId, tab)`; either way one global tab is stored. */
+export function rememberTab(
+	courseIdOrTab: string,
+	maybeTab?: ClassTab,
+	storage: Storage | null = defaultStorage()
+): void {
+	const tab = maybeTab ?? courseIdOrTab;
+	if (!isTab(tab) || !storage) return;
+	try {
+		storage.setItem(KEY, tab);
 	} catch {
 		// The choice just isn't remembered.
 	}

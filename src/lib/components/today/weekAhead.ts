@@ -6,13 +6,20 @@
  * carries grades, scores, or percentages (honoring #24).
  */
 
+/** The part of the backend `TestSignalDto` this module reads (kept structural so no `$lib` import is needed). */
+export type TestSignalLike = { is_test: boolean };
+
 export const SCHOOL_TIME_ZONE = 'America/Los_Angeles';
 
 const ASSESSMENT_RE = /\b(test|exam|midterm|final|quiz|assessment)\b/i;
 
 /** Prep, homework and practice items that merely mention a test word are not tests. */
 const NOT_ASSESSMENT_RE =
-	/\b(hw|homework|practice|study\s*guide|prep|worksheet|packet|corrections?|warmup|warm-up|outline|sample)\b|\b(test|exam|midterm|final|quiz|assessment)\s+(review|notes)\b/i;
+	/\b(hw|homework|practice|worksheet|ws|study\s*guide|prep|packet|pre-?lab|corrections?|re-?do|extra\s+credit|syllabus|warm-?up|outline|sample)\b|\b(test|exam|midterm|final|quiz|assessment)\s+(review|notes)\b/i;
+
+/** Mirrors the backend: gradebook categories that mean a test. */
+const TEST_CATEGORY_RE = /\b(tests?|quizzes|quiz|exams?|assessments?|midterms?|finals?)\b/i;
+const NOT_TEST_CATEGORY_RE = /\b(corrections?|practice|review|prep)\b|study\s+guide/i;
 
 const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -38,6 +45,7 @@ const fullDateFormatter = new Intl.DateTimeFormat('en-US', {
 export interface WeekAheadItemLike {
 	id?: string;
 	title: string;
+	category_name?: string | null;
 	due_at: string | null;
 }
 
@@ -70,6 +78,27 @@ export interface WeekAheadResult {
 export function isAssessmentTitle(title: string): boolean {
 	if (NOT_ASSESSMENT_RE.test(title)) return false;
 	return ASSESSMENT_RE.test(title);
+}
+
+/** True when a gradebook category name means tests/quizzes/exams (not corrections, practice, review). */
+export function isTestCategoryName(cat: string | null | undefined): boolean {
+	if (!cat) return false;
+	if (NOT_TEST_CATEGORY_RE.test(cat)) return false;
+	return TEST_CATEGORY_RE.test(cat);
+}
+
+/**
+ * Whether an item shows the Test label. The backend's signal wins, then the student's local
+ * "not a test" list, then the category and title heuristics.
+ */
+export function isEffectiveTest(
+	item: { id?: string; title: string; category_name?: string | null },
+	testSignals?: Record<string, TestSignalLike> | null,
+	notATestIds?: ReadonlySet<string> | null
+): boolean {
+	if (item.id && testSignals && item.id in testSignals) return testSignals[item.id].is_test;
+	if (item.id && notATestIds?.has(item.id)) return false;
+	return isTestCategoryName(item.category_name) || isAssessmentTitle(item.title);
 }
 
 /** Extracts a `YYYY-MM-DD` key in school-local time; date-only strings stay unshifted. */
@@ -138,7 +167,8 @@ export function formatDaySummary(tests: number, total: number): string {
 export function buildWeekAhead(
 	items: readonly WeekAheadItemLike[],
 	nowIso?: string,
-	notATestIds?: ReadonlySet<string>
+	notATestIds?: ReadonlySet<string>,
+	testSignals?: Record<string, TestSignalLike> | null
 ): WeekAheadResult {
 	const startKey =
 		(nowIso ? toSchoolDateKey(nowIso) : null) ?? schoolDateFormatter.format(new Date());
@@ -158,7 +188,7 @@ export function buildWeekAhead(
 		if (!bucket) continue;
 		bucket.total += 1;
 		totalItems += 1;
-		if (isAssessmentTitle(item.title) && !(item.id && notATestIds?.has(item.id))) {
+		if (isEffectiveTest(item, testSignals, notATestIds)) {
 			bucket.tests += 1;
 			const title = item.title.trim();
 			if (title) bucket.testTitles.push(title);

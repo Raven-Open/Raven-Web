@@ -2,14 +2,14 @@
 	import { untrack } from 'svelte';
 	import { getAttendance, type AttendanceResponse } from '$lib/api/studentvue';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { resolveClassColorVar, resolveClassColorVarByName } from '$lib/styles/classColors';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { formatDate, formatPercent } from '$lib/format';
 	import {
 		aggregateAttendanceByClass,
-		buildUnverifiedWatchList,
-		classifyAttendanceMark
+		buildUnverifiedWatchList
 	} from '$lib/attendance/helpers';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -35,6 +35,10 @@
 		} catch (err) {
 			if (mine !== token) return;
 			if (await redirectIfUnauthorized(err)) return;
+			if (data) {
+				uiStore.showStaleToast("Couldn't refresh attendance — showing saved copy.");
+				return;
+			}
 			loadError = errorMessage(err, 'Could not load attendance.');
 		} finally {
 			if (mine === token) loading = false;
@@ -58,6 +62,16 @@
 		if (!data) return;
 		restoreScrollOnBack('/attendance');
 	});
+
+	type Tone = 'absent' | 'tardy' | 'excused' | 'other';
+
+	function toneOf(code: string): Tone {
+		const c = code.trim().toLowerCase();
+		if (/tard|^t$/.test(c)) return 'tardy';
+		if (/excus|^e$/.test(c)) return 'excused';
+		if (/unex|absen|^a$|^u$/.test(c)) return 'absent';
+		return 'other';
+	}
 
 	const hasData = $derived(
 		data !== null &&
@@ -111,13 +125,13 @@
 	{/if}
 
 	{#if loadError}
-		<div class="error-block">
+		<div class="card stack">
 			<div class="alert-error" role="alert">{loadError}</div>
 			<div><button type="button" class="btn btn-secondary" onclick={() => load(termChoice)}>Try again</button></div>
 		</div>
 	{:else if loading && !data}
 		<div class="att-skeleton" aria-label="Loading attendance">
-			<div class="summary-strip">
+			<div class="summary">
 				<Skeleton variant="card" count={1} label="Loading attendance summary" />
 				<Skeleton variant="card" count={1} label="Loading tardies" />
 				<Skeleton variant="card" count={1} label="Loading attendance rate" />
@@ -139,20 +153,20 @@
 			/>
 		</div>
 	{:else if data}
-		<ul class="summary-strip" aria-label="Attendance summary">
-			<li class="stat">
+		<ul class="summary" aria-label="Attendance summary">
+			<li class="card stat">
 				<span class="stat-label">Absences</span>
 				<span class="stat-value tabular-nums">{data.summary.absences}</span>
 				<span class="stat-sub tabular-nums">
 					{data.summary.excused_absences} excused · {data.summary.unexcused_absences} unexcused
 				</span>
 			</li>
-			<li class="stat">
+			<li class="card stat">
 				<span class="stat-label">Tardies</span>
 				<span class="stat-value tabular-nums">{data.summary.tardies}</span>
 			</li>
 			{#if data.summary.attendance_rate !== null}
-				<li class="stat">
+				<li class="card stat">
 					<span class="stat-label">Present</span>
 					<span class="stat-value tabular-nums">{formatPercent(data.summary.attendance_rate, 1)}</span>
 					{#if data.summary.days_present !== null}
@@ -160,7 +174,7 @@
 					{/if}
 				</li>
 			{:else if data.summary.days_present !== null}
-				<li class="stat">
+				<li class="card stat">
 					<span class="stat-label">Days present</span>
 					<span class="stat-value tabular-nums">{data.summary.days_present}</span>
 				</li>
@@ -168,82 +182,77 @@
 		</ul>
 
 		<div class="columns">
-			<section class="att-section" aria-labelledby="records-h">
-				<header class="section-head">
+			<section class="card list-card" aria-labelledby="records-h">
+				<header class="list-head">
 					<h2 id="records-h" class="type-subtitle">Recent records</h2>
 				</header>
 				{#if data.records.length === 0}
-					<p class="section-empty type-body-sm muted">No records for this term.</p>
+					<p class="list-empty type-body-sm muted">No records for this term.</p>
 				{:else}
-					<ul class="rows">
+					<ul class="records">
 						{#each data.records as r (r.id)}
-							{@const kind = classifyAttendanceMark(r.code, r.reason)}
-							<li class="row">
-								<span class="row-date tabular-nums">{formatDate(r.date, true)}</span>
-								<div class="row-info">
-									<span class="row-course">
-										{#if r.course_name}
-											<span
-												class="class-dot"
-												style:background-color={resolveClassColorVarByName(r.course_name, studentVueStore.courses, privacyStore.classColors)}
-												aria-hidden="true"
-											></span>
+							{@const tone = toneOf(r.code)}
+							<li class="record">
+								<div class="record-body">
+									<span class="record-date tabular-nums">{formatDate(r.date, true)}</span>
+									<div class="record-info">
+										<span class="record-course">
+											{#if r.course_name}
+												<span
+													class="class-dot"
+													style:background-color={resolveClassColorVarByName(r.course_name, studentVueStore.courses, privacyStore.classColors)}
+													aria-hidden="true"
+												></span>
+											{/if}
+											<span>
+												{r.period ? `Period ${r.period} · ` : ''}{r.course_name ?? 'All periods'}
+											</span>
+										</span>
+										{#if r.reason}
+											<span class="record-reason">{r.reason}</span>
 										{/if}
-										<span>{r.period ? `Period ${r.period} · ` : ''}{r.course_name ?? 'All periods'}</span>
-									</span>
-									{#if r.reason}
-										<span class="row-reason">{r.reason}</span>
-									{/if}
+									</div>
 								</div>
-								<span class={['mark-label', kind === 'unverified' && 'mark-unverified']}>{r.code}</span>
+								<span class={['att-pill', tone === 'absent' && 'att-pill-solid']}>{r.code}</span>
 							</li>
 						{/each}
 					</ul>
 				{/if}
 			</section>
 
-			<section class="att-section" aria-labelledby="class-h">
-				<header class="section-head">
-					<h2 id="class-h" class="type-subtitle">By class</h2>
-				</header>
+			<section class="card by-class-card" aria-labelledby="class-h">
+				<h2 id="class-h" class="type-subtitle">By class</h2>
 				{#if byClassRows.length === 0}
-					<p class="section-empty type-body-sm muted">No class breakdown for this term.</p>
+					<p class="type-body-sm muted">No class breakdown for this term.</p>
 				{:else}
-					<div class="table-wrap">
-						<table class="by-class-table">
-							<thead>
-								<tr>
-									<th scope="col" class="col-class">Class</th>
-									<th scope="col" class="col-num">Abs</th>
-									<th scope="col" class="col-num">Tardy</th>
-									<th scope="col" class="col-num">Unverified</th>
-								</tr>
-							</thead>
-							<tbody>
-								{#each byClassRows as c (c.courseName + (c.period ?? ''))}
-									<tr>
-										<td class="col-class">
-											<span class="class-cell">
-												<span
-													class="class-dot"
-													style:background-color={c.courseId
-														? resolveClassColorVar(c.courseId, c.courseName, privacyStore.classColors)
-														: resolveClassColorVarByName(c.courseName, studentVueStore.courses, privacyStore.classColors)}
-													aria-hidden="true"
-												></span>
-												<span class="class-name">{c.courseName}</span>
-											</span>
-										</td>
-										<td class="col-num tabular-nums">{c.absences}</td>
-										<td class="col-num tabular-nums">{c.tardies}</td>
-										<td class={['col-num tabular-nums', c.unverified > 0 && 'num-unverified']}>
-											{c.unverified}
-										</td>
-									</tr>
-								{/each}
-							</tbody>
-						</table>
-					</div>
+					<ul class="by-class">
+						{#each byClassRows as c (c.courseName + (c.period ?? ''))}
+							<li class="by-class-row">
+								<span class="by-class-name">
+									<span
+										class="class-dot"
+										style:background-color={c.courseId
+											? resolveClassColorVar(c.courseId, c.courseName, privacyStore.classColors)
+											: resolveClassColorVarByName(c.courseName, studentVueStore.courses, privacyStore.classColors)}
+										aria-hidden="true"
+									></span>
+									<span>{c.courseName}</span>
+								</span>
+								<span class="type-label-md muted tabular-nums by-class-counts">
+									{#if c.absences > 0 || c.tardies > 0}
+										{[
+											c.absences > 0 ? `${c.absences} abs` : null,
+											c.tardies > 0 ? `${c.tardies} tardy` : null
+										]
+											.filter(Boolean)
+											.join(' · ')}
+									{:else}
+										0 absences
+									{/if}
+								</span>
+							</li>
+						{/each}
+					</ul>
 				{/if}
 			</section>
 		</div>
@@ -255,26 +264,28 @@
 		<p class="watch-note">
 			Contact your school's attendance office with a parent or guardian to clear unverified marks.
 		</p>
-		<ul class="rows modal-rows">
+		<ul class="records modal-records">
 			{#each unverifiedMarks as r (r.id)}
-				<li class="row">
-					<span class="row-date tabular-nums">{formatDate(r.date, true)}</span>
-					<div class="row-info">
-						<span class="row-course">
-							{#if r.course_name}
-								<span
-									class="class-dot"
-									style:background-color={resolveClassColorVarByName(r.course_name, studentVueStore.courses, privacyStore.classColors)}
-									aria-hidden="true"
-								></span>
+				<li class="record modal-record">
+					<div class="record-body">
+						<span class="record-date tabular-nums">{formatDate(r.date, true)}</span>
+						<div class="record-info">
+							<span class="record-course">
+								{#if r.course_name}
+									<span
+										class="class-dot"
+										style:background-color={resolveClassColorVarByName(r.course_name, studentVueStore.courses, privacyStore.classColors)}
+										aria-hidden="true"
+									></span>
+								{/if}
+								<span>{r.period ? `Period ${r.period} · ` : ''}{r.course_name ?? 'All periods'}</span>
+							</span>
+							{#if r.reason}
+								<span class="record-reason">{r.reason}</span>
 							{/if}
-							<span>{r.period ? `Period ${r.period} · ` : ''}{r.course_name ?? 'All periods'}</span>
-						</span>
-						{#if r.reason}
-							<span class="row-reason">{r.reason}</span>
-						{/if}
+						</div>
 					</div>
-					<span class="mark-label mark-unverified">{r.code}</span>
+					<span class="att-pill att-pill-solid">{r.code}</span>
 				</li>
 			{/each}
 		</ul>
@@ -285,7 +296,7 @@
 	.att-page {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-lg);
+		gap: var(--space-md);
 	}
 
 	.toolbar {
@@ -304,7 +315,7 @@
 	.att-skeleton {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-lg);
+		gap: var(--space-md);
 	}
 
 	.term-select {
@@ -316,7 +327,6 @@
 		font-weight: 500;
 	}
 
-	.error-block,
 	.empty-block {
 		display: flex;
 		flex-direction: column;
@@ -324,18 +334,18 @@
 		padding: var(--space-md) 0;
 	}
 
-	.summary-strip {
+	.summary {
 		list-style: none;
 		margin: 0;
-		padding: var(--space-sm) 0 var(--space-md);
+		padding: 0;
 		display: grid;
 		grid-auto-flow: column;
 		grid-auto-columns: minmax(0, 1fr);
-		gap: var(--space-md);
-		border-bottom: 1px solid var(--color-outline-variant);
+		gap: var(--space-sm);
 	}
 
 	.stat {
+		padding: 10px 12px;
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
@@ -348,18 +358,163 @@
 
 	.stat-value {
 		font-family: var(--font-display);
-		font-size: 24px;
+		font-size: 22px;
 		font-weight: 700;
-		line-height: 1.2;
+		line-height: 28px;
 		letter-spacing: -0.25px;
-		color: var(--color-on-surface);
 	}
 
 	.stat-sub {
 		display: block;
-		font-size: 12px;
-		line-height: 1.3;
+		font-size: 11px;
+		line-height: 1.25;
 		color: var(--color-on-surface-variant);
+	}
+
+	.columns {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-md);
+		align-items: start;
+	}
+
+	.list-card {
+		padding: 0;
+		overflow: hidden;
+	}
+
+	.list-head {
+		padding: 12px 16px;
+		border-bottom: 1px solid var(--color-outline-variant);
+	}
+
+	.list-head h2,
+	.by-class-card h2 {
+		margin: 0;
+	}
+
+	.list-empty {
+		margin: 0;
+		padding: 16px;
+	}
+
+	.records {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.record {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-sm);
+		padding: 12px 16px;
+		border-top: 1px solid var(--color-outline-variant);
+	}
+
+	.record:first-child {
+		border-top: none;
+	}
+
+	.record-body {
+		display: flex;
+		flex: 1;
+		flex-direction: row;
+		align-items: flex-start;
+		gap: var(--space-sm);
+		min-width: 0;
+	}
+
+	.record-date {
+		width: 76px;
+		flex-shrink: 0;
+		padding-top: 2px;
+		font-size: 11px;
+		font-weight: 500;
+		color: var(--color-on-surface-variant);
+	}
+
+	.record-info {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		min-width: 0;
+	}
+
+	.record-course {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 14px;
+		color: var(--color-on-surface);
+	}
+
+	.record-reason {
+		font-size: 12px;
+		color: var(--color-on-surface-variant);
+	}
+
+	.att-pill {
+		padding: 2px 9px;
+		border-radius: var(--radius-md);
+		border: 1px solid var(--color-outline-variant);
+		color: var(--color-on-surface-variant);
+		font-size: 11px;
+		font-weight: 600;
+		text-align: center;
+		max-width: 40%;
+		flex-shrink: 0;
+	}
+
+	.att-pill-solid {
+		background-color: var(--color-primary);
+		border-color: var(--color-primary);
+		color: var(--color-on-primary);
+	}
+
+	.by-class-card {
+		padding: 16px;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-md);
+	}
+
+	.by-class {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+
+	.by-class-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-sm);
+		font-size: 13px;
+	}
+
+	.by-class-name {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
+
+	.by-class-name > span:last-child {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.by-class-counts {
+		font-size: 12px;
+		white-space: nowrap;
+		flex-shrink: 0;
 	}
 
 	.watch-note {
@@ -369,157 +524,71 @@
 		color: var(--color-on-surface-variant);
 	}
 
-	.modal-rows {
+	.modal-records {
 		margin-top: var(--space-sm);
 	}
 
-	.columns {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: var(--space-xl);
-		align-items: start;
+	.modal-record {
+		padding-inline: 0;
 	}
 
-	.att-section {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-xs);
-		min-width: 0;
-	}
+	@media (min-width: 768px) {
+		.att-page,
+		.att-skeleton {
+			gap: var(--space-lg);
+		}
 
-	.section-head {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		padding-bottom: var(--space-xs);
-		border-bottom: 1px solid var(--color-outline-variant);
-	}
+		.summary {
+			gap: var(--space-md);
+		}
 
-	.section-head h2 {
-		margin: 0;
-	}
+		.stat {
+			padding: 20px;
+			gap: 4px;
+		}
 
-	.section-empty {
-		margin: 0;
-		padding: var(--space-md) 0;
-	}
+		.stat-value {
+			font-size: 24px;
+			line-height: 32px;
+		}
 
-	.rows {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
+		.stat-sub {
+			font-size: 12px;
+		}
 
-	.row {
-		display: flex;
-		align-items: center;
-		gap: var(--space-md);
-		min-height: 48px;
-		padding: 10px 0;
-		border-bottom: 1px solid var(--color-outline-variant);
-	}
+		.list-head,
+		.record {
+			padding: 14px 20px;
+		}
 
-	.row-date {
-		width: 78px;
-		flex-shrink: 0;
-		font-size: 12px;
-		font-weight: 500;
-		color: var(--color-on-surface-variant);
-	}
+		.modal-record {
+			padding-inline: 0;
+		}
 
-	.row-info {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		min-width: 0;
-	}
+		.record-body {
+			align-items: center;
+			gap: var(--space-md);
+		}
 
-	.row-course {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-sm);
-		font-size: 14px;
-		color: var(--color-on-surface);
-	}
+		.record-date {
+			width: 96px;
+			padding-top: 0;
+			font-size: 12px;
+		}
 
-	.row-reason {
-		font-size: 12px;
-		color: var(--color-on-surface-variant);
-	}
+		.att-pill {
+			font-size: 12px;
+		}
 
-	.mark-label {
-		flex-shrink: 0;
-		font-size: 12px;
-		font-weight: 500;
-		color: var(--color-on-surface-variant);
-		text-align: right;
-	}
-
-	.mark-unverified {
-		color: var(--color-error);
-		font-weight: 600;
-	}
-
-	.table-wrap {
-		overflow-x: auto;
-	}
-
-	.by-class-table {
-		width: 100%;
-		border-collapse: collapse;
-		font-size: 14px;
-	}
-
-	.by-class-table th {
-		padding: var(--space-sm) 0;
-		font-size: 12px;
-		font-weight: 500;
-		color: var(--color-on-surface-variant);
-		border-bottom: 1px solid var(--color-outline-variant);
-		white-space: nowrap;
-	}
-
-	.by-class-table td {
-		padding: 12px 0;
-		border-bottom: 1px solid var(--color-outline-variant);
-		color: var(--color-on-surface);
-	}
-
-	.col-class {
-		text-align: left;
-		padding-right: var(--space-sm);
-	}
-
-	.col-num {
-		text-align: right;
-		padding-left: var(--space-sm);
-		width: 68px;
-		white-space: nowrap;
-	}
-
-	.num-unverified {
-		color: var(--color-error);
-		font-weight: 600;
-	}
-
-	.class-cell {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-sm);
-		min-width: 0;
-	}
-
-	.class-name {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		.by-class-card {
+			padding: 20px;
+		}
 	}
 
 	@media (min-width: 960px) {
 		.columns {
-			grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-			gap: var(--space-xl);
+			grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+			gap: var(--space-lg);
 		}
 	}
 </style>

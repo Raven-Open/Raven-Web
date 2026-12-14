@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { ApiError } from '$lib/api/client';
 	import {
@@ -15,18 +15,21 @@
 	} from '$lib/api/matching';
 	import SuggestionsButton from '$lib/components/matching/SuggestionsButton.svelte';
 	import { lastTab, rememberTab, type ClassTab } from '$lib/classes/lastTab';
-	import { readClassTab, restoreScrollOnBack, saveClassTab } from '$lib/navigation/restore';
+	import { restoreScrollOnBack, saveClassTab } from '$lib/navigation/restore';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import {
 		getCourseGrades,
 		type CourseGradesResponse,
 		type CourseListItem,
+		type GradeTestSignal,
 		type SvAssignment
 	} from '$lib/api/studentvue';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
+	import { todayStore } from '$lib/stores/today.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
+	import { voteTestItem } from '$lib/api/today';
 	import { runDevManualAudit, type AnnouncementsResponse } from '$lib/api/classroom';
 	import { announcementsKey } from '$lib/classroom/cache';
 	import AnnouncementsPanel from '$lib/components/classroom/AnnouncementsPanel.svelte';
@@ -71,7 +74,7 @@
 	} from '$lib/grades/calcs';
 	import { classTitleTransitionName, resolveClassColorVar } from '$lib/styles/classColors';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
-	import { assignmentTitle } from '$lib/format';
+	import { assignmentTitle, formatPercent } from '$lib/format';
 
 	type Filter = GradeFilter;
 	type TabId = ClassTab;
@@ -114,6 +117,8 @@
 	});
 	const svCourseRow = $derived(studentVueStore.courses.find((c) => c.id === courseId) ?? null);
 	let filter = $state<Filter>('all');
+	let searchQuery = $state('');
+	let categoryFilter = $state('all');
 
 	/** Assignment matching is an extra on top of grades and classwork; `null` hides all of it. */
 	let matching = $state<AssignmentMatchingResponse | null>(null);
@@ -188,8 +193,11 @@
 		if (!id) return;
 		clearWhatIf();
 		hypoOn = false;
-		tab = readClassTab(id) ?? lastTab(id) ?? 'grades';
+		tab = lastTab() ?? 'grades';
 		filter = 'all';
+		searchQuery = '';
+		categoryFilter = 'all';
+		testSignalOverrides = {};
 		const cached = studentVueStore.getCachedDetail(id);
 		data = cached;
 		if (cached) {
@@ -226,7 +234,8 @@
 		if (isClassroomCourse(course)) {
 			++loadToken;
 			gcCourse = course ?? null;
-			const saved = readClassTab(id) ?? lastTab(id);
+			// Falls back locally; the remembered Grades preference isn't overwritten.
+			const saved = lastTab();
 			tab = saved && saved !== 'grades' ? saved : 'classwork';
 			loading = false;
 			loadError = null;
@@ -254,6 +263,7 @@
 
 	function changePeriod(value: string) {
 		periodChoice = value;
+		categoryFilter = 'all';
 		matching = null;
 		clearWhatIf();
 		void load(courseId, value);
@@ -567,7 +577,7 @@
 	function selectTab(id: TabId) {
 		tab = id;
 		saveClassTab(courseId, id);
-		rememberTab(courseId, id);
+		rememberTab(id);
 	}
 
 	function onTabKey(event: KeyboardEvent, index: number) {
@@ -604,6 +614,124 @@
 			announcements: cachedAnnouncements
 		})
 	);
+
+	const categoryOptions = $derived([
+		{ value: 'all', label: 'All categories' },
+		...(data?.categories ?? []).map((c) => ({ value: c.id, label: c.name }))
+	]);
+
+	// ---- Test votes (optimistic) ----
+	let testSignalOverrides = $state<Record<string, GradeTestSignal>>({});
+	const mergedTestSignals = $derived({ ...(data?.test_signals ?? {}), ...testSignalOverrides });
+
+	async function handleVoteTest(itemId: string, vote: -1 | 1) {
+		const previous = mergedTestSignals[itemId];
+		const base: GradeTestSignal = previous ?? {
+			is_test: false,
+			base_is_test: false,
+			modal_mode: 'ask_is_test',
+			user_vote: null,
+			category_match: false
+		};
+		testSignalOverrides = { ...testSignalOverrides, [itemId]: { ...base, is_test: vote === 1, user_vote: vote } };
+		try {
+			await voteTestItem(itemId, vote);
+			void todayStore.load(true);
+		} catch (err) {
+			if (await redirectIfUnauthorized(err)) return;
+			const next = { ...testSignalOverrides };
+			if (previous) next[itemId] = previous;
+			else delete next[itemId];
+			testSignalOverrides = next;
+			uiStore.showToast({ message: errorMessage(err, "Couldn't save your answer. Try again.") });
+		}
+	}
+
+	// ---- Desktop top bar grade: shown once the class header scrolls under the top bar ----
+	let heroEl = $state<HTMLElement | null>(null);
+	let heroVisible = $state(true);
+
+	$effect(() => {
+		const el = heroEl;
+		if (!el || tab !== 'grades' || !data || typeof window === 'undefined') {
+			heroVisible = true;
+			return;
+		}
+		const desktop = window.matchMedia('(min-width: 768px)');
+		const topbar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--topbar-h')) || 48;
+		let io: IntersectionObserver | null = null;
+
+		const syncObserver = () => {
+			if (io) {
+				io.disconnect();
+				io = null;
+			}
+			if (!desktop.matches) {
+				heroVisible = true;
+				return;
+			}
+			io = new IntersectionObserver(
+				([entry]) => {
+					heroVisible = entry.isIntersecting;
+				},
+				{ rootMargin: `-${topbar}px 0px 0px 0px` }
+			);
+			io.observe(el);
+		};
+
+		syncObserver();
+		desktop.addEventListener('change', syncObserver);
+		return () => {
+			desktop.removeEventListener('change', syncObserver);
+			io?.disconnect();
+		};
+	});
+
+	$effect(() => {
+		if (heroVisible || !data || tab !== 'grades') {
+			uiStore.pinnedGrade = null;
+			return;
+		}
+		const hypo = hypoOn && whatIf.changed;
+		const delta = hypo && whatIf.delta !== null ? whatIf.delta : null;
+		uiStore.pinnedGrade = {
+			letter: (hypo ? whatIf.hypothetical.letter : official.mark) ?? '',
+			percent: formatPercent(hypo ? whatIf.hypothetical.percent : official.percent, 1),
+			delta: delta !== null ? deltaText(delta) : null,
+			deltaSign: delta !== null && delta > 0.005 ? 'up' : delta !== null && delta < -0.005 ? 'down' : 'flat',
+			hypothetical: hypo,
+			accent: resolveClassColorVar(courseId, data.class_name, privacyStore.classColors)
+		};
+	});
+
+	onMount(() => () => {
+		uiStore.pinnedGrade = null;
+	});
+
+	/** Same dated series, with the student's what-if edits applied; only when something changed. */
+	const hypoSeries = $derived.by(() => {
+		if (!data || !hypoOn || !whatIf.changed) return null;
+		const edited = data.assignments.map((a) => {
+			const e = edits[a.gradebook_id];
+			if (!e) return a;
+			return {
+				...a,
+				points_earned: e.earned !== undefined ? e.earned : a.points_earned,
+				points_possible: e.possible !== undefined ? e.possible : a.points_possible,
+				is_excused: e.excused ?? a.is_excused,
+				is_missing: e.missing ?? a.is_missing
+			};
+		});
+		const series = buildGradeTrend({
+			categories: data.categories,
+			assignments: edited,
+			isWeightingOn: data.is_weighting_on,
+			percentageRoundingOn: data.percentage_rounding_on,
+			percentageRoundingPlaces: data.percentage_rounding_places,
+			uncertain: whatIf.uncertain
+		});
+		return series.points.length >= 2 ? series : null;
+	});
 
 	const trendSeries = $derived(
 		data
@@ -783,7 +911,7 @@
 	{@const officialText = gradeText(official.percent, official.mark)}
 	{@const headDelta = whatIf.changed ? deltaText(whatIf.delta) : null}
 	<!-- Class header: name, the authoritative StudentVUE grade, and the live what-if change. -->
-	<div class="class-head" class:hypo-active={whatIf.changed} style:--accent={accent}>
+	<div bind:this={heroEl} class="class-head" class:hypo-active={whatIf.changed} style:--accent={accent}>
 		<div class="title-block">
 			<div class="title-line">
 				<span class="title-dot" aria-hidden="true"></span>
@@ -834,71 +962,19 @@
 			}}
 		/>
 
-		<!-- Grading period, filter and suggestions. -->
-		<div class="grades-toolbar">
-			{#if data.periods.length > 1}
-				<select
-					id="period"
-					aria-label="Grading period"
-					class="select period-select"
-					value={periodChoice ?? data.active_period_gu}
-					disabled={loading || periodSwitching}
-					aria-busy={periodSwitching}
-					onchange={(e) => changePeriod(e.currentTarget.value)}
-				>
-					{#each periodGroups as [group, periods] (group)}
-						{#if group && periodGroups.length > 1}
-							<optgroup label={group}>
-								{#each periods as p (p.period_gu)}
-									<option value={p.period_gu}>{p.name}</option>
-								{/each}
-							</optgroup>
-						{:else}
-							{#each periods as p (p.period_gu)}
-								<option value={p.period_gu}>{p.name}</option>
-							{/each}
-						{/if}
-					{/each}
-				</select>
-				{#if periodSwitching}
-					<span class="type-body-sm muted" role="status">Loading grading period…</span>
-				{:else if periodError}
-					<span class="type-body-sm" style="color: var(--color-error)" role="alert">{periodError}</span>
-				{/if}
-			{/if}
-
-			<FilterMenu label="Filter assignments" group="Status" options={filters} bind:value={filter} />
-
-			{#if matching}
-				<SuggestionsButton
-					focusAfter="asg-h"
-					suggestions={matching.suggestions}
-					onConfirm={(s) => resolveSuggestion(s, 'confirm')}
-					onReject={(s) => resolveSuggestion(s, 'reject')}
-				/>
-			{/if}
-
-			{#if canWhatIf}
-				<div class="hypo-switch-wrap">
-					<button
-						id="hypothetical-toggle"
-						type="button"
-						role="switch"
-						aria-checked={hypoOn}
-						aria-label="Hypothetical mode"
-						class="switch"
-						class:on={hypoOn}
-						onclick={toggleHypo}
-					>
-						<span class="switch-knob" aria-hidden="true"></span>
-					</button>
-					<label for="hypothetical-toggle" class="switch-label">Hypothetical</label>
-				</div>
-			{/if}
-		</div>
-
 		{#if trendSeries}
-			<GradeTrend series={trendSeries} {courseId} className={data.class_name} />
+			<GradeTrend
+				series={trendSeries}
+				{courseId}
+				className={data.class_name}
+				categories={data.categories}
+				assignments={data.assignments}
+				isWeightingOn={data.is_weighting_on}
+				{hypoSeries}
+				percentageRoundingOn={data.percentage_rounding_on}
+				percentageRoundingPlaces={data.percentage_rounding_places}
+				officialMark={official.mark}
+			/>
 		{/if}
 
 		<GradesTable
@@ -908,6 +984,16 @@
 			additions={activeAdditions}
 			{hypoOn}
 			{filter}
+			{courseId}
+			{searchQuery}
+			{categoryFilter}
+			testSignals={mergedTestSignals}
+			onVoteTest={handleVoteTest}
+			onClearFilters={() => {
+				filter = 'all';
+				searchQuery = '';
+				categoryFilter = 'all';
+			}}
 			{classroomLinks}
 			onPatch={patchWhatIf}
 			onRemove={removeWhatIf}
@@ -915,6 +1001,83 @@
 			onCommit={() => announceResult()}
 		>
 			{#snippet between()}
+				{#if data}
+					<!-- Grading period, filter and suggestions. -->
+					<div class="grades-toolbar">
+						{#if data.periods.length > 1}
+							<select
+								id="period"
+								aria-label="Grading period"
+								class="select period-select"
+								value={periodChoice ?? data.active_period_gu}
+								disabled={loading || periodSwitching}
+								aria-busy={periodSwitching}
+								onchange={(e) => changePeriod(e.currentTarget.value)}
+							>
+								{#each periodGroups as [group, periods] (group)}
+									{#if group && periodGroups.length > 1}
+										<optgroup label={group}>
+											{#each periods as p (p.period_gu)}
+												<option value={p.period_gu}>{p.name}</option>
+											{/each}
+										</optgroup>
+									{:else}
+										{#each periods as p (p.period_gu)}
+											<option value={p.period_gu}>{p.name}</option>
+										{/each}
+									{/if}
+								{/each}
+							</select>
+							{#if periodSwitching}
+								<span class="type-body-sm muted" role="status">Loading grading period…</span>
+							{:else if periodError}
+								<span class="type-body-sm" style="color: var(--color-error)" role="alert">{periodError}</span>
+							{/if}
+						{/if}
+
+						<input
+							type="search"
+							class="input search-input"
+							placeholder="Search assignments"
+							aria-label="Search assignments"
+							bind:value={searchQuery}
+						/>
+
+						<FilterMenu label="Filter assignments" group="Status" options={filters} bind:value={filter} />
+
+						{#if data.categories.length > 1}
+							<FilterMenu label="Filter by category" group="Category" options={categoryOptions} bind:value={categoryFilter} />
+						{/if}
+
+						{#if matching}
+							<SuggestionsButton
+								focusAfter="asg-h"
+								suggestions={matching.suggestions}
+								onConfirm={(s) => resolveSuggestion(s, 'confirm')}
+								onReject={(s) => resolveSuggestion(s, 'reject')}
+							/>
+						{/if}
+
+						{#if canWhatIf}
+							<div class="hypo-switch-wrap">
+								<button
+									id="hypothetical-toggle"
+									type="button"
+									role="switch"
+									aria-checked={hypoOn}
+									aria-label="Hypothetical mode"
+									class="switch"
+									class:on={hypoOn}
+									onclick={toggleHypo}
+								>
+									<span class="switch-knob" aria-hidden="true"></span>
+								</button>
+								<label for="hypothetical-toggle" class="switch-label">Hypothetical</label>
+							</div>
+						{/if}
+					</div>
+				{/if}
+
 				{#if canWhatIf && hypoOn}
 					<WhatIfBar
 						{official}
@@ -1162,6 +1325,12 @@
 		font-weight: 600;
 		color: var(--color-on-surface);
 		cursor: pointer;
+	}
+
+	.search-input {
+		flex: 1 1 12rem;
+		min-width: 0;
+		max-width: 20rem;
 	}
 
 	.period-select {

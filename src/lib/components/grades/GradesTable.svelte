@@ -7,8 +7,10 @@
 	 */
 	import { tick, type Snippet } from 'svelte';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
+	import { ignoredDueStore } from '$lib/stores/ignoredDue.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
 	import type { AssignmentLinkDto } from '$lib/api/matching';
-	import type { CourseGradesResponse, SvAssignment } from '$lib/api/studentvue';
+	import type { CourseGradesResponse, GradeTestSignal, SvAssignment } from '$lib/api/studentvue';
 	import GradeValue from '$lib/components/GradeValue.svelte';
 	import {
 		applyHypothetical,
@@ -20,7 +22,9 @@
 		type WhatIfResult
 	} from '$lib/grades/calcs';
 	import { assignmentTitle, formatDate, formatPercent, formatPoints } from '$lib/format';
+	import { readCategoriesCollapsed, writeCategoriesCollapsed } from './categoriesCollapse';
 	import { dropRuleText, parseScoreInput, type GradeFilter } from './helpers';
+	import { isEffectiveTest, toSchoolDateKey } from '$lib/components/today/weekAhead';
 
 	interface Props {
 		data: CourseGradesResponse;
@@ -28,6 +32,14 @@
 		edits: Record<string, HypotheticalEdit>;
 		additions: HypotheticalAddition[];
 		filter: GradeFilter;
+		/** Course id used for `sv:<courseId>:<gradebook_id>` keys (test signals & ignore-in-Due). */
+		courseId?: string;
+		/** Case-insensitive search query matched against title, category and teacher notes. */
+		searchQuery?: string;
+		/** `'all'` or matching category id/name. */
+		categoryFilter?: string;
+		/** Per-assignment test signals keyed by `sv:<courseId>:<gradebook_id>`. */
+		testSignals?: Record<string, GradeTestSignal>;
 		/** The page's Hypothetical switch: scores are inline editors and rows can be added. */
 		hypoOn: boolean;
 		/** Paired Classroom items per StudentVUE assignment id. */
@@ -40,12 +52,34 @@
 		onAdd: (a: Omit<HypotheticalAddition, 'id'>) => string;
 		/** Called when an inline edit is committed, so the page can announce the result. */
 		onCommit: () => void;
+		/** Records a manual Assignment ↔ Test vote (`+1` = Test, `-1` = Assignment). */
+		onVoteTest?: (itemId: string, vote: -1 | 1) => void;
+		/** Clears active status/category/search filters from the empty state. */
+		onClearFilters?: () => void;
 		/** Rendered between the category breakdown and the assignments (what-if bar, solver). */
 		between?: Snippet;
 	}
 
-	let { data, whatIf, edits, additions, filter, hypoOn, classroomLinks, onPatch, onRemove, onAdd, onCommit, between }: Props =
-		$props();
+	let {
+		data,
+		whatIf,
+		edits,
+		additions,
+		filter,
+		courseId = '',
+		searchQuery = '',
+		categoryFilter = 'all',
+		testSignals = {},
+		hypoOn,
+		classroomLinks,
+		onPatch,
+		onRemove,
+		onAdd,
+		onCommit,
+		onVoteTest,
+		onClearFilters,
+		between
+	}: Props = $props();
 
 	const uid = $props.id();
 
@@ -116,7 +150,94 @@
 		}
 	}
 
-	const visibleRows = $derived(rows.filter((r) => matchesFilter(r, filter)));
+	function matchesCategory(r: Row, cat: string): boolean {
+		if (!cat || cat === 'all') return true;
+		return r.sv?.category_id === cat || r.category === cat || r.calc.categoryId === cat;
+	}
+
+	function matchesSearch(r: Row, query: string): boolean {
+		const q = query.trim().toLowerCase();
+		if (!q) return true;
+		return (
+			r.name.toLowerCase().includes(q) ||
+			(r.category ?? '').toLowerCase().includes(q) ||
+			(r.sv?.notes ?? '').toLowerCase().includes(q)
+		);
+	}
+
+	const hasActiveFilters = $derived(
+		filter !== 'all' || (categoryFilter !== '' && categoryFilter !== 'all') || searchQuery.trim().length > 0
+	);
+
+	const visibleRows = $derived(
+		rows.filter((r) => matchesFilter(r, filter) && matchesCategory(r, categoryFilter) && matchesSearch(r, searchQuery))
+	);
+
+	// ---- Categories collapse (per-device memory) ----
+
+	let categoriesCollapsed = $state(readCategoriesCollapsed());
+
+	function toggleCategories() {
+		categoriesCollapsed = !categoriesCollapsed;
+		writeCategoriesCollapsed(categoriesCollapsed);
+	}
+
+	// ---- Expandable SV assignment details & test switcher ----
+
+	let expandedId = $state<string | null>(null);
+
+	function svItemId(sv: SvAssignment): string {
+		return `sv:${courseId}:${sv.gradebook_id}`;
+	}
+
+	function toggleExpanded(id: string) {
+		expandedId = expandedId === id ? null : id;
+	}
+
+	function onRowClick(event: MouseEvent, r: Row) {
+		if (!r.sv) return;
+		const target = event.target as HTMLElement | null;
+		if (target?.closest('input, button, a, label, select, textarea, .inline-edit')) return;
+		toggleExpanded(r.id);
+	}
+
+	function isTestForRow(r: Row): { isTest: boolean; signal: GradeTestSignal | undefined } {
+		if (!r.sv) return { isTest: false, signal: undefined };
+		const itemId = svItemId(r.sv);
+		const signal = testSignals[itemId];
+		const isTest = isEffectiveTest({ id: itemId, title: r.sv.name, category_name: r.sv.category }, testSignals);
+		return { isTest, signal };
+	}
+
+	function canIgnoreInDue(r: Row): boolean {
+		if (!courseId || !r.sv || r.calc.isMissing || r.status !== 'ungraded' || !r.sv.due_date) return false;
+		const linkedItems = classroomLinks.get(r.id) ?? [];
+		if (linkedItems.length > 0 || Boolean(r.sv.google_assignment_url)) return false;
+		const dueKey = toSchoolDateKey(r.sv.due_date);
+		const todayKey = toSchoolDateKey(new Date().toISOString());
+		return Boolean(dueKey && todayKey && dueKey < todayKey);
+	}
+
+	function handleIgnoreInDue(itemId: string) {
+		ignoredDueStore.ignore(itemId);
+		uiStore.showToast({
+			message: 'Ignored in Due.',
+			undoLabel: 'Undo',
+			onUndo: () => ignoredDueStore.restore(itemId)
+		});
+	}
+
+	function handleUnignoreInDue(itemId: string) {
+		ignoredDueStore.restore(itemId);
+		uiStore.showToast({ message: 'Restored to Due.' });
+	}
+
+	function testHintText(signal: GradeTestSignal | undefined): string | null {
+		if (!signal) return null;
+		if (signal.user_vote !== null && signal.user_vote !== undefined) return 'Marked by you';
+		if (signal.category_match) return 'In Tests category';
+		return null;
+	}
 
 	function isDropped(r: Row): boolean {
 		return changed ? r.status === 'dropped' : (r.sv?.is_dropped ?? false);
@@ -335,51 +456,90 @@
 
 {#if categoryRows.length > 0}
 	<section class="surface" aria-labelledby={`${uid}-cats`}>
-		<h2 id={`${uid}-cats`} class="section-title type-subtitle">Categories</h2>
-		<div class="cats-wrap">
-			<table class="grid cats">
-				<thead>
-					<tr>
-						<th scope="col">Category</th>
-						{#if data.is_weighting_on}<th scope="col" class="num wide">Weight</th>{/if}
-						<th scope="col" class="num wide">Points</th>
-						<th scope="col" class="num">Percent</th>
-						{#if changed}<th scope="col" class="num">What-if</th>{/if}
-					</tr>
-				</thead>
-				<tbody>
-					{#each categoryRows as c (c.id)}
-						{@const weight = data.is_weighting_on && c.weight !== null ? formatPercent(c.weight, 1) : null}
-						{@const points = `${formatPoints(c.earned)} / ${formatPoints(c.possible)}`}
-						<tr>
-							<th scope="row">
-								<span class="cat-name">{c.name}</span>
-								<span class="sub muted narrow tabular-nums">
-									{weight ? `${weight} of grade · ` : ''}<GradeValue value={points} ariaLabel={`Reveal ${c.name} points`} />
-								</span>
-								{#if c.drop}<span class="sub muted">{c.drop}</span>{/if}
-							</th>
-							{#if data.is_weighting_on}
-								<td class="num wide tabular-nums">{weight ?? '—'}</td>
-							{/if}
-							<td class="num wide tabular-nums">
-								<GradeValue value={points} ariaLabel={`Reveal ${c.name} points`} />
-							</td>
-							<td class="num tabular-nums">
-								<GradeValue value={formatPercent(c.percent)} ariaLabel={`Reveal ${c.name} percent`} />
-							</td>
-							{#if changed}
-								<td class="num tabular-nums" class:hypo-cell={c.differs}>
-									<GradeValue
-										value={formatPercent(c.hypoPercent)}
-										ariaLabel={`Reveal ${c.name} what-if percent`}
-									/>
-								</td>
-							{/if}
-						</tr>
-					{/each}
-				</tbody>
-			</table>
+		<button
+			type="button"
+			class="cat-toggle"
+			aria-expanded={!categoriesCollapsed}
+			aria-controls={`${uid}-cats-panel`}
+			onclick={toggleCategories}
+		>
+			<span class="cat-toggle-label">
+				<span id={`${uid}-cats`} class="section-title type-subtitle">Categories</span>
+				{#if categoriesCollapsed}
+					<span class="type-label-md muted tabular-nums">
+						{categoryRows.length} {categoryRows.length === 1 ? 'category' : 'categories'}
+					</span>
+				{/if}
+			</span>
+			<svg
+				class="chevron"
+				class:rotated={!categoriesCollapsed}
+				viewBox="0 0 24 24"
+				width="18"
+				height="18"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.75"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<path d="m6 9 6 6 6-6" />
+			</svg>
+		</button>
+		<div
+			id={`${uid}-cats-panel`}
+			class="collapse-panel"
+			class:collapsed={categoriesCollapsed}
+			inert={categoriesCollapsed}
+		>
+			<div class="collapse-inner">
+				<div class="cats-wrap">
+					<table class="grid cats">
+						<thead>
+							<tr>
+								<th scope="col">Category</th>
+								{#if data.is_weighting_on}<th scope="col" class="num wide">Weight</th>{/if}
+								<th scope="col" class="num wide">Points</th>
+								<th scope="col" class="num">Percent</th>
+								{#if changed}<th scope="col" class="num">What-if</th>{/if}
+							</tr>
+						</thead>
+						<tbody>
+							{#each categoryRows as c (c.id)}
+								{@const weight = data.is_weighting_on && c.weight !== null ? formatPercent(c.weight, 1) : null}
+								{@const points = `${formatPoints(c.earned)} / ${formatPoints(c.possible)}`}
+								<tr>
+									<th scope="row">
+										<span class="cat-name">{c.name}</span>
+										<span class="sub muted narrow tabular-nums">
+											{weight ? `${weight} of grade · ` : ''}<GradeValue value={points} ariaLabel={`Reveal ${c.name} points`} />
+										</span>
+										{#if c.drop}<span class="sub muted">{c.drop}</span>{/if}
+									</th>
+									{#if data.is_weighting_on}
+										<td class="num wide tabular-nums">{weight ?? '—'}</td>
+									{/if}
+									<td class="num wide tabular-nums">
+										<GradeValue value={points} ariaLabel={`Reveal ${c.name} points`} />
+									</td>
+									<td class="num tabular-nums">
+										<GradeValue value={formatPercent(c.percent)} ariaLabel={`Reveal ${c.name} percent`} />
+									</td>
+									{#if changed}
+										<td class="num tabular-nums" class:hypo-cell={c.differs}>
+											<GradeValue
+												value={formatPercent(c.hypoPercent)}
+												ariaLabel={`Reveal ${c.name} what-if percent`}
+											/>
+										</td>
+									{/if}
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			</div>
 		</div>
 	</section>
 {/if}
@@ -389,7 +549,7 @@
 <section class="surface" aria-labelledby="asg-h">
 	<header class="section-head">
 		<h2 id="asg-h" class="section-title type-subtitle" tabindex="-1">Assignments</h2>
-		{#if filter !== 'all'}
+		{#if hasActiveFilters}
 			<span class="type-label-md muted tabular-nums" role="status">{visibleRows.length} of {rows.length}</span>
 		{/if}
 	</header>
@@ -397,7 +557,12 @@
 	{#if rows.length === 0 && !adding}
 		<p class="empty type-body muted">No assignments this grading period yet.</p>
 	{:else if visibleRows.length === 0 && !adding}
-		<p class="empty type-body muted">No {filter} assignments.</p>
+		<div class="empty empty-filtered">
+			<p class="type-body muted empty-msg">No assignments match those filters.</p>
+			{#if onClearFilters}
+				<button type="button" class="btn btn-ghost btn-sm" onclick={onClearFilters}>Clear filters</button>
+			{/if}
+		</div>
 	{:else}
 		<table class="grid asg">
 			<thead>
@@ -413,15 +578,53 @@
 					{@const score = shownScore(r)}
 					{@const pct = rowPercent(r)}
 					{@const hypo = r.edited || r.added}
-					<tr class="asg-row" class:hypo>
+					{@const expandable = r.sv !== null}
+					{@const isExpanded = expandable && expandedId === r.id}
+					{@const linkedItems = classroomLinks.get(r.id) ?? []}
+					<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_element_interactions -->
+					<tr
+						class="asg-row"
+						class:hypo
+						class:expandable
+						class:expanded={isExpanded}
+						onclick={(e) => onRowClick(e, r)}
+					>
 						<th scope="row" class="name-cell">
-							<span class="asg-name">{title}</span>
+							<div class="name-head">
+								<span class="asg-name">{title}</span>
+								{#if expandable}
+									<button
+										type="button"
+										class="expand-btn"
+										aria-expanded={isExpanded}
+										aria-controls={domId('detail', r.id)}
+										aria-label={`${isExpanded ? 'Hide' : 'Show'} details for ${title}`}
+										onclick={() => toggleExpanded(r.id)}
+									>
+										<svg
+											class="chevron chevron-sm"
+											class:rotated={isExpanded}
+											viewBox="0 0 24 24"
+											width="16"
+											height="16"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="1.75"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+											aria-hidden="true"
+										>
+											<path d="m6 9 6 6 6-6" />
+										</svg>
+									</button>
+								{/if}
+							</div>
 							{#if r.category || r.due}
 								<span class="sub muted">
 									{[r.category, r.due ? `Due ${formatDate(r.due)}` : null].filter(Boolean).join(' · ')}
 								</span>
 							{/if}
-							{#if r.added || r.calc.isMissing || r.sv?.is_late || r.calc.isExcused || isDropped(r) || r.calc.isExtraCredit || !r.calc.isForGrading || (classroomLinks.get(r.id)?.length ?? 0) > 0}
+							{#if r.added || r.calc.isMissing || r.sv?.is_late || r.calc.isExcused || isDropped(r) || r.calc.isExtraCredit || !r.calc.isForGrading || linkedItems.length > 0}
 								<span class="badges">
 									{#if r.added}<span class="badge badge-primary">Hypothetical</span>{/if}
 									{#if r.calc.isMissing}<span class="badge badge-error">Missing</span>{/if}
@@ -430,7 +633,7 @@
 									{#if isDropped(r)}<span class="badge">Dropped</span>{/if}
 									{#if r.calc.isExtraCredit}<span class="badge">Extra credit</span>{/if}
 									{#if !r.calc.isForGrading}<span class="badge">Not for grading</span>{/if}
-									{#each classroomLinks.get(r.id) ?? [] as link (`${link.gc_course_id}/${link.gc_coursework_id}`)}
+									{#each linkedItems as link (`${link.gc_course_id}/${link.gc_coursework_id}`)}
 										<a
 											class="classroom-link"
 											href={`/classes/${encodeURIComponent(link.gc_course_id)}/assignments/${encodeURIComponent(link.gc_coursework_id)}`}
@@ -552,6 +755,115 @@
 							{#if pct}<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`} />{/if}
 						</td>
 					</tr>
+					{#if isExpanded && r.sv}
+						{@const sv = r.sv}
+						{@const itemId = svItemId(sv)}
+						{@const testInfo = isTestForRow(r)}
+						{@const hint = testHintText(testInfo.signal)}
+						{@const ignored = courseId !== '' && ignoredDueStore.isIgnored(itemId)}
+						{@const showIgnore = !ignored && canIgnoreInDue(r)}
+						<tr class="detail-row">
+							<td colspan="3" class="detail-cell">
+								<div id={domId('detail', r.id)} class="detail-animate">
+									<div class="detail-inner">
+										<dl class="detail-grid">
+											{#if r.category}
+												<div class="detail-item">
+													<dt class="detail-term muted">Category</dt>
+													<dd class="detail-val">{r.category}</dd>
+												</div>
+											{/if}
+											{#if sv.assigned_date}
+												<div class="detail-item">
+													<dt class="detail-term muted">Assigned</dt>
+													<dd class="detail-val tabular-nums">{formatDate(sv.assigned_date)}</dd>
+												</div>
+											{/if}
+											{#if sv.due_date}
+												<div class="detail-item">
+													<dt class="detail-term muted">Due</dt>
+													<dd class="detail-val tabular-nums">{formatDate(sv.due_date)}</dd>
+												</div>
+											{/if}
+											{#if sv.weight !== null && sv.weight !== 1}
+												<div class="detail-item">
+													<dt class="detail-term muted">Weight</dt>
+													<dd class="detail-val tabular-nums">{formatPoints(sv.weight)}×</dd>
+												</div>
+											{/if}
+											{#if sv.penalty_pct !== null && sv.penalty_pct !== 0}
+												<div class="detail-item">
+													<dt class="detail-term muted">Penalty</dt>
+													<dd class="detail-val tabular-nums">−{formatPoints(sv.penalty_pct)}%</dd>
+												</div>
+											{/if}
+										</dl>
+
+										{#if sv.notes}
+											<p class="detail-note type-body-sm">
+												<span class="muted">Notes:</span> {sv.notes}
+											</p>
+										{/if}
+
+										{#if linkedItems.length > 0}
+											<div class="detail-links">
+												{#each linkedItems as link (`detail-${link.gc_course_id}/${link.gc_coursework_id}`)}
+													<a
+														class="btn btn-ghost btn-sm detail-link"
+														href={`/classes/${encodeURIComponent(link.gc_course_id)}/assignments/${encodeURIComponent(link.gc_coursework_id)}`}
+													>
+														Open in Classroom
+													</a>
+												{/each}
+											</div>
+										{/if}
+
+										<div class="detail-actions">
+											<div class="type-switcher">
+												<span class="type-label-md muted" id={domId('type-lbl', r.id)}>Type</span>
+												<button
+													type="button"
+													class="belt-btn"
+													class:is-test={testInfo.isTest}
+													aria-pressed={testInfo.isTest}
+													aria-label={`Assignment type: ${testInfo.isTest ? 'Test' : 'Assignment'}. Switch to ${testInfo.isTest ? 'Assignment' : 'Test'}`}
+													onclick={() => onVoteTest?.(itemId, testInfo.isTest ? -1 : 1)}
+												>
+													<span class="belt-window" aria-hidden="true">
+														<span class="belt-track" class:shifted={testInfo.isTest}>
+															<span class="belt-sign belt-assignment">Assignment</span>
+															<span class="belt-sign belt-test">Test</span>
+														</span>
+													</span>
+												</button>
+												{#if hint}
+													<span class="type-label-md muted">{hint}</span>
+												{/if}
+											</div>
+
+											{#if ignored}
+												<button
+													type="button"
+													class="btn btn-ghost btn-sm"
+													onclick={() => handleUnignoreInDue(itemId)}
+												>
+													Unignore in Due
+												</button>
+											{:else if showIgnore}
+												<button
+													type="button"
+													class="btn btn-ghost btn-sm due-quiet-btn"
+													onclick={() => handleIgnoreInDue(itemId)}
+												>
+													Ignore in Due
+												</button>
+											{/if}
+										</div>
+									</div>
+								</div>
+							</td>
+						</tr>
+					{/if}
 				{/each}
 			</tbody>
 		</table>
@@ -659,6 +971,88 @@
 		border-top: 1px solid var(--color-outline-variant);
 	}
 
+	.empty-filtered {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-sm);
+	}
+
+	.empty-msg {
+		margin: 0;
+	}
+
+	/* ---- Collapsible Categories ---- */
+
+	.cat-toggle {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-sm);
+		width: 100%;
+		min-height: 44px;
+		padding: var(--space-compact) var(--space-md);
+		border: 0;
+		border-radius: var(--radius-lg);
+		background: transparent;
+		color: var(--color-on-surface);
+		font-family: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.cat-toggle:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: -2px;
+	}
+
+	.cat-toggle .section-title {
+		padding: 0;
+	}
+
+	.cat-toggle-label {
+		display: flex;
+		align-items: baseline;
+		flex-wrap: wrap;
+		gap: var(--space-sm);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.cat-toggle:hover {
+			background-color: var(--color-surface-container-low);
+		}
+	}
+
+	.chevron {
+		flex-shrink: 0;
+		color: var(--color-on-surface-variant);
+		transition: transform 200ms var(--ease-enter, cubic-bezier(0.23, 1, 0.32, 1));
+	}
+
+	.chevron.rotated {
+		transform: rotate(180deg);
+	}
+
+	.collapse-panel {
+		display: grid;
+		grid-template-rows: 1fr;
+		opacity: 1;
+		transition:
+			grid-template-rows 220ms var(--ease-enter, cubic-bezier(0.23, 1, 0.32, 1)),
+			opacity 180ms ease-out;
+	}
+
+	.collapse-panel.collapsed {
+		grid-template-rows: 0fr;
+		opacity: 0;
+	}
+
+	.collapse-inner {
+		overflow: hidden;
+		min-height: 0;
+	}
+
 	.cats-wrap {
 		overflow-x: auto;
 	}
@@ -736,6 +1130,246 @@
 
 	.asg-row.hypo > th {
 		box-shadow: inset 2px 0 0 var(--color-primary);
+	}
+
+	.asg-row.expandable {
+		cursor: pointer;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.asg-row.expandable:hover > th,
+		.asg-row.expandable:hover > td {
+			background-color: var(--color-surface-container-low);
+		}
+	}
+
+	.asg-row.expanded > th,
+	.asg-row.expanded > td {
+		background-color: var(--color-surface-container-low);
+	}
+
+	.name-head {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: var(--space-xs);
+	}
+
+	.expand-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		min-width: 28px;
+		min-height: 28px;
+		margin: -4px -4px -4px 0;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--color-on-surface-variant);
+		cursor: pointer;
+	}
+
+	.expand-btn:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.expand-btn:hover {
+			background-color: var(--color-surface-container);
+			color: var(--color-on-surface);
+		}
+	}
+
+	/* ---- Expanded SV detail drawer ---- */
+
+	.grid td.detail-cell {
+		padding: 0;
+		border-top: 1px solid var(--color-outline-variant);
+		background-color: var(--color-surface-container-low);
+	}
+
+	.detail-animate {
+		display: grid;
+		grid-template-rows: 1fr;
+		animation: detail-open 200ms var(--ease-enter, cubic-bezier(0.23, 1, 0.32, 1));
+	}
+
+	@keyframes detail-open {
+		from {
+			grid-template-rows: 0fr;
+			opacity: 0;
+		}
+		to {
+			grid-template-rows: 1fr;
+			opacity: 1;
+		}
+	}
+
+	.detail-inner {
+		overflow: hidden;
+		min-height: 0;
+		padding: var(--space-compact) var(--space-md) var(--space-md);
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-compact);
+	}
+
+	.detail-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+		gap: var(--space-sm) var(--space-md);
+		margin: 0;
+	}
+
+	.detail-item {
+		min-width: 0;
+	}
+
+	.detail-term {
+		font-size: 12px;
+		line-height: 1.2;
+		margin-bottom: 2px;
+	}
+
+	.detail-val {
+		margin: 0;
+		font-size: 13px;
+		line-height: 1.35;
+		color: var(--color-on-surface);
+		overflow-wrap: anywhere;
+	}
+
+	.detail-note {
+		margin: 0;
+		max-width: 65ch;
+		padding-left: var(--space-sm);
+		border-left: 2px solid var(--color-outline-variant);
+	}
+
+	.detail-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-sm);
+	}
+
+	.detail-link {
+		text-decoration: none;
+	}
+
+	.detail-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-sm) var(--space-md);
+		padding-top: var(--space-xs);
+		border-top: 1px solid var(--color-outline-variant);
+	}
+
+	/* ---- Sideways belt-driven Assignment ↔ Test switcher ---- */
+
+	.type-switcher {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-sm);
+	}
+
+	.belt-btn {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		cursor: pointer;
+	}
+
+	.belt-btn:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
+		border-radius: var(--radius-sm);
+	}
+
+	.belt-btn:active .belt-window {
+		transform: scale(var(--press-scale));
+	}
+
+	.belt-window {
+		display: block;
+		width: 108px;
+		overflow: hidden;
+		position: relative;
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-outline-variant);
+		background-color: var(--color-surface);
+		transition: transform var(--duration-state) var(--ease-state);
+	}
+
+	.belt-track {
+		display: flex;
+		width: 200%;
+		transform: translateX(0%);
+		transition: transform var(--duration-enter) var(--ease-enter);
+	}
+
+	.belt-track.shifted {
+		transform: translateX(-50%);
+	}
+
+	.belt-sign {
+		flex: 0 0 50%;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 30px;
+		padding: var(--space-xs) var(--space-compact);
+		font-family: var(--font-sans);
+		font-size: 13px;
+		font-weight: 600;
+		line-height: 1.2;
+		white-space: nowrap;
+		color: var(--color-on-surface);
+		background-color: var(--color-surface);
+	}
+
+	.belt-test {
+		background-color: var(--color-primary-container, var(--color-secondary-container));
+		color: var(--color-on-primary-container, var(--color-on-secondary-container));
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.belt-btn {
+			min-height: 32px;
+		}
+
+		.belt-btn:hover .belt-window {
+			border-color: var(--color-outline);
+		}
+	}
+
+	.due-quiet-btn {
+		color: var(--color-on-surface-variant);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.chevron,
+		.collapse-panel,
+		.belt-window,
+		.belt-track {
+			transition: none;
+		}
+
+		.detail-animate {
+			animation: none;
+		}
+
+		.belt-btn:active .belt-window {
+			transform: none;
+		}
 	}
 
 	.asg-name {

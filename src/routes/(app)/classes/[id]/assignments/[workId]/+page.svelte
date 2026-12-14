@@ -15,7 +15,7 @@
 	import LinkedScoreBadge from '$lib/components/matching/LinkedScoreBadge.svelte';
 	import ManualAssignmentLink from '$lib/components/matching/ManualAssignmentLink.svelte';
 	import SuggestionsButton from '$lib/components/matching/SuggestionsButton.svelte';
-	import { assignmentPairKey, pointsLabel } from '$lib/components/matching/helpers';
+	import { assignmentPairKey, pointsLabel, rankAssignmentCandidates } from '$lib/components/matching/helpers';
 	import {
 		deletePartial,
 		getAssignment,
@@ -262,7 +262,7 @@
 	const candidates = $derived.by(() => {
 		if (!matching || matching.linked_courses.length === 0) return [];
 		const taken = new Set(matching.links.map((l) => JSON.stringify([l.sv_course_id, l.sv_assignment_id])));
-		return (matching.sv_candidates ?? []).flatMap((c) => {
+		const list = (matching.sv_candidates ?? []).flatMap((c) => {
 			const id = JSON.stringify([c.sv_course_id, c.sv_assignment_id]);
 			if (taken.has(id)) return [];
 			const details = [pointsLabel(c.points_possible), c.due_date ? `Due ${formatDate(c.due_date)}` : '']
@@ -270,6 +270,7 @@
 				.join(' · ');
 			return [{ id, label: assignmentTitle(c.name), meta: details }];
 		});
+		return rankAssignmentCandidates(workId, list, matching);
 	});
 	const hasGradeCard = $derived(workLinks.length > 0 || workSuggestions.length > 0 || candidates.length > 0);
 

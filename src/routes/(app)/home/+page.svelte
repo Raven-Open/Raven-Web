@@ -121,13 +121,22 @@
 	let notATestItem = $state<DueItemLike | null>(null);
 	let notATestModal = $state<{ close: () => void } | undefined>();
 
+	const askSignal = $derived(
+		notATestItem ? todayStore.data?.test_signals?.[notATestItem.id] : undefined
+	);
+	const askIsTest = $derived(askSignal?.modal_mode === 'ask_is_test');
+
 	function confirmNotATest() {
+		castVote(-1);
+	}
+
+	function castVote(vote: -1 | 1) {
 		const item = notATestItem;
 		if (!item) return;
 		notATestModal?.close();
-		const markPromise = todayStore.markNotATest(item.id);
+		const markPromise = todayStore.voteTest(item.id, vote);
 		const toastId = uiStore.showToast({
-			message: 'Removed Test label.',
+			message: vote === 1 ? 'Marked as a test.' : 'Removed Test label.',
 			undoLabel: 'Undo',
 			onUndo: () => {
 				void markPromise.then(
@@ -199,6 +208,7 @@
 								groups={projected.groups}
 								onIgnore={projected.isToday ? handleIgnore : undefined}
 								notATestIds={notATestSet}
+								testSignals={todayStore.data?.test_signals}
 								onNotATestClick={(item) => (notATestItem = item)}
 							/>
 						{/if}
@@ -221,6 +231,7 @@
 				<WeekAhead
 					items={visibleDueItems}
 					notATestIds={notATestSet}
+					testSignals={todayStore.data?.test_signals}
 					selectedDateKey={selectedDateKey}
 					onSelectDay={handleSelectDay}
 				/>
@@ -232,7 +243,7 @@
 {#if notATestItem}
 	<Modal
 		bind:this={notATestModal}
-		title="Not a test?"
+		title={askIsTest ? 'Is this a test?' : 'Not a test?'}
 		width="narrow"
 		onClose={() => (notATestItem = null)}
 	>
@@ -241,13 +252,21 @@
 				<strong>{notATestItem.title}</strong>
 				<span class="type-body-sm nat-class">{notATestItem.class_name}</span>
 			</p>
-			<p class="type-body">
-				This removes the Test label for you and helps improve test detection for other students.
-			</p>
-			<div class="nat-actions">
-				<button type="button" class="btn btn-secondary" onclick={() => notATestModal?.close()}>Cancel</button>
-				<button type="button" class="btn btn-primary" onclick={confirmNotATest}>Not a test</button>
-			</div>
+			{#if askIsTest}
+				<p class="type-body">Does this count as a test or quiz?</p>
+				<div class="nat-actions">
+					<button type="button" class="btn btn-secondary" onclick={() => castVote(-1)}>No, not a test</button>
+					<button type="button" class="btn btn-primary" onclick={() => castVote(1)}>Yes, it's a test</button>
+				</div>
+			{:else}
+				<p class="type-body">
+					This removes the Test label for you and helps improve test detection for other students.
+				</p>
+				<div class="nat-actions">
+					<button type="button" class="btn btn-secondary" onclick={() => notATestModal?.close()}>Cancel</button>
+					<button type="button" class="btn btn-primary" onclick={confirmNotATest}>Not a test</button>
+				</div>
+			{/if}
 		</div>
 	</Modal>
 {/if}

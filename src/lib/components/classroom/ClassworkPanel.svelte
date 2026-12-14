@@ -98,20 +98,40 @@
 	const resultText = $derived(
 		data ? `${filtered.length} ${filtered.length === 1 ? 'item' : 'items'} shown.` : ''
 	);
-
-	function isStatusPill(label: string): boolean {
-		return label === 'Late' || label === 'Missing' || label === 'Overdue';
-	}
 </script>
 
-{#snippet itemBody(item: GcClassworkItemWithPartial, due: string | null, overdue: boolean, sub: ReturnType<typeof submissionInfo>, href: string | null, external: boolean)}
-	<span class="item-lead" aria-hidden="true">
-		{#if sub?.tone === 'done' && !overdue}
-			<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="check-icon">
-				<path d="M5 12.5 9.5 17 19 7.5" />
+{#snippet typeIcon(itemType: string)}
+	{@const kind = itemKind(itemType)}
+	{@const label = itemTypeLabel(itemType)}
+	<span class="type-icon" title={label}>
+		{#if kind === 'assignment'}
+			<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
+				<rect x="9" y="3" width="6" height="4" rx="1" />
+				<path d="M9 12h6M9 16h4" />
+			</svg>
+		{:else if kind === 'material'}
+			<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d="M6 4h11a1 1 0 0 1 1 1v15l-6-3-6 3V5a1 1 0 0 1 1-1Z" />
+			</svg>
+		{:else if kind === 'question'}
+			<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<circle cx="12" cy="12" r="9" />
+				<path d="M9.5 9.5a2.5 2.5 0 0 1 4.9.7c0 1.6-2.4 2-2.4 3.5" />
+				<path d="M12 17h.01" />
+			</svg>
+		{:else}
+			<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" />
+				<path d="M14 3v5h5" />
 			</svg>
 		{/if}
+		<span class="sr-only">{label}</span>
 	</span>
+{/snippet}
+
+{#snippet itemBody(item: GcClassworkItemWithPartial, due: string | null, overdue: boolean, sub: ReturnType<typeof submissionInfo>, href: string | null, external: boolean)}
+	{@render typeIcon(item.item_type)}
 	<span class="item-main">
 		{#if href && external}
 			<!-- Stretched link: its ::after covers the row, so the score button can sit above it. -->
@@ -126,24 +146,31 @@
 		{:else}
 			<span class="item-title">{item.title}</span>
 		{/if}
-		<span class="item-meta tabular-nums">
-			<span>{itemTypeLabel(item.item_type)}</span>{#if due}{' · '}<span class:overdue>Due {formatDateTime(due)}</span>{/if}{#if item.max_points !== null}{' · '}<span>{formatPoints(item.max_points)} pts</span>{/if}{#if external}{' · '}<span class="ext-label">Classroom<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="ext-icon"><path d="M7 17 17 7M8 7h9v9" /></svg></span>{/if}
-		</span>
-	</span>
-	<span class="item-trail">
-		{#if linkedScores[item.id]}
-			<span class="trail-score"><LinkedScoreBadge summary={linkedScores[item.id]} compact /></span>
+		{#if item.max_points !== null || external}
+			<span class="item-meta tabular-nums">
+				{#if item.max_points !== null}<span>{formatPoints(item.max_points)} points</span>{/if}{#if item.max_points !== null && external}{' · '}{/if}{#if external}<span>Classroom <span aria-hidden="true">↗</span></span>{/if}
+			</span>
 		{/if}
-		{#if overdue}
-			<span class="badge badge-error">Overdue</span>
-		{:else if sub}
-			{#if isStatusPill(sub.label)}
-				<span class="badge" class:badge-error={sub.label === 'Missing'}>{sub.label}</span>
-			{:else}
-				<span class="status-word">{sub.label}</span>
+	</span>
+	{#if due || linkedScores[item.id] || sub || overdue}
+		<span class="item-badges">
+			{#if due}
+				<span class="item-due tabular-nums" class:overdue>Due {formatDateTime(due)}</span>
 			{/if}
-		{/if}
-	</span>
+			{#if linkedScores[item.id] || sub || overdue}
+				<span class="item-pills">
+					{#if linkedScores[item.id]}
+						<span class="badge-score"><LinkedScoreBadge summary={linkedScores[item.id]} compact /></span>
+					{/if}
+					{#if sub}
+						<span class="badge" class:badge-error={overdue || sub.label === 'Missing'}>{overdue ? 'Overdue' : sub.label}</span>
+					{:else if overdue}
+						<span class="badge badge-error">Overdue</span>
+					{/if}
+				</span>
+			{/if}
+		</span>
+	{/if}
 {/snippet}
 
 {#if loading && !data}
@@ -165,7 +192,7 @@
 		<div class="toolbar">
 			<div class="input-icon-wrap search-wrap">
 				<span class="input-icon" aria-hidden="true">
-					<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
 						<circle cx="11" cy="11" r="7" />
 						<path d="m20 20-3.5-3.5" />
 					</svg>
@@ -266,32 +293,32 @@
 	}
 
 	.group-title {
-		margin: 0 0 var(--space-xs);
+		margin: 0 0 var(--space-sm);
 		overflow-wrap: anywhere;
 	}
 
-	/* Flat list with hairline dividers directly on the page background (DESIGN.md §6 & §9). */
 	.items {
 		list-style: none;
 		margin: 0;
 		padding: 0;
-		border-top: 1px solid var(--color-outline-variant);
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-lg);
+		background-color: var(--color-card);
+		overflow: hidden;
 	}
 
-	.items li {
-		border-bottom: 1px solid var(--color-outline-variant);
+	.items li + li {
+		border-top: 1px solid var(--color-outline-variant);
 	}
 
 	.item {
 		position: relative;
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
 		justify-content: space-between;
-		gap: var(--space-sm);
-		min-height: var(--space-section);
-		padding: var(--space-compact) var(--space-sm);
-		margin-inline: calc(var(--space-sm) * -1);
-		border-radius: var(--radius-md);
+		gap: var(--space-sm) var(--space-compact);
+		min-height: 56px;
+		padding: var(--space-md);
 		color: inherit;
 		text-decoration: none;
 		transition: background-color var(--duration-state) var(--ease-state);
@@ -316,7 +343,6 @@
 		content: '';
 		position: absolute;
 		inset: 0;
-		border-radius: var(--radius-md);
 	}
 
 	.item-link:focus-visible {
@@ -328,26 +354,18 @@
 		outline-offset: -2px;
 	}
 
-	/* The StudentVUE score button sits above the stretched link so it can be reached and tapped. */
-	.trail-score {
-		position: relative;
-		z-index: 1;
-	}
-
-	.item-lead {
+	.type-icon {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: var(--space-md);
+		width: 20px;
+		min-height: 20px;
+		margin-top: 1px;
 		flex-shrink: 0;
 		color: var(--color-on-surface-variant);
 	}
 
-	.item-lead:empty {
-		display: none;
-	}
-
-	.check-icon {
+	.type-icon svg {
 		display: block;
 	}
 
@@ -360,7 +378,7 @@
 	}
 
 	.item-title {
-		font-weight: 500;
+		font-weight: 600;
 		font-size: 14px;
 		line-height: 1.35;
 		color: var(--color-on-surface);
@@ -374,48 +392,62 @@
 		overflow-wrap: anywhere;
 	}
 
-	.item-meta .overdue {
-		color: var(--color-error);
-		font-weight: 600;
-	}
-
-	.ext-label {
-		display: inline-flex;
-		align-items: center;
-		gap: 2px;
-		vertical-align: bottom;
-	}
-
-	.ext-icon {
-		display: inline-block;
-	}
-
-	.item-trail {
+	.item-badges {
 		display: flex;
 		flex-direction: column;
 		align-items: flex-end;
 		gap: var(--space-xs);
 		flex-shrink: 0;
-		max-width: 45%;
+		max-width: 48%;
 	}
 
-	.status-word {
+	.item-pills {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		align-items: center;
+		gap: var(--space-xs);
+	}
+
+	/* The StudentVUE score button sits above the stretched link so it can be reached and tapped. */
+	.badge-score {
+		position: relative;
+		z-index: 1;
+	}
+
+	.item-due {
 		font-size: 12px;
+		line-height: 1.35;
 		color: var(--color-on-surface-variant);
-		white-space: nowrap;
+		text-align: right;
+	}
+
+	.item-due.overdue {
+		color: var(--color-error);
+		font-weight: 600;
 	}
 
 	@media (min-width: 640px) {
 		.item {
-			gap: var(--space-compact);
-			padding: var(--space-compact) var(--space-sm);
+			align-items: center;
+			padding: var(--space-md) var(--space-lg);
 		}
 
-		.item-trail {
+		.type-icon {
+			margin-top: 0;
+		}
+
+		.item-badges {
 			flex-direction: row;
 			flex-wrap: wrap;
 			align-items: center;
+			justify-content: flex-end;
+			gap: var(--space-sm);
 			max-width: none;
+		}
+
+		.item-due {
+			white-space: nowrap;
 		}
 	}
 </style>

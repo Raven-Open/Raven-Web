@@ -13,6 +13,7 @@
 	import { ShortcutController } from '$lib/actions/shortcuts';
 	import AppFooter from './AppFooter.svelte';
 	import InstallHelp from './InstallHelp.svelte';
+	import GradeValue from './GradeValue.svelte';
 	import Modal from './Modal.svelte';
 	import NotificationBell from './NotificationBell.svelte';
 	import NotificationsControl from './NotificationsControl.svelte';
@@ -540,6 +541,21 @@
 						</ol>
 					</nav>
 				{/if}
+				{#if uiStore.pinnedGrade}
+					{@const pg = uiStore.pinnedGrade}
+					<div class="pinned-grade" role="group" aria-label="Class grade">
+						<span class="pinned-dot" style:background-color={pg.accent} aria-hidden="true"></span>
+						<span class="pinned-val tabular-nums">
+							<GradeValue value={`${pg.letter} ${pg.percent}`.trim()} ariaLabel="Reveal grade" />
+						</span>
+						{#if pg.hypothetical}<span class="pinned-tag">What-if</span>{/if}
+						{#if pg.delta}
+							<span class="pinned-delta tabular-nums {pg.deltaSign}">
+								<GradeValue value={pg.delta} ariaLabel="Reveal what-if change" />
+							</span>
+						{/if}
+					</div>
+				{/if}
 			</div>
 
 			<div class="topbar-right">
@@ -646,6 +662,25 @@
 		align-items: center;
 		gap: var(--space-sm);
 		min-width: 0;
+	}
+
+	.pinned-grade {
+		display: none;
+	}
+
+	@keyframes pinned-grade-jump {
+		0% {
+			opacity: 0;
+			transform: translateY(14px) scale(0.94);
+		}
+		65% {
+			opacity: 1;
+			transform: translateY(-2px) scale(1.01);
+		}
+		100% {
+			opacity: 1;
+			transform: translateY(0) scale(1);
+		}
 	}
 
 	.topbar-right {
@@ -1162,6 +1197,56 @@
 
 		.topbar {
 			padding: 0 var(--space-lg);
+		}
+
+		.pinned-grade {
+			display: inline-flex;
+			flex-shrink: 0;
+			align-items: center;
+			gap: var(--space-xs);
+			padding: var(--space-xs) var(--space-compact);
+			font-size: 13px;
+			font-weight: 600;
+			color: var(--color-on-surface);
+			background-color: var(--color-surface-container, var(--color-background));
+			border: 1px solid var(--color-outline-variant);
+			border-radius: var(--radius-full);
+			animation: pinned-grade-jump 280ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+		}
+
+		.pinned-dot {
+			width: var(--space-sm);
+			height: var(--space-sm);
+			border-radius: var(--radius-full);
+		}
+
+		.pinned-tag {
+			font-size: 11px;
+			font-weight: 500;
+			color: var(--color-on-surface-variant);
+		}
+
+		.pinned-delta {
+			padding: 0 var(--space-xs);
+			font-size: 12px;
+			border-radius: var(--radius-full);
+			color: var(--color-on-surface-variant);
+		}
+
+		.pinned-delta.up {
+			color: var(--color-delta-up);
+			background-color: var(--color-delta-up-bg);
+		}
+
+		.pinned-delta.down {
+			color: var(--color-delta-down);
+			background-color: var(--color-delta-down-bg);
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+			.pinned-grade {
+				animation: none;
+			}
 		}
 
 		.content {

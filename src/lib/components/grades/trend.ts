@@ -21,6 +21,8 @@ export interface TrendCategoryInput {
 
 export interface TrendAssignmentInput {
 	gradebook_id: string;
+	name?: string;
+	category?: string | null;
 	category_id: string | null;
 	due_date: string | null;
 	assigned_date: string | null;
@@ -54,6 +56,18 @@ export interface GradeTrendPoint {
 	percent: number;
 	/** Number of graded, dated assignments included up through this date. */
 	count: number;
+	/** Change from the previous point's percent; `null` for the first point. */
+	delta: number | null;
+	/** Every graded assignment dated on this day. */
+	assignments: GradeTrendAssignment[];
+}
+
+export interface GradeTrendAssignment {
+	id: string;
+	name: string;
+	category: string | null;
+	scoreText: string;
+	percent: number | null;
 }
 
 export interface GradeTrendSeries {
@@ -133,9 +147,10 @@ export function buildGradeTrend(input: GradeTrendInput): GradeTrendSeries {
 	if (vectorCategories.length === 0) {
 		vectorCategories.push({ id: 0, name: 'All', weight: 100, drop_scores: 0 });
 	}
+	const categoryNames = new Map(input.categories.map((c) => [c.id, c.name ?? null]));
 	const fallbackCatId = vectorCategories[0].id;
 
-	const dated: Array<{ date: string; assignment: VectorAssignmentInput }> = [];
+	const dated: Array<{ date: string; assignment: VectorAssignmentInput; info: GradeTrendAssignment }> = [];
 	let nextAssignId = 1;
 
 	for (const a of input.assignments) {
@@ -147,8 +162,17 @@ export function buildGradeTrend(input: GradeTrendInput): GradeTrendSeries {
 		const maxVal = a.max_score ?? a.points_possible ?? 0;
 		const catId = (a.category_id !== null ? catIdMap.get(a.category_id) : undefined) ?? fallbackCatId;
 
+		const earned = a.points_earned !== null && Number.isFinite(a.points_earned) ? a.points_earned : Number.parseFloat(a.score ?? '');
+		const info: GradeTrendAssignment = {
+			id: a.gradebook_id,
+			name: a.name?.trim() || 'Assignment',
+			category: a.category ?? categoryNames.get(a.category_id ?? '') ?? null,
+			scoreText: `${resolveScoreText(a) ?? '—'}${possible > 0 ? ` / ${possible}` : ''}`,
+			percent: Number.isFinite(earned) && possible > 0 ? (earned / possible) * 100 : null
+		};
 		dated.push({
 			date,
+			info,
 			assignment: {
 				id: nextAssignId++,
 				category_id: catId,
@@ -203,7 +227,9 @@ export function buildGradeTrend(input: GradeTrendInput): GradeTrendSeries {
 			points.push({
 				date,
 				percent: calc.percentage,
-				count: cumulative.length
+				count: cumulative.length,
+				delta: points.length ? calc.percentage - points[points.length - 1].percent : null,
+				assignments: dated.filter((d) => d.date === date).map((d) => d.info)
 			});
 		}
 	}

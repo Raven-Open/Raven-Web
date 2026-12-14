@@ -103,6 +103,12 @@
 	--color-card: var(--color-surface-container-lowest);
 	--color-popover: var(--color-surface-container-lowest);
 
+	/* Semantic delta colors (low-saturation, paired with sign/text) */
+	--color-delta-up: #2b6b47;
+	--color-delta-up-bg: rgba(43, 107, 71, 0.11);
+	--color-delta-down: #9b3b3b;
+	--color-delta-down-bg: rgba(155, 59, 59, 0.11);
+
 	/* Per-class markers */
 	--color-class-bio: #2A4A3C;
 	--color-class-history: #573E28;
@@ -172,6 +178,11 @@
 		--shadow-floating: 0 1px 2px rgb(0 0 0 / 0.28), 0 8px 24px rgb(0 0 0 / 0.4);
 		--shadow-dialog: 0 4px 10px rgb(0 0 0 / 0.36), 0 20px 48px rgb(0 0 0 / 0.56);
 
+		--color-delta-up: #84c49c;
+		--color-delta-up-bg: rgba(132, 196, 156, 0.14);
+		--color-delta-down: #e08d8d;
+		--color-delta-down-bg: rgba(224, 141, 141, 0.14);
+
 		--color-class-bio: #A8CBB9;
 		--color-class-history: #DEC4A2;
 		--color-class-math: #ACC1DE;
@@ -233,6 +244,11 @@
 
 	--shadow-floating: 0 1px 2px rgb(0 0 0 / 0.28), 0 8px 24px rgb(0 0 0 / 0.4);
 	--shadow-dialog: 0 4px 10px rgb(0 0 0 / 0.36), 0 20px 48px rgb(0 0 0 / 0.56);
+
+	--color-delta-up: #84c49c;
+	--color-delta-up-bg: rgba(132, 196, 156, 0.14);
+	--color-delta-down: #e08d8d;
+	--color-delta-down-bg: rgba(224, 141, 141, 0.14);
 
 	--color-class-bio: #A8CBB9;
 	--color-class-history: #DEC4A2;

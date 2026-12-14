@@ -6,6 +6,8 @@ import {
 	formatDaySummary,
 	formatFullDateLabel,
 	isAssessmentTitle,
+	isEffectiveTest,
+	isTestCategoryName,
 	toSchoolDateKey,
 	weekdayOf
 } from './weekAhead.ts';
@@ -39,6 +41,13 @@ describe('isAssessmentTitle', () => {
 		assert.equal(isAssessmentTitle('Exam Notes'), false);
 		assert.equal(isAssessmentTitle('Quiz Notes'), false);
 		assert.equal(isAssessmentTitle('Sample Test Packet'), false);
+		assert.equal(isAssessmentTitle('Unit 3 WS: Test Prep'), false);
+		assert.equal(isAssessmentTitle('Pre-lab Quiz'), false);
+		assert.equal(isAssessmentTitle('Prelab Test'), false);
+		assert.equal(isAssessmentTitle('Quiz Redo'), false);
+		assert.equal(isAssessmentTitle('Test Re-do'), false);
+		assert.equal(isAssessmentTitle('Extra Credit Test'), false);
+		assert.equal(isAssessmentTitle('Syllabus Quiz'), false);
 	});
 
 	test('ignores non-assessment titles and partial word matches', () => {
@@ -189,5 +198,53 @@ describe('buildWeekAhead notATestIds', () => {
 		assert.equal(r.days[0].tests, 1);
 		assert.deepEqual(r.days[0].testTitles, ['Chapter 4 Test']);
 		assert.equal(r.days[0].total, 2);
+	});
+});
+
+describe('isTestCategoryName', () => {
+	test('matches test-like categories', () => {
+		for (const c of ['Tests', 'Quizzes', 'Quiz', 'Exam', 'Exams', 'Midterm', 'Final', 'Assessments', 'Unit Test']) {
+			assert.equal(isTestCategoryName(c), true, c);
+		}
+	});
+	test('excludes corrections, practice, review, prep, study guide', () => {
+		for (const c of ['Test Corrections', 'Practice Quiz', 'Test Review', 'Exam Prep', 'Study Guide Quiz']) {
+			assert.equal(isTestCategoryName(c), false, c);
+		}
+	});
+	test('non-test and empty', () => {
+		assert.equal(isTestCategoryName('Homework'), false);
+		assert.equal(isTestCategoryName(null), false);
+		assert.equal(isTestCategoryName(undefined), false);
+		assert.equal(isTestCategoryName(''), false);
+	});
+});
+
+describe('isEffectiveTest', () => {
+	const sig = (is_test: boolean) => ({
+		is_test,
+		base_is_test: false,
+		modal_mode: 'ask_is_test' as const,
+		user_vote: null,
+		category_match: false
+	});
+	test('backend signal overrides everything', () => {
+		assert.equal(isEffectiveTest({ id: 'a', title: 'Unit 3 Test' }, { a: sig(false) }, new Set()), false);
+		assert.equal(isEffectiveTest({ id: 'a', title: 'Reading' }, { a: sig(true) }, new Set(['a'])), true);
+	});
+	test('not-a-test ids hide when there is no signal', () => {
+		assert.equal(isEffectiveTest({ id: 'a', title: 'Unit 3 Test' }, {}, new Set(['a'])), false);
+	});
+	test('category match and title fallback', () => {
+		assert.equal(isEffectiveTest({ id: 'a', title: 'Ch 4', category_name: 'Tests' }), true);
+		assert.equal(isEffectiveTest({ id: 'a', title: 'Unit 3 Test' }), true);
+		assert.equal(isEffectiveTest({ id: 'a', title: 'Ch 4', category_name: 'Homework' }), false);
+		assert.equal(isEffectiveTest({ title: 'Ch 4' }), false);
+	});
+	test('buildWeekAhead uses signals', () => {
+		const now = '2026-12-14T18:00:00Z';
+		const items = [{ id: 'a', title: 'Ch 4', due_at: '2026-12-14' }];
+		assert.equal(buildWeekAhead(items, now, undefined, { a: sig(true) }).totalTests, 1);
+		assert.equal(buildWeekAhead(items, now).totalTests, 0);
 	});
 });

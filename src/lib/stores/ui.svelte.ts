@@ -48,7 +48,19 @@ export interface PageFooter {
 	onSync: () => void;
 }
 
+/** The class grade pinned in the desktop top bar once the class page's own grade scrolls away. */
+export interface PinnedGrade {
+	letter: string;
+	percent: string;
+	delta: string | null;
+	deltaSign: 'up' | 'down' | 'flat';
+	hypothetical: boolean;
+	accent: string;
+}
+
 class UiStore {
+	/** Set by the class page while its grade is off-screen; cleared otherwise. */
+	pinnedGrade = $state<PinnedGrade | null>(null);
 	/** Set by a page while it's open, and cleared when it's left. */
 	pageFooter = $state<PageFooter | null>(null);
 	sidebarCollapsed = $state(readFlag(SIDEBAR_KEY));

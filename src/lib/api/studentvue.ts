@@ -76,6 +76,14 @@ export interface SvAssignment {
 	google_assignment_url: string | null;
 }
 
+export interface GradeTestSignal {
+	is_test: boolean;
+	base_is_test: boolean;
+	modal_mode: 'not_a_test' | 'ask_is_test';
+	user_vote: -1 | 1 | null;
+	category_match: boolean;
+}
+
 export interface CourseGradesResponse {
 	course_id: string;
 	class_name: string;
@@ -99,6 +107,8 @@ export interface CourseGradesResponse {
 	upcoming_count: number;
 	categories: GradeCategory[];
 	assignments: SvAssignment[];
+	/** Per-assignment test detection signals keyed by `sv:<course_id>:<gradebook_id>`. */
+	test_signals?: Record<string, GradeTestSignal>;
 }
 
 export interface AttendanceSummary {

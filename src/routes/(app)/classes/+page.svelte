@@ -19,6 +19,8 @@
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import ClassroomSetupCard from '$lib/components/classroom/ClassroomSetupCard.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
+	import { todayStore } from '$lib/stores/today.svelte';
+	import { classIcon, upcomingDueForCourse, type ClassIcon } from '$lib/classes/subjectIcon';
 	import { recordFunnelEvent } from '$lib/api/funnel';
 	import { takeSignupToGradesMs } from '$lib/onboarding/session';
 	import { hasRealGrades, markRealGradesSeen } from '$lib/push/prompt';
@@ -143,6 +145,13 @@
 		if (!store.loaded && !store.loading && !loadError) void reload();
 	});
 
+	/** Due-soon strips are a bonus: load Today quietly, never block or show an error here. */
+	$effect(() => {
+		if (!todayStore.data && !todayStore.loading) void todayStore.load();
+	});
+
+	const dueItems = $derived(todayStore.data?.due_items ?? []);
+
 	/** First real grades on screen: time the signup funnel once, and make the soft notification prompt eligible. */
 	let gradesMarked = false;
 	$effect(() => {
@@ -234,6 +243,28 @@
 			{suggested}<span class="sr-only"> suggested</span>
 		</span>
 	</button>
+{/snippet}
+
+{#snippet subjectIcon(kind: ClassIcon)}
+	<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		{#if kind === 'bio'}
+			<path d="M9 3h6M10 3v6.5L5.5 18A2 2 0 0 0 7.2 21h9.6a2 2 0 0 0 1.7-3L14 9.5V3M8.5 14h7" />
+		{:else if kind === 'history'}
+			<path d="M3 20h18M5 20V10M9 20V10M15 20V10M19 20V10M3 10l9-6 9 6H3z" />
+		{:else if kind === 'math'}
+			<path d="M18 5H7l6 7-6 7h11" />
+		{:else if kind === 'art'}
+			<path d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H13a1.5 1.5 0 0 1 0-3h4a4 4 0 0 0 4-4c0-3.3-4-6-9-6z" />
+			<circle cx="8" cy="10" r="1" fill="currentColor" stroke="none" />
+			<circle cx="11.5" cy="7.5" r="1" fill="currentColor" stroke="none" />
+			<circle cx="15.5" cy="9" r="1" fill="currentColor" stroke="none" />
+		{:else if kind === 'english'}
+			<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v17H6.5A2.5 2.5 0 0 0 4 22zM20 5.5A2.5 2.5 0 0 0 17.5 3H12v17h5.5a2.5 2.5 0 0 1 2.5 2z" />
+		{:else}
+			<path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+			<path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5" />
+		{/if}
+	</svg>
 {/snippet}
 
 <div class="classes-page">
@@ -343,10 +374,13 @@
 				{@const label = mixedSources ? sourceLabel(course) : null}
 				{@const accent = resolveClassColorVar(course.id, course.name, privacyStore.classColors)}
 				{@const transitionName = classTitleTransitionName(course.id)}
+				{@const upcoming = upcomingDueForCourse(course, dueItems)}
 				<li class="grid-item class-card" style:--accent={accent}>
 					<div class="card-top">
 						<h2 class="course-name" style="view-transition-name: {transitionName}">
-							<span class="color-dot" aria-hidden="true"></span>
+							<span class="subj-icon" aria-hidden="true">
+								{@render subjectIcon(classIcon(course.name))}
+							</span>
 							<!-- Stretched link: its ::after covers the card, so the grade button can sit above it. -->
 							<a
 								href={`/classes/${encodeURIComponent(course.id)}`}
@@ -375,6 +409,19 @@
 						<p class={['type-body-sm muted card-secondary tabular-nums', secondary.error && 'status-err']}>
 							{secondary.text}
 						</p>
+					{/if}
+					{#if upcoming.length > 0}
+						<ul class="upcoming" aria-label={`Due soon in ${course.name}`}>
+							{#each upcoming.slice(0, 2) as item (item.id)}
+								<li class="upcoming-item">
+									<span class="upcoming-tag type-body-sm">{item.bucket === 'today' ? 'Due today' : 'Due tomorrow'}</span>
+									<span class="upcoming-title type-body-sm">{item.title}</span>
+								</li>
+							{/each}
+							{#if upcoming.length > 2}
+								<li class="upcoming-more type-body-sm muted">+{upcoming.length - 2} more</li>
+							{/if}
+						</ul>
 					{/if}
 					<div class="card-menu">
 						<CardMenu
@@ -742,7 +789,7 @@
 
 	.course-name {
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		gap: var(--space-sm);
 		margin: 0;
 		min-width: 0;
@@ -754,13 +801,52 @@
 		overflow-wrap: anywhere;
 	}
 
-	.color-dot {
+	.subj-icon {
 		flex-shrink: 0;
-		width: var(--space-sm);
-		height: var(--space-sm);
-		border-radius: var(--radius-full);
-		background-color: var(--accent);
-		transform: translateY(-1px);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 32px;
+		height: 32px;
+		border-radius: var(--radius-md);
+		color: var(--accent);
+		background-color: color-mix(in srgb, var(--accent) 14%, transparent);
+	}
+
+	.upcoming {
+		list-style: none;
+		margin: auto 0 0;
+		padding: var(--space-sm) 0 0;
+		border-top: 1px solid var(--color-outline-variant);
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+	}
+
+	.upcoming-item {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-sm);
+		min-width: 0;
+	}
+
+	.upcoming-tag {
+		flex-shrink: 0;
+		font-weight: 600;
+		color: var(--color-on-surface-variant);
+	}
+
+	.upcoming-title {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--color-on-surface);
+	}
+
+	.upcoming-more {
+		margin: 0;
 	}
 
 	.card-grade {

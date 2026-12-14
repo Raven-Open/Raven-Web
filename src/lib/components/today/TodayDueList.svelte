@@ -2,13 +2,15 @@
 	import { resolveClassColorVar } from '$lib/styles/classColors';
 	import { isIgnorableOverdueSv } from '$lib/due/ignored';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
-	import { isAssessmentTitle } from './weekAhead';
+	import type { TestSignalDto } from '$lib/api/today';
+	import { isEffectiveTest } from './weekAhead';
 	import { formatDueTime, groupDue, type DueItemLike, type TodayGroup } from './helpers';
 
 	type TodayListItem = DueItemLike & {
 		assignment_href?: string | null;
 		sources?: readonly string[];
 		classroom_url?: string | null;
+		category_name?: string | null;
 	};
 
 	interface Props {
@@ -17,9 +19,10 @@
 		onIgnore?: (item: TodayListItem) => void;
 		notATestIds?: ReadonlySet<string>;
 		onNotATestClick?: (item: TodayListItem) => void;
+		testSignals?: Record<string, TestSignalDto>;
 	}
 
-	let { items = [], groups: groupsOverride, onIgnore, notATestIds, onNotATestClick }: Props = $props();
+	let { items = [], groups: groupsOverride, onIgnore, notATestIds, onNotATestClick, testSignals }: Props = $props();
 
 	const groups = $derived(groupsOverride ?? groupDue(items));
 </script>
@@ -57,15 +60,19 @@
 							</a>
 							<span class="type-body-sm muted class-name">{item.class_name}</span>
 						</span>
-						{#if isAssessmentTitle(item.title) && !notATestIds?.has(item.id)}
+						{#if isEffectiveTest(item, testSignals, notATestIds)}
+							{@const signal = testSignals?.[item.id]}
+							{@const uncertain = signal?.modal_mode === 'ask_is_test' && signal?.user_vote !== 1}
 							{#if onNotATestClick}
 								<button
 									type="button"
 									class="test-pill"
-									aria-label={`Test label for ${item.title}. Click if this is not a test`}
+									aria-label={uncertain
+										? `Confirm whether ${item.title} is a test`
+										: `Test label for ${item.title}. Click if this is not a test`}
 									onclick={() => onNotATestClick(item)}
 								>
-									Test
+									{uncertain ? 'Test?' : 'Test'}
 								</button>
 							{:else}
 								<span class="badge badge-primary test-badge">Test</span>
@@ -123,7 +130,7 @@
 		align-items: center;
 		gap: var(--space-sm);
 		min-height: 52px;
-		padding: var(--space-xs) var(--space-xs);
+		padding: var(--space-xs) var(--space-sm) var(--space-xs) var(--space-xs);
 		margin-inline: calc(var(--space-xs) * -1);
 		border-bottom: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-md);
@@ -250,6 +257,7 @@
 
 	.time {
 		flex-shrink: 0;
+		padding-inline-end: var(--space-xs);
 		color: var(--color-on-surface-variant);
 		font-variant-numeric: tabular-nums;
 	}

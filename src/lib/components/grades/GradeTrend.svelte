@@ -1,5 +1,6 @@
 <script lang="ts">
-	import type { GradeTrendSeries } from './trend';
+	import type { GradeTrendSeries, TrendAssignmentInput, TrendCategoryInput } from './trend';
+	import GradeTrendModal from './GradeTrendModal.svelte';
 	import GradeValue from '$lib/components/GradeValue.svelte';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { resolveClassColorVar } from '$lib/styles/classColors';
@@ -13,12 +14,28 @@
 	let {
 		series,
 		courseId,
-		className
+		className,
+		categories = [],
+		assignments = [],
+		isWeightingOn = false,
+		hypoSeries = null,
+		percentageRoundingOn,
+		percentageRoundingPlaces,
+		officialMark = null
 	}: {
 		series: GradeTrendSeries;
 		courseId: string;
 		className: string;
+		categories?: readonly TrendCategoryInput[];
+		assignments?: readonly TrendAssignmentInput[];
+		isWeightingOn?: boolean;
+		hypoSeries?: GradeTrendSeries | null;
+		percentageRoundingOn?: boolean;
+		percentageRoundingPlaces?: number;
+		officialMark?: string | null;
 	} = $props();
+
+	let modalOpen = $state(false);
 
 	const WIDTH = 320;
 	const HEIGHT = 64;
@@ -75,8 +92,14 @@
 {#if series.points.length >= 2}
 	<section class="trend">
 		<div class="trend-head">
-			<span class="trend-title">{series.uncertain ? 'Grade trend (Estimate)' : 'Grade trend'}</span>
-			<span class="trend-dates tabular-nums">{firstDate} – {lastDate}</span>
+			<button type="button" class="trend-expand" aria-haspopup="dialog" aria-label={`Expand ${className} grade trend`} onclick={() => (modalOpen = true)}>
+				<span class="trend-title">{series.uncertain ? 'Grade trend (Estimate)' : 'Grade trend'}</span>
+				<span class="trend-dates tabular-nums">{firstDate} – {lastDate}</span>
+				<span class="trend-cue" aria-hidden="true">
+					Expand
+					<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" /></svg>
+				</span>
+			</button>
 		</div>
 
 		<svg
@@ -132,16 +155,80 @@
 			<p class="trend-note">Estimate: Raven's math doesn't match StudentVUE for this class, so this trend is approximate.</p>
 		{/if}
 	</section>
+	{#if modalOpen}
+		<GradeTrendModal
+			bind:open={modalOpen}
+			{series}
+			{courseId}
+			{className}
+			{categories}
+			{assignments}
+			{isWeightingOn}
+			{hypoSeries}
+			{percentageRoundingOn}
+			{percentageRoundingPlaces}
+			{officialMark}
+		/>
+	{/if}
 {/if}
 
 <style>
 	.trend {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-sm);
 		padding: var(--space-md) 0;
 		border-top: 1px solid var(--color-outline-variant);
 		border-bottom: 1px solid var(--color-outline-variant);
+	}
+
+	.trend-expand {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--space-sm);
+		width: 100%;
+		padding: 0;
+		font: inherit;
+		color: inherit;
+		text-align: left;
+		background: none;
+		border: none;
+		border-radius: var(--radius-md);
+		cursor: pointer;
+	}
+
+	.trend-expand::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+	}
+
+	.trend-expand:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
+	}
+
+	.trend-cue {
+		display: none;
+		align-items: center;
+		gap: var(--space-xs);
+		font-size: 12px;
+		color: var(--color-on-surface-variant);
+		opacity: 0;
+		transition: opacity var(--duration-state) var(--ease-state);
+	}
+
+	@media (min-width: 768px) {
+		.trend-cue {
+			display: inline-flex;
+		}
+	}
+
+	.trend-expand:hover .trend-cue,
+	.trend-expand:focus-visible .trend-cue {
+		opacity: 1;
 	}
 
 	.trend-head {
@@ -171,6 +258,8 @@
 	}
 
 	.trend-stats {
+		position: relative;
+		z-index: 1;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: baseline;

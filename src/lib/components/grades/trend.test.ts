@@ -70,8 +70,14 @@ test('buildGradeTrend computes chronological cumulative points and falls back to
 
 	assert.equal(series.uncertain, false);
 	assert.equal(series.points.length, 2);
-	assert.deepEqual(series.points[0], { date: '2026-09-10', percent: 100, count: 1 });
-	assert.deepEqual(series.points[1], { date: '2026-09-20', percent: 90, count: 3 });
+	assert.deepEqual(series.points[0], { date: '2026-09-10', percent: 100, count: 1, delta: null, assignments: [
+		{ id: 'a1', name: 'Assignment', category: 'Homework', scoreText: '100 / 100', percent: 100 }
+	] });
+	assert.equal(series.points[1].date, '2026-09-20');
+	assert.equal(series.points[1].percent, 90);
+	assert.equal(series.points[1].count, 3);
+	assert.equal(series.points[1].delta, -10);
+	assert.deepEqual(series.points[1].assignments.map((a) => a.id), ['a2', 'a3']);
 	assert.equal(series.min, 90);
 	assert.equal(series.max, 100);
 	assert.equal(series.latest, 90);
@@ -137,4 +143,20 @@ test('buildGradeTrend respects weighted categories and uncertain flag', () => {
 	assert.equal(series.points.length, 2);
 	assert.equal(series.points[0].percent, 100);
 	assert.equal(series.points[1].percent, 84);
+});
+
+test('buildGradeTrend carries assignment names and explicit categories per date', () => {
+	const series = buildGradeTrend({
+		categories: unweightedCats,
+		isWeightingOn: false,
+		assignments: [
+			assignment({ gradebook_id: 'a1', name: 'Quiz 1', category: 'Quizzes', due_date: '2026-09-01', points_earned: 8, points_possible: 10, max_score: 10 }),
+			assignment({ gradebook_id: 'a2', name: 'Essay', due_date: '2026-09-05', points_earned: 10, points_possible: 10, max_score: 10 })
+		]
+	});
+	assert.equal(series.points[0].assignments[0].name, 'Quiz 1');
+	assert.equal(series.points[0].assignments[0].category, 'Quizzes');
+	assert.equal(series.points[0].assignments[0].percent, 80);
+	assert.equal(series.points[1].assignments[0].category, 'Homework');
+	assert.ok(Math.abs((series.points[1].delta ?? 0) - 10) < 1e-6);
 });

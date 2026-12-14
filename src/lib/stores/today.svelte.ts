@@ -1,7 +1,8 @@
 import {
 	getToday,
-	markNotATest as apiMarkNotATest,
+	voteTestItem as apiVoteTestItem,
 	undoNotATest as apiUndoNotATest,
+	type TestSignalDto,
 	type TodayResponse
 } from '$lib/api/today';
 import { studentVueStore } from '$lib/stores/studentvue.svelte';
@@ -10,6 +11,14 @@ import { uiStore } from '$lib/stores/ui.svelte';
 import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 
 const TTL_MS = 60_000;
+
+interface VoteSnapshot {
+	data: TodayResponse | null;
+	added: Set<string>;
+	removed: Set<string>;
+	signals: Record<string, TestSignalDto> | undefined;
+	ids: string[] | undefined;
+}
 
 class TodayStore {
 	data = $state<TodayResponse | null>(null);
@@ -26,6 +35,10 @@ class TodayStore {
 	/** Item ids whose Test label is hidden: server list plus optimistic edits. */
 	notATestSet = $derived.by<ReadonlySet<string>>(() => {
 		const set = new Set(this.data?.not_a_test_ids ?? []);
+		for (const [id, signal] of Object.entries(this.data?.test_signals ?? {})) {
+			if (signal.is_test) set.delete(id);
+			else set.add(id);
+		}
 		for (const id of this.localNotATestAdded) set.add(id);
 		for (const id of this.localNotATestRemoved) set.delete(id);
 		return set;
@@ -79,28 +92,80 @@ class TodayStore {
 		this.selectedDateKey = key;
 	}
 
-	/** Hides the Test label right away; rolls back and rethrows if the server refuses. */
-	async markNotATest(itemId: string): Promise<void> {
-		this.#applyNotATest(itemId, true);
+	/**
+	 * Records the student's vote (`1` = test, `-1` = not a test) right away; rolls back to a clean
+	 * snapshot and rethrows if the server refuses.
+	 */
+	async voteTest(itemId: string, vote: -1 | 1): Promise<void> {
+		const snapshot = this.#snapshot();
+		this.#applyVote(itemId, vote);
 		try {
-			await apiMarkNotATest(itemId);
+			await apiVoteTestItem(itemId, vote);
 		} catch (err) {
-			this.#applyNotATest(itemId, false);
-			uiStore.showStaleToast("Couldn't remove the Test label.");
+			this.#restore(snapshot);
+			uiStore.showStaleToast(
+				vote === 1 ? "Couldn't mark this as a test." : "Couldn't remove the Test label."
+			);
 			throw err;
 		}
 	}
 
-	/** Restores the Test label right away; rolls back and rethrows if the server refuses. */
+	/** Hides the Test label right away; rolls back and rethrows if the server refuses. */
+	markNotATest(itemId: string): Promise<void> {
+		return this.voteTest(itemId, -1);
+	}
+
+	/** Removes the student's own vote (back to the default label); rolls back if the server refuses. */
 	async undoNotATest(itemId: string): Promise<void> {
-		this.#applyNotATest(itemId, false);
+		const snapshot = this.#snapshot();
+		this.#clearVote(itemId);
 		try {
 			await apiUndoNotATest(itemId);
 		} catch (err) {
-			this.#applyNotATest(itemId, true);
+			this.#restore(snapshot);
 			uiStore.showStaleToast("Couldn't restore the Test label.");
 			throw err;
 		}
+	}
+
+	#snapshot(): VoteSnapshot {
+		return {
+			data: this.data,
+			added: this.localNotATestAdded,
+			removed: this.localNotATestRemoved,
+			signals: this.data?.test_signals,
+			ids: this.data?.not_a_test_ids
+		};
+	}
+
+	#restore(s: VoteSnapshot): void {
+		this.localNotATestAdded = s.added;
+		this.localNotATestRemoved = s.removed;
+		if (this.data && this.data === s.data) {
+			this.data = { ...this.data, test_signals: s.signals, not_a_test_ids: s.ids };
+		}
+	}
+
+	#applyVote(itemId: string, vote: -1 | 1): void {
+		this.#applyNotATest(itemId, vote === -1);
+		if (!this.data) return;
+		const signals = { ...(this.data.test_signals ?? {}) };
+		const prev = signals[itemId];
+		if (prev) signals[itemId] = { ...prev, user_vote: vote, is_test: vote === 1 };
+		const ids = new Set(this.data.not_a_test_ids ?? []);
+		if (vote === -1) ids.add(itemId);
+		else ids.delete(itemId);
+		this.data = { ...this.data, test_signals: signals, not_a_test_ids: [...ids] };
+	}
+
+	#clearVote(itemId: string): void {
+		this.#applyNotATest(itemId, false);
+		if (!this.data) return;
+		const signals = { ...(this.data.test_signals ?? {}) };
+		const prev = signals[itemId];
+		if (prev) signals[itemId] = { ...prev, user_vote: null, is_test: prev.base_is_test };
+		const ids = (this.data.not_a_test_ids ?? []).filter((id) => id !== itemId);
+		this.data = { ...this.data, test_signals: signals, not_a_test_ids: ids };
 	}
 
 	#applyNotATest(itemId: string, notATest: boolean): void {

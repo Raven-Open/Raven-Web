@@ -1,18 +1,19 @@
 <script lang="ts">
-	import type { MergedDueItem } from '$lib/api/today';
+	import type { MergedDueItem, TestSignalDto } from '$lib/api/today';
 	import { buildWeekAhead } from './weekAhead';
 
 	interface Props {
 		items: readonly Pick<MergedDueItem, 'id' | 'title' | 'due_at'>[];
 		nowIso?: string;
 		notATestIds?: ReadonlySet<string>;
+		testSignals?: Record<string, TestSignalDto>;
 		selectedDateKey?: string | null;
 		onSelectDay?: (dateKey: string) => void;
 	}
 
-	let { items, nowIso, notATestIds, selectedDateKey = null, onSelectDay }: Props = $props();
+	let { items, nowIso, notATestIds, testSignals, selectedDateKey = null, onSelectDay }: Props = $props();
 
-	const week = $derived(buildWeekAhead(items, nowIso, notATestIds));
+	const week = $derived(buildWeekAhead(items, nowIso, notATestIds, testSignals));
 </script>
 
 {#if week.hasItems}
