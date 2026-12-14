@@ -2,7 +2,8 @@
 	import type { MergedDueItem } from '$lib/api/today';
 	import GradeValue from '$lib/components/GradeValue.svelte';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
-	import { resolveClassColorVar } from '$lib/styles/classColors';
+	import { uiStore } from '$lib/stores/ui.svelte';
+	import { resolveClassColorVar, transitionNameFromHref } from '$lib/styles/classColors';
 	import {
 		buildTeacherEmailHref,
 		formatDueDate,
@@ -82,6 +83,7 @@
 						{@const gainText = formatGainText(item.estimated_gain_pct)}
 						{@const classroomHref = safeHttpUrl(item.classroom_url)}
 						{@const dotColor = resolveClassColorVar(item.course_id, item.class_name, privacyStore.classColors)}
+						{@const tName = transitionNameFromHref(item.assignment_href)}
 						<li>
 							<div class="due-row">
 								<span class="class-dot row-dot" style:background-color={dotColor} aria-hidden="true"></span>
@@ -91,6 +93,13 @@
 										<a
 											class="row-title row-link"
 											href={item.assignment_href}
+											style:view-transition-name={tName && uiStore.activeTitleTransition === tName ? tName : undefined}
+											onpointerdown={() => {
+												if (tName) uiStore.armTitleTransition(tName);
+											}}
+											onclick={() => {
+												if (tName) uiStore.armTitleTransition(tName);
+											}}
 											data-sveltekit-preload-data="hover"
 										>
 											{item.title}

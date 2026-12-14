@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { resolveClassColorVar } from '$lib/styles/classColors';
+	import { resolveClassColorVar, transitionNameFromHref } from '$lib/styles/classColors';
 	import { isIgnorableOverdueSv } from '$lib/due/ignored';
 	import { formatDueCompact } from '$lib/format';
 	import { resolveDueItemHref } from '$lib/components/due/helpers';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
 	import type { TestSignalDto } from '$lib/api/today';
 	import { isEffectiveTest } from './weekAhead';
 	import { groupDue, type DueItemLike, type TodayGroup } from './helpers';
@@ -43,6 +44,7 @@
 						? formatDueCompact(item.due_at, { includeDuePrefix: false, shortToday: true })
 						: formatDueCompact(item.due_at, { timeOnly: true })}
 				{@const href = resolveDueItemHref(item)}
+				{@const tName = transitionNameFromHref(href)}
 				{@const ignorable =
 					!!onIgnore &&
 					isIgnorableOverdueSv({
@@ -61,6 +63,13 @@
 							<a
 								class="type-body title row-link"
 								{href}
+								style:view-transition-name={tName && uiStore.activeTitleTransition === tName ? tName : undefined}
+								onpointerdown={() => {
+									if (tName) uiStore.armTitleTransition(tName);
+								}}
+								onclick={() => {
+									if (tName) uiStore.armTitleTransition(tName);
+								}}
 								data-sveltekit-preload-data="hover"
 								data-sveltekit-preload-code="viewport"
 							>

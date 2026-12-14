@@ -79,7 +79,13 @@
 			: []
 	);
 	const projected = $derived(projectTodayForDate(visibleDueItems, selectedDateKey, todayDateKey, notATestSet));
-	const missing = $derived(data ? missingLabel(data.missing_items.length) : null);
+	const todayProjection = $derived(
+		projected.isToday
+			? projected
+			: projectTodayForDate(visibleDueItems, null, todayDateKey, notATestSet)
+	);
+	const earlierMissingCount = $derived((data?.missing_items.length ?? 0) + todayProjection.earlierOverdueCount);
+	const missing = $derived(missingLabel(earlierMissingCount));
 	const gcError = $derived(data?.sources_status?.classroom === 'error');
 	const svError = $derived(data?.sources_status?.studentvue === 'error');
 	const partialError = $derived(gcError || svError);
@@ -216,7 +222,7 @@
 				{/key}
 
 				{#if missing}
-					<a class="missing type-body-sm" href="/classes/due#missing" data-sveltekit-preload-data="hover">{missing}</a>
+					<a class="missing type-body-sm" href={(data?.missing_items.length ?? 0) > 0 ? '/classes/due#missing' : '/classes/due'} data-sveltekit-preload-data="hover">{missing}</a>
 				{/if}
 
 				<ChangedTodayRow items={notificationsStore.items} />

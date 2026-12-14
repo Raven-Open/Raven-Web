@@ -97,6 +97,8 @@ export interface ProjectedToday<T extends DueItemLike = DueItemLike> {
 	groups: TodayGroup<T>[];
 	summary: string;
 	isClear: boolean;
+	/** Overdue items older than yesterday: not shown on Today, counted in "N missing from earlier". */
+	earlierOverdueCount: number;
 }
 
 /**
@@ -111,13 +113,26 @@ export function projectTodayForDate<T extends DueItemLike>(
 	notATestIds?: ReadonlySet<string>
 ): ProjectedToday<T> {
 	if (!selectedDateKey || selectedDateKey === todayDateKey) {
-		const groups = groupDue(items);
+		const yesterdayKey = addDays(todayDateKey, -1);
+		const shown: T[] = [];
+		let earlierOverdueCount = 0;
+		for (const i of items) {
+			if (i.bucket !== 'overdue') {
+				shown.push(i);
+			} else if (toSchoolDateKey(i.due_at) === yesterdayKey) {
+				shown.push(i);
+			} else {
+				earlierOverdueCount += 1;
+			}
+		}
+		const groups = groupDue(shown);
 		return {
 			isToday: true,
 			heading: 'Today',
 			groups,
-			summary: dueSummary(items),
-			isClear: groups.length === 0
+			summary: dueSummary(shown),
+			isClear: groups.length === 0,
+			earlierOverdueCount
 		};
 	}
 
@@ -169,7 +184,8 @@ export function projectTodayForDate<T extends DueItemLike>(
 		heading: dayFull,
 		groups,
 		summary,
-		isClear: groups.length === 0
+		isClear: groups.length === 0,
+		earlierOverdueCount: 0
 	};
 }
 
@@ -185,7 +201,7 @@ export function dueSummary(items: readonly DueItemLike[]): string {
 
 export function missingLabel(count: number): string | null {
 	if (count <= 0) return null;
-	return count === 1 ? '1 missing assignment' : `${count} missing assignments`;
+	return `${count} missing from earlier`;
 }
 
 /* ------------------------------------------------------------------ */

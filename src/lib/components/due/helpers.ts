@@ -152,7 +152,6 @@ export function formatPointsAndGain(
 
 /**
  * Compact due date/time formatter for row metadata (Pacific time):
- * - `11:59 PM` renders as `EOD`.
  * - Past-day overdue items (`dueKey < todayKey`) show only the date (no time).
  * - Same-day overdue items (`dueKey === todayKey`) keep the time.
  * - Date-only strings (`YYYY-MM-DD`) avoid timezone shifts and omit times.

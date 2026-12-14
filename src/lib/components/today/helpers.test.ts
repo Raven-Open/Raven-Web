@@ -61,8 +61,8 @@ test('empty state triggers when only later items or none', () => {
 
 test('missing label only when > 0', () => {
 	assert.equal(missingLabel(0), null);
-	assert.equal(missingLabel(1), '1 missing assignment');
-	assert.equal(missingLabel(3), '3 missing assignments');
+	assert.equal(missingLabel(1), '1 missing from earlier');
+	assert.equal(missingLabel(3), '3 missing from earlier');
 });
 
 test('confirmed flex shows Booked and Change class when open', () => {
@@ -125,7 +125,7 @@ test('formatDueTime avoids misleading times for date-only YYYY-MM-DD values', ()
 });
 
 test('projectTodayForDate returns normal Today when selectedDateKey is null or today', () => {
-	const items = [item('o1', 'overdue', '2026-12-10'), item('t1', 'today', '2026-12-14')];
+	const items = [item('o1', 'overdue', '2026-12-13'), item('t1', 'today', '2026-12-14')];
 	const real = projectTodayForDate(items, null, '2026-12-14');
 	assert.equal(real.isToday, true);
 	assert.equal(real.heading, 'Today');
@@ -173,4 +173,41 @@ test('flex actions deep-link to the next date picker', () => {
 test('flex actions fall back to /flextime without a next date', () => {
 	const v = flexTimeView(flex({ registration_open: true, next_date: null }));
 	assert.deepEqual(v.actions, [{ label: 'Pick a class', href: '/flextime' }]);
+});
+
+test('Today overdue shows only yesterday; older overdue is counted as earlier', () => {
+	const items = [
+		item('y1', 'overdue', '2026-12-13'),
+		item('y2', 'overdue', '2026-12-14T07:59:00Z'), // Dec 13 PST
+		item('old1', 'overdue', '2026-12-12'),
+		item('old2', 'overdue', '2026-12-01'),
+		item('nodate', 'overdue', null),
+		item('t1', 'today', '2026-12-14')
+	];
+	const r = projectTodayForDate(items, null, '2026-12-14');
+	const overdue = r.groups.find((g) => g.bucket === 'overdue');
+	assert.deepEqual(overdue?.items.map((i) => i.id).sort(), ['y1', 'y2']);
+	assert.equal(r.earlierOverdueCount, 3);
+	assert.equal(r.summary, '2 overdue · 1 due today');
+});
+
+test('Today with only older overdue is clear and counts them', () => {
+	const r = projectTodayForDate([item('old', 'overdue', '2026-12-01')], null, '2026-12-14');
+	assert.equal(r.isClear, true);
+	assert.equal(r.earlierOverdueCount, 1);
+});
+
+test('yesterday handles month and year boundaries', () => {
+	const jan = projectTodayForDate([item('a', 'overdue', '2025-12-31'), item('b', 'overdue', '2025-12-30')], null, '2026-01-01');
+	assert.deepEqual(jan.groups[0].items.map((i) => i.id), ['a']);
+	assert.equal(jan.earlierOverdueCount, 1);
+	const mar = projectTodayForDate([item('a', 'overdue', '2026-02-28'), item('b', 'overdue', '2026-02-27')], null, '2026-03-01');
+	assert.deepEqual(mar.groups[0].items.map((i) => i.id), ['a']);
+	assert.equal(mar.earlierOverdueCount, 1);
+	const leap = projectTodayForDate([item('a', 'overdue', '2028-02-29')], null, '2028-03-01');
+	assert.deepEqual(leap.groups[0].items.map((i) => i.id), ['a']);
+});
+
+test('selected other day reports no earlier overdue', () => {
+	assert.equal(projectTodayForDate([], '2026-12-17', '2026-12-14').earlierOverdueCount, 0);
 });

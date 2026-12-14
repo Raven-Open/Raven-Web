@@ -3,7 +3,8 @@
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { isIgnorableOverdueSv } from '$lib/due/ignored';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
-	import { resolveClassColorVar } from '$lib/styles/classColors';
+	import { uiStore } from '$lib/stores/ui.svelte';
+	import { resolveClassColorVar, transitionNameFromHref } from '$lib/styles/classColors';
 	import {
 		dueRowStatusLabel,
 		extractClassOptions,
@@ -161,6 +162,7 @@
 										{@const classroomHref = safeHttpUrl(item.classroom_url)}
 										{@const ignorable = !!onIgnore && isIgnorableOverdueSv(item)}
 										{@const dotColor = resolveClassColorVar(item.course_id, item.class_name, privacyStore.classColors)}
+										{@const tName = transitionNameFromHref(item.assignment_href)}
 										<li>
 											<div class="due-row">
 												<span
@@ -174,6 +176,13 @@
 														<a
 															class="row-title row-link"
 															href={item.assignment_href}
+															style:view-transition-name={tName && uiStore.activeTitleTransition === tName ? tName : undefined}
+															onpointerdown={() => {
+																if (tName) uiStore.armTitleTransition(tName);
+															}}
+															onclick={() => {
+																if (tName) uiStore.armTitleTransition(tName);
+															}}
 															data-sveltekit-preload-data="hover"
 														>
 															{item.title}

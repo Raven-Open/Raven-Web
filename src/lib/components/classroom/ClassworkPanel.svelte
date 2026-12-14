@@ -13,14 +13,18 @@
 	import { saveOpenAssignment } from '$lib/navigation/restore';
 	import type { SvAssignmentSummary } from '$lib/api/matching';
 	import { formatDueCompact, formatPoints } from '$lib/format';
+	import { itemTitleTransitionName } from '$lib/styles/classColors';
 	import {
 		classroomDueBadge,
 		filterItems,
 		groupByTopic,
 		isOverdue,
 		itemKind,
+		itemStatusKey,
 		itemTypeLabel,
+		singleMaterialUrl,
 		type ClassroomDueBadge,
+		type StatusFilter,
 		type TypeFilter
 	} from './helpers';
 
@@ -34,11 +38,21 @@
 		linkedScores?: Record<string, SvAssignmentSummary>;
 	} = $props();
 
-	const filters: { value: TypeFilter; label: string }[] = [
+	const typeFilters: { value: TypeFilter; label: string }[] = [
 		{ value: 'all', label: 'All' },
 		{ value: 'assignment', label: 'Assignments' },
 		{ value: 'material', label: 'Materials' },
 		{ value: 'question', label: 'Questions' }
+	];
+
+	const statusFilters: { value: StatusFilter; label: string }[] = [
+		{ value: 'all', label: 'All' },
+		{ value: 'due_soon', label: 'Due soon' },
+		{ value: 'overdue', label: 'Overdue' },
+		{ value: 'missing', label: 'Missing' },
+		{ value: 'not_turned_in', label: 'Not turned in' },
+		{ value: 'turned_in', label: 'Turned in' },
+		{ value: 'returned', label: 'Returned' }
 	];
 
 	let data = $state<ClassworkResponse | null>(null);
@@ -47,6 +61,7 @@
 	let notice = $state<string | null>(null);
 	let query = $state('');
 	let type = $state<TypeFilter>('all');
+	let status = $state<StatusFilter>('all');
 
 	let token = 0;
 
@@ -93,9 +108,15 @@
 	const items = $derived(
 		(data?.items ?? []).map((i) => ({ ...i, title: i.partial?.title_override || i.title }))
 	);
-	const filtered = $derived(filterItems(items, type, query));
+	const filtered = $derived(
+		filterItems(items, type, query).filter((item) => {
+			if (status === 'all') return true;
+			const due = item.partial?.due_at_override ?? item.due_at;
+			return itemStatusKey(due, item.submission_state, linkedScores[item.id]?.is_missing ?? false) === status;
+		})
+	);
 	const groups = $derived(data ? groupByTopic(data.topics, filtered) : []);
-	const filtering = $derived(type !== 'all' || query.trim().length > 0);
+	const filtering = $derived(type !== 'all' || status !== 'all' || query.trim().length > 0);
 	const resultText = $derived(
 		data ? `${filtered.length} ${filtered.length === 1 ? 'item' : 'items'} shown.` : ''
 	);
@@ -132,27 +153,42 @@
 {/snippet}
 
 {#snippet itemBody(item: GcClassworkItemWithPartial, due: string | null, overdue: boolean, badge: ClassroomDueBadge | null, href: string)}
+	{@const isMaterial = itemKind(item.item_type) === 'material'}
+	{@const directUrl = isMaterial ? singleMaterialUrl(item.materials) : null}
+	{@const tName = itemTitleTransitionName(isMaterial ? 'material' : 'gc', item.id)}
 	{@render typeIcon(item.item_type)}
 	<span class="item-main">
 		<a
 			class="item-title item-link"
 			{href}
 			data-sveltekit-preload-data="hover"
-			onclick={() => saveOpenAssignment(courseId, item.id)}
+			style:view-transition-name={uiStore.activeTitleTransition === tName ? tName : undefined}
+			onpointerdown={() => uiStore.armTitleTransition(tName)}
+			onclick={() => {
+				uiStore.armTitleTransition(tName);
+				saveOpenAssignment(courseId, item.id);
+			}}
 		>{item.title}</a>
 		{#if item.max_points !== null}
 			<span class="item-meta tabular-nums">{formatPoints(item.max_points)} points</span>
 		{/if}
+		{#if directUrl}
+			<span class="item-meta">
+				<a class="direct-link" href={directUrl} target="_blank" rel="noopener noreferrer">
+					Open link <span aria-hidden="true">↗</span><span class="sr-only"> (new tab)</span>
+				</a>
+			</span>
+		{/if}
 	</span>
-	{#if due || linkedScores[item.id] || badge}
+	{#if (due && badge?.tone !== 'done') || linkedScores[item.id] || badge}
 		<span class="item-badges">
-			{#if due}
+			{#if due && badge?.tone !== 'done'}
 				<span class="item-due tabular-nums" class:overdue={overdue && badge?.tone !== 'muted'}>{formatDueCompact(due, { includeDuePrefix: true })}</span>
 			{/if}
 			{#if linkedScores[item.id] || badge}
 				<span class="item-pills">
 					{#if linkedScores[item.id]}
-						<span class="badge-score"><LinkedScoreBadge summary={linkedScores[item.id]} compact /></span>
+						<span class="badge-score"><LinkedScoreBadge summary={linkedScores[item.id]} compact hidePercent /></span>
 					{/if}
 					{#if badge}
 						<span
@@ -201,7 +237,23 @@
 					bind:value={query}
 				/>
 			</div>
-			<FilterMenu label="Filter classwork" group="Type" options={filters} bind:value={type} />
+			<FilterMenu
+				label="Filter classwork"
+				sections={[
+					{
+						group: 'Type',
+						options: typeFilters,
+						value: type,
+						onSelect: (v) => (type = v as TypeFilter)
+					},
+					{
+						group: 'Status',
+						options: statusFilters,
+						value: status,
+						onSelect: (v) => (status = v as StatusFilter)
+					}
+				]}
+			/>
 		</div>
 		<p class="sr-only" role="status">{resultText}</p>
 
@@ -212,6 +264,7 @@
 				onAction={() => {
 					query = '';
 					type = 'all';
+					status = 'all';
 				}}
 			/>
 		{:else}
@@ -295,11 +348,11 @@
 	.item {
 		position: relative;
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-md);
-		min-height: 68px;
-		padding: var(--space-md) var(--space-lg);
+		gap: 10px;
+		min-height: 58px;
+		padding: 12px 12px;
 		color: inherit;
 		text-decoration: none;
 		transition: background-color var(--duration-state) var(--ease-state);
@@ -335,8 +388,8 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 40px;
-		min-height: 40px;
+		width: 34px;
+		min-height: 34px;
 		flex-shrink: 0;
 		border-radius: var(--radius-md);
 		background-color: var(--color-surface-container);
@@ -345,6 +398,8 @@
 
 	.type-badge svg {
 		display: block;
+		width: 19px;
+		height: 19px;
 	}
 
 	.badge-warn {
@@ -364,6 +419,7 @@
 	.item-main {
 		display: flex;
 		flex-direction: column;
+		justify-content: center;
 		gap: 2px;
 		min-width: 0;
 		flex: 1 1 0%;
@@ -384,13 +440,35 @@
 		overflow-wrap: anywhere;
 	}
 
+	.direct-link {
+		display: inline-block;
+		position: relative;
+		z-index: 1;
+		padding: 12px 8px;
+		margin: -12px -8px;
+		color: var(--color-primary);
+		text-decoration: none;
+		font-weight: 500;
+	}
+
+	.direct-link:hover {
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+
+	.direct-link:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
+		border-radius: 2px;
+	}
+
 	.item-badges {
 		display: flex;
 		flex-direction: column;
 		align-items: flex-end;
 		gap: var(--space-xs);
 		flex-shrink: 0;
-		max-width: 48%;
+		max-width: 40%;
 	}
 
 	.item-pills {
@@ -422,6 +500,19 @@
 	@media (min-width: 640px) {
 		.item {
 			align-items: center;
+			gap: 12px;
+			min-height: 62px;
+			padding: 13px 16px;
+		}
+
+		.type-badge {
+			width: 38px;
+			min-height: 38px;
+		}
+
+		.type-badge svg {
+			width: 20px;
+			height: 20px;
 		}
 
 		.item-badges {

@@ -75,6 +75,8 @@ class UiStore {
 	nextStepsShown = $state(false);
 	/** Last breadcrumb on pages whose title only the page itself knows (an assignment). */
 	crumbLeaf = $state<string | null>(null);
+	/** Active moving-title CSS `view-transition-name`, armed only on the clicked/returning item. */
+	activeTitleTransition = $state<string | null>(null);
 	installed = $state(isStandalone());
 	installPrompt = $state<InstallPromptEvent | null>(null);
 	/** The undo toast showing now, if any. `<UndoToast />` renders it. */
@@ -197,6 +199,14 @@ class UiStore {
 
 	toggleHideDevButtons(): void {
 		this.setHideDevButtons(!this.hideDevButtons);
+	}
+
+	armTitleTransition(name: string | null): void {
+		this.activeTitleTransition = name;
+	}
+
+	clearTitleTransition(): void {
+		this.activeTitleTransition = null;
 	}
 }
 

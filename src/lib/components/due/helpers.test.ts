@@ -226,12 +226,12 @@ describe('formatDueDate', () => {
 	// 2026-12-13 12:00 PM PST (UTC-8)
 	const now = new Date('2026-12-13T20:00:00Z');
 
-	test('renders 11:59 PM Pacific as EOD', () => {
+	test('renders 11:59 PM Pacific as a real time (no EOD)', () => {
 		// 2026-12-15 11:59 PM PST = 2026-12-16T07:59:00Z
-		assert.equal(formatDueDate('2026-12-16T07:59:00Z', 'later', now), 'Dec 15, EOD');
+		assert.equal(formatDueDate('2026-12-16T07:59:00Z', 'later', now), 'Dec 15, 11:59 PM');
 		// 2026-12-13 11:59 PM PST = 2026-12-14T07:59:00Z
-		assert.equal(formatDueDate('2026-12-14T07:59:00Z', undefined, now), 'Today, EOD');
-		assert.equal(formatDueDate('2026-12-14T07:59:00Z', 'today', now), 'EOD');
+		assert.equal(formatDueDate('2026-12-14T07:59:00Z', undefined, now), 'Today, 11:59 PM');
+		assert.equal(formatDueDate('2026-12-14T07:59:00Z', 'today', now), '11:59 PM');
 	});
 
 	test('hides time for past-day overdue items', () => {

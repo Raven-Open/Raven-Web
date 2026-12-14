@@ -214,6 +214,7 @@
 		<a href="/settings" class="settings-bar" data-sveltekit-preload-data="hover">
 			<span class="settings-bar-left">
 				<svg
+					class="settings-gear"
 					viewBox="0 0 24 24"
 					width="20"
 					height="20"
@@ -446,7 +447,9 @@
 		font-size: 15px;
 		font-weight: 600;
 		text-decoration: none;
-		transition: transform var(--duration-state) var(--ease-state);
+		transition:
+			transform var(--duration-state) var(--ease-state),
+			border-color var(--duration-state) var(--ease-state);
 	}
 
 	.settings-bar-left {
@@ -459,6 +462,24 @@
 	.chevron {
 		flex-shrink: 0;
 		color: var(--color-on-surface-variant);
+		transition: transform var(--duration-state) var(--ease-state);
+	}
+
+	.settings-gear {
+		flex-shrink: 0;
+		transition: transform var(--duration-state) var(--ease-state);
+	}
+
+	.settings-bar:focus-visible .settings-gear {
+		transform: rotate(45deg);
+	}
+
+	.settings-bar:focus-visible .chevron {
+		transform: translateX(3px);
+	}
+
+	.settings-bar:active .settings-gear {
+		transform: rotate(90deg);
 	}
 
 	.settings-bar:active {
@@ -475,6 +496,18 @@
 		.settings-bar:hover {
 			border-color: var(--color-outline);
 		}
+
+		.settings-bar:hover .settings-gear {
+			transform: rotate(45deg);
+		}
+
+		.settings-bar:hover .chevron {
+			transform: translateX(3px);
+		}
+
+		.settings-bar:active .settings-gear {
+			transform: rotate(90deg);
+		}
 	}
 
 	@media (prefers-reduced-motion: reduce) {
@@ -482,8 +515,18 @@
 			transition: none;
 		}
 
-		.settings-bar:active {
+		.settings-bar:active,
+		.settings-bar:active .settings-gear,
+		.settings-bar:hover .settings-gear,
+		.settings-bar:focus-visible .settings-gear,
+		.settings-bar:hover .chevron,
+		.settings-bar:focus-visible .chevron {
 			transform: none;
+		}
+
+		.settings-gear,
+		.chevron {
+			transition: none;
 		}
 	}
 </style>

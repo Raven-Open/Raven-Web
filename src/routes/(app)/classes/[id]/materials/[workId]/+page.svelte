@@ -26,7 +26,7 @@
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
-	import { resolveClassColorVar } from '$lib/styles/classColors';
+	import { itemTitleTransitionName, resolveClassColorVar } from '$lib/styles/classColors';
 
 	const courseId = $derived(page.params.id ?? '');
 	const workId = $derived(page.params.workId ?? '');
@@ -179,7 +179,7 @@
 					</svg>
 				</span>
 				<div class="head-text">
-					<h1 class="title">{title}</h1>
+					<h1 class="title" style:view-transition-name={itemTitleTransitionName('material', workId)}>{title}</h1>
 					<p class="meta">
 						{#if home}
 							<span class="class-chip">

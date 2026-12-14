@@ -8,7 +8,7 @@
 	import GradeValue from '$lib/components/GradeValue.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
-	import { classTitleTransitionName, resolveClassColorVar } from '$lib/styles/classColors';
+	import { classTitleTransitionName, resolveClassColorVar, transitionNameFromHref } from '$lib/styles/classColors';
 	import { gradeText, officialDisplay } from '$lib/components/grades/helpers';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import type { CourseListItem } from '$lib/api/studentvue';
@@ -21,7 +21,6 @@
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { todayStore } from '$lib/stores/today.svelte';
 	import { classIcon, upcomingDueForCourse, type ClassIcon } from '$lib/classes/subjectIcon';
-	import { rememberTab } from '$lib/classes/lastTab';
 	import { recordFunnelEvent } from '$lib/api/funnel';
 	import { takeSignupToGradesMs } from '$lib/onboarding/session';
 	import { hasRealGrades, markRealGradesSeen } from '$lib/push/prompt';
@@ -412,24 +411,37 @@
 						</p>
 					{/if}
 					{#if upcoming.length > 0}
-						<a
-							class="card-upcoming-link"
-							href={`/classes/${encodeURIComponent(course.id)}?tab=classwork`}
-							data-sveltekit-preload-data="hover"
-							onclick={() => rememberTab('classwork')}
-						>
+						<div class="card-upcoming">
 							<ul class="upcoming" aria-label={`Due soon in ${course.name}`}>
 								{#each upcoming.slice(0, 2) as item (item.id)}
-									<li class="upcoming-item">
-										<span class="upcoming-tag type-body-sm">{item.bucket === 'today' ? 'Due today' : 'Due tomorrow'}</span>
-										<span class="upcoming-title type-body-sm">{item.title}</span>
+									{@const tName = transitionNameFromHref(item.assignment_href)}
+									<li>
+										<a
+											class="upcoming-entry"
+											href={item.assignment_href}
+											data-sveltekit-preload-data="hover"
+											onpointerdown={() => tName && uiStore.armTitleTransition(tName)}
+											onclick={() => tName && uiStore.armTitleTransition(tName)}
+										>
+											<span
+												class="upcoming-title"
+												style:view-transition-name={tName && uiStore.activeTitleTransition === tName ? tName : undefined}
+											>{item.title}</span>
+											<span class={['upcoming-tag', item.bucket === 'today' && 'upcoming-tag-today']}>
+												{item.bucket === 'today' ? 'Due today' : 'Due tomorrow'}
+											</span>
+										</a>
 									</li>
 								{/each}
-								{#if upcoming.length > 2}
-									<li class="upcoming-more type-body-sm muted">+{upcoming.length - 2} more</li>
-								{/if}
 							</ul>
-						</a>
+							{#if upcoming.length > 2}
+								<a
+									class="upcoming-more type-body-sm"
+									href={`/classes/${encodeURIComponent(course.id)}`}
+									data-sveltekit-preload-data="hover"
+								>+{upcoming.length - 2} more</a>
+							{/if}
+						</div>
 					{/if}
 					<div class="card-menu">
 						<CardMenu
@@ -821,27 +833,16 @@
 		background-color: color-mix(in srgb, var(--accent) 14%, transparent);
 	}
 
-	.card-upcoming-link {
+	/* Sibling of the stretched card link (never nested in it), lifted above it so each entry is its own tap target. */
+	.card-upcoming {
 		position: relative;
 		z-index: 1;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
 		margin: auto calc(var(--space-sm) * -1) calc(var(--space-xs) * -1);
-		padding: var(--space-sm);
+		padding-top: var(--space-xs);
 		border-top: 1px solid var(--color-outline-variant);
-		border-radius: var(--radius-md);
-		color: inherit;
-		text-decoration: none;
-		transition: background-color var(--duration-state) var(--ease-state);
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		.card-upcoming-link:hover {
-			background-color: var(--color-surface-container-low);
-		}
-	}
-
-	.card-upcoming-link:focus-visible {
-		outline: 2px solid var(--color-primary);
-		outline-offset: 2px;
 	}
 
 	.upcoming {
@@ -854,17 +855,37 @@
 		min-width: 0;
 	}
 
-	.upcoming-item {
+	.upcoming-entry {
 		display: flex;
-		align-items: baseline;
+		align-items: center;
+		justify-content: space-between;
 		gap: var(--space-sm);
 		min-width: 0;
+		min-height: 44px;
+		padding: 8px 10px;
+		border-radius: var(--radius-md);
+		color: var(--color-on-surface);
+		text-decoration: none;
+		transition:
+			background-color var(--duration-state) var(--ease-state),
+			transform var(--duration-state) var(--ease-state);
 	}
 
-	.upcoming-tag {
-		flex-shrink: 0;
-		font-weight: 600;
-		color: var(--color-on-surface-variant);
+	@media (hover: hover) and (pointer: fine) {
+		.upcoming-entry:hover {
+			background-color: var(--color-surface-container-low);
+		}
+	}
+
+	.upcoming-entry:active {
+		background-color: var(--color-surface-container-low);
+		transform: scale(var(--press-scale));
+	}
+
+	.upcoming-entry:focus-visible,
+	.upcoming-more:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
 	}
 
 	.upcoming-title {
@@ -872,11 +893,39 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+		font-size: 14px;
+		font-weight: 500;
+		line-height: 1.3;
+	}
+
+	.upcoming-tag {
+		flex-shrink: 0;
+		font-size: 12px;
+		font-weight: 600;
+		line-height: 1.3;
+		color: var(--color-on-surface-variant);
+	}
+
+	.upcoming-tag-today {
 		color: var(--color-on-surface);
 	}
 
 	.upcoming-more {
-		margin: 0;
+		display: inline-flex;
+		align-items: center;
+		align-self: flex-start;
+		min-height: 44px;
+		margin: -6px 0;
+		padding: 0 10px;
+		white-space: nowrap;
+		color: var(--color-on-surface-variant);
+		text-decoration: none;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.upcoming-more:hover {
+			color: var(--color-on-surface);
+		}
 	}
 
 	.card-grade {
@@ -959,7 +1008,8 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.class-card:has(.card-link:active) {
+		.class-card:has(.card-link:active),
+		.upcoming-entry:active {
 			transform: none;
 		}
 	}

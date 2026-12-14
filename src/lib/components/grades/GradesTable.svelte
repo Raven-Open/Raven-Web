@@ -9,6 +9,7 @@
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { ignoredDueStore } from '$lib/stores/ignoredDue.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
+	import { itemTitleTransitionName } from '$lib/styles/classColors';
 	import type { AssignmentLinkDto } from '$lib/api/matching';
 	import type { CourseGradesResponse, GradeTestSignal, SvAssignment } from '$lib/api/studentvue';
 	import GradeValue from '$lib/components/GradeValue.svelte';
@@ -586,6 +587,7 @@
 					{@const expandable = r.sv !== null}
 					{@const isExpanded = expandable && expandedId === r.id}
 					{@const linkedItems = classroomLinks.get(r.id) ?? []}
+					{@const tName = r.sv ? itemTitleTransitionName('sv', r.sv.gradebook_id) : null}
 					<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_element_interactions -->
 					<tr
 						id={domId('row', r.id)}
@@ -598,7 +600,10 @@
 					>
 						<th scope="row" class="name-cell">
 							<div class="name-head">
-								<span class="asg-name">{title}</span>
+								<span
+									class="asg-name"
+									style:view-transition-name={tName && uiStore.activeTitleTransition === tName ? tName : undefined}
+								>{title}</span>
 								{#if expandable}
 									<button
 										type="button"
@@ -809,6 +814,12 @@
 											<a
 												class="open-link type-label-md"
 												href={`/classes/${encodeURIComponent(courseId)}/sv/${encodeURIComponent(sv.gradebook_id)}`}
+												onpointerdown={() => {
+													if (tName) uiStore.armTitleTransition(tName);
+												}}
+												onclick={() => {
+													if (tName) uiStore.armTitleTransition(tName);
+												}}
 											>
 												Open assignment →
 											</a>

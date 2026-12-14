@@ -154,8 +154,8 @@
 						{/if}
 						{#if link}
 							<p class="open">
-								<a href={link} class="link" target="_blank" rel="noopener noreferrer">
-									Open in Classroom<span class="sr-only"> (opens in a new tab)</span>
+								<a href={link} class="link open-link" target="_blank" rel="noopener noreferrer">
+									Open in Classroom <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span>
 								</a>
 							</p>
 						{/if}
@@ -242,5 +242,26 @@
 
 	.open {
 		margin: 0;
+	}
+
+	.open-link {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-xs);
+		font-size: 12px;
+		line-height: 1.25;
+		font-weight: 500;
+		padding: 4px 8px;
+		margin: -6px 0 -6px -8px;
+		min-height: 44px;
+	}
+
+	@media (min-width: 640px) {
+		.open-link {
+			font-size: 13px;
+			padding: 0;
+			margin-left: 0;
+			min-height: auto;
+		}
 	}
 </style>

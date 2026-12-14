@@ -296,3 +296,38 @@ test('classroomDueBadge transitions Overdue -> Missing at 7 days, mutes after 14
 		null
 	);
 });
+
+test('itemStatusKey covers all 6 statuses and returns null for materials', async () => {
+	const { itemStatusKey } = await import('./helpers.ts');
+	const now = Date.parse('2026-12-13T18:00:00Z');
+	const day = 86_400_000;
+
+	assert.equal(itemStatusKey(new Date(now - 2 * day).toISOString(), 'RETURNED', false, now), 'returned');
+	assert.equal(itemStatusKey(new Date(now - 2 * day).toISOString(), 'TURNED_IN', true, now), 'turned_in');
+	// Missing: both error (7–14 days or SV missing) and muted (> 14 days)
+	assert.equal(itemStatusKey(new Date(now - 8 * day).toISOString(), 'CREATED', false, now), 'missing');
+	assert.equal(itemStatusKey(new Date(now - 20 * day).toISOString(), 'CREATED', false, now), 'missing');
+	assert.equal(itemStatusKey(new Date(now - 1 * day).toISOString(), 'CREATED', true, now), 'missing');
+	// Overdue: < 7 days, not done, not SV missing
+	assert.equal(itemStatusKey(new Date(now - 2 * day).toISOString(), 'CREATED', false, now), 'overdue');
+	// Due soon: upcoming <= 3 days
+	assert.equal(itemStatusKey(new Date(now + 2 * day).toISOString(), 'NEW', false, now), 'due_soon');
+	// Not turned in: upcoming > 3 days or no due date with open state
+	assert.equal(itemStatusKey(new Date(now + 5 * day).toISOString(), 'CREATED', false, now), 'not_turned_in');
+	assert.equal(itemStatusKey(null, 'CREATED', false, now), 'not_turned_in');
+	// Materials / no submission state and no due date -> null
+	assert.equal(itemStatusKey(null, null, false, now), null);
+});
+
+test('singleMaterialUrl returns normalised URL only for exact length 1 valid link', async () => {
+	const { singleMaterialUrl } = await import('./helpers.ts');
+	assert.equal(singleMaterialUrl(null), null);
+	assert.equal(singleMaterialUrl(undefined), null);
+	assert.equal(singleMaterialUrl([]), null);
+	assert.equal(singleMaterialUrl([{ url: 'https://Example.com/doc' }]), 'https://example.com/doc');
+	assert.equal(singleMaterialUrl([{ url: 'javascript:alert(1)' }]), null);
+	assert.equal(
+		singleMaterialUrl([{ url: 'https://example.com/a' }, { url: 'https://example.com/b' }]),
+		null
+	);
+});

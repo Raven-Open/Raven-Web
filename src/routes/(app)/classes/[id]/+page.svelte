@@ -194,7 +194,8 @@
 		if (!id) return;
 		clearWhatIf();
 		hypoOn = false;
-		tab = lastTab() ?? 'grades';
+		const initialTab = lastTab() ?? 'grades';
+		tab = initialTab;
 		filter = 'all';
 		searchQuery = '';
 		categoryFilter = 'all';
@@ -208,8 +209,10 @@
 			periodChoice = null;
 		}
 		gcCourse = null;
-		classworkSeen = false;
-		announcementsSeen = false;
+		// Set with the tab (not left to the effect above): switching classes while already on
+		// Classwork/Announcements doesn't change `tab`, so that effect would never re-run.
+		classworkSeen = initialTab === 'classwork';
+		announcementsSeen = initialTab === 'announcements';
 		matching = null;
 		gcPick = null;
 		devStatus = '';
@@ -222,6 +225,8 @@
 		if (param !== 'grades' && param !== 'classwork' && param !== 'announcements') return;
 		if (!courseId) return;
 		tab = param;
+		if (param === 'classwork') classworkSeen = true;
+		else if (param === 'announcements') announcementsSeen = true;
 		rememberTab(param);
 		saveClassTab(courseId, param);
 		const url = new URL(page.url);
@@ -255,6 +260,8 @@
 			// Falls back locally; the remembered Grades preference isn't overwritten.
 			const saved = lastTab();
 			tab = saved && saved !== 'grades' ? saved : 'classwork';
+			if (tab === 'announcements') announcementsSeen = true;
+			else classworkSeen = true;
 			loading = false;
 			loadError = null;
 			notFound = false;

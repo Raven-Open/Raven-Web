@@ -81,6 +81,21 @@ export function groupByTopic<T extends ItemLike>(topics: TopicLike[], items: T[]
 
 export type TypeFilter = 'all' | 'assignment' | 'material' | 'question';
 
+export type StatusFilter =
+	| 'all'
+	| 'due_soon'
+	| 'overdue'
+	| 'missing'
+	| 'not_turned_in'
+	| 'turned_in'
+	| 'returned';
+
+/** Returns the normalised URL when a material list has exactly one valid http(s) link, else `null`. */
+export function singleMaterialUrl(materials: readonly { url?: string | null }[] | null | undefined): string | null {
+	if (!materials || materials.length !== 1) return null;
+	return safeHttpUrl(materials[0]?.url);
+}
+
 /**
  * Maps an item's `item_type` onto the three filters. The server sends lowercase slugs
  * (`assignment`, `short_answer`, `multiple_choice`, `material`); Google's own
@@ -259,6 +274,34 @@ export function classroomDueBadge(
 	if (linkedSvMissing) return { label: 'Missing', tone: 'error' };
 	if (info) return { label: info.label, tone: 'neutral' };
 	return null;
+}
+
+/**
+ * Maps a Classwork row onto its filterable status key using `submissionInfo` and
+ * `classroomDueBadge`, so filtering always matches the exact status shown on the row.
+ */
+export function itemStatusKey(
+	dueAt: string | null | undefined,
+	submissionState: string | null | undefined,
+	linkedSvMissing = false,
+	now = Date.now()
+): Exclude<StatusFilter, 'all'> | null {
+	const info = submissionInfo(submissionState);
+	if (info?.label === 'Returned') return 'returned';
+	if (info?.label === 'Turned in') return 'turned_in';
+	const badge = classroomDueBadge(dueAt, submissionState, linkedSvMissing, now);
+	switch (badge?.label) {
+		case 'Missing':
+			return 'missing';
+		case 'Overdue':
+			return 'overdue';
+		case 'Due soon':
+			return 'due_soon';
+		case 'Not turned in':
+			return 'not_turned_in';
+		default:
+			return null;
+	}
 }
 
 /** True when the due time has passed and the student hasn't turned the work in. */

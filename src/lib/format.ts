@@ -67,12 +67,6 @@ const schoolMonthDay = new Intl.DateTimeFormat('en-US', {
 	month: 'short',
 	day: 'numeric'
 });
-const schoolTime24 = new Intl.DateTimeFormat('en-GB', {
-	timeZone: SCHOOL_TZ,
-	hour: '2-digit',
-	minute: '2-digit',
-	hour12: false
-});
 const schoolTime12 = new Intl.DateTimeFormat('en-US', {
 	timeZone: SCHOOL_TZ,
 	hour: 'numeric',
@@ -86,11 +80,10 @@ export function schoolDayKey(d: Date): string {
 
 /**
  * Compact due-date label in school time (`America/Los_Angeles`).
- * - `11:59 PM` renders as `EOD`.
  * - Past-day overdue items omit the time (`Due Dec 11`).
- * - Same-day items (including earlier today) keep the time (`Due Today, EOD` or `EOD`).
+ * - Same-day items (including earlier today) keep the time (`Due Today, 11:59 PM`).
  * - Date-only `YYYY-MM-DD` strings never shift timezone and omit time.
- * - With `timeOnly: true`, returns only `EOD` / `8:30 AM` (or `''` for date-only values).
+ * - With `timeOnly: true`, returns only `11:59 PM` / `8:30 AM` (or `''` for date-only values).
  */
 export function formatDueCompact(
 	iso: string | null | undefined,
@@ -126,20 +119,14 @@ export function formatDueCompact(
 
 	if (options.timeOnly) {
 		if (options.dateOnly) return '';
-		const parts24 = schoolTime24.formatToParts(due);
-		const hour24 = Number(parts24.find((p) => p.type === 'hour')?.value ?? -1);
-		const minute24 = Number(parts24.find((p) => p.type === 'minute')?.value ?? -1);
-		return hour24 === 23 && minute24 === 59 ? 'EOD' : schoolTime12.format(due);
+		return schoolTime12.format(due);
 	}
 
 	if (options.dateOnly || dueKey < todayKey) {
 		return `${prefix}${dayLabel}`;
 	}
 
-	const parts24 = schoolTime24.formatToParts(due);
-	const hour24 = Number(parts24.find((p) => p.type === 'hour')?.value ?? -1);
-	const minute24 = Number(parts24.find((p) => p.type === 'minute')?.value ?? -1);
-	const timeLabel = hour24 === 23 && minute24 === 59 ? 'EOD' : schoolTime12.format(due);
+	const timeLabel = schoolTime12.format(due);
 
 	if (dueKey === todayKey) {
 		if (options.shortToday) return timeLabel;

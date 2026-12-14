@@ -82,3 +82,23 @@ export function resolveClassColorVarByName(
 export function classTitleTransitionName(courseId: string): string {
 	return `class-title-${courseId.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
 }
+
+/** Sanitizes an assignment/material/SV id for CSS `view-transition-name`. */
+export function itemTitleTransitionName(kind: 'gc' | 'material' | 'sv', id: string): string {
+	return `asg-title-${kind}-${id.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+}
+
+/** Derives a moving-title transition name from an internal assignment/material/SV href, or `null`. */
+export function transitionNameFromHref(href: string | null | undefined): string | null {
+	if (!href) return null;
+	const m = /\/classes\/[^/]+\/(assignments|materials|sv)\/([^/?#]+)/.exec(href);
+	if (!m) return null;
+	const kind = m[1] === 'assignments' ? 'gc' : m[1] === 'materials' ? 'material' : 'sv';
+	let id = m[2];
+	try {
+		id = decodeURIComponent(id);
+	} catch {
+		/* keep raw */
+	}
+	return itemTitleTransitionName(kind, id);
+}

@@ -16,6 +16,7 @@
 	import { readLastUser } from '$lib/auth/lastUser';
 	import { applyAppBadge, countDueAndMissing, formatBadgedTitle } from '$lib/pwa/badge';
 	import { uiStore } from '$lib/stores/ui.svelte';
+	import { transitionNameFromHref } from '$lib/styles/classColors';
 	import { getClassroomStatus } from '$lib/api/classroom';
 	import { todayStore } from '$lib/stores/today.svelte';
 	import { onboardingResumePath } from '$lib/onboarding/resume';
@@ -26,27 +27,66 @@
 
 	let { children }: { children: Snippet } = $props();
 
-	function isClassRoute(pathname: string | undefined): 'list' | 'detail' | null {
+	function getRouteKind(
+		pathname: string | undefined
+	): 'classes-list' | 'class-detail' | 'item-detail' | 'item-list' | null {
 		if (!pathname) return null;
-		if (pathname === '/classes') return 'list';
-		if (pathname === '/classes/due') return null;
-		if (pathname.startsWith('/classes/') && pathname.length > '/classes/'.length) return 'detail';
+		if (pathname === '/classes') return 'classes-list';
+		if (pathname === '/home' || pathname === '/classes/due') return 'item-list';
+		if (/^\/classes\/[^/]+\/(assignments|materials|sv)\/[^/]+/.test(pathname)) return 'item-detail';
+		if (/^\/classes\/[^/]+\/?$/.test(pathname)) return 'class-detail';
 		return null;
 	}
 
+	let transitionStarted = false;
+
 	onNavigate((navigation) => {
-		if (navigation.type === 'goto') return;
-		if (typeof document === 'undefined' || typeof document.startViewTransition !== 'function') return;
-		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		transitionStarted = false;
+		if (navigation.type === 'goto') {
+			uiStore.clearTitleTransition();
+			return;
+		}
+		if (typeof document === 'undefined' || typeof document.startViewTransition !== 'function') {
+			uiStore.clearTitleTransition();
+			return;
+		}
+		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			uiStore.clearTitleTransition();
+			return;
+		}
 
-		const fromKind = isClassRoute(navigation.from?.url.pathname);
-		const toKind = isClassRoute(navigation.to?.url.pathname);
-		if (!fromKind || !toKind || fromKind === toKind) return;
+		const fromKind = getRouteKind(navigation.from?.url.pathname);
+		const toKind = getRouteKind(navigation.to?.url.pathname);
+		if (!fromKind || !toKind || fromKind === toKind) {
+			uiStore.clearTitleTransition();
+			return;
+		}
 
+		const isClassToggle =
+			(fromKind === 'classes-list' && toKind === 'class-detail') ||
+			(fromKind === 'class-detail' && toKind === 'classes-list');
+		const isItemTransition =
+			(toKind === 'item-detail' &&
+				(fromKind === 'classes-list' || fromKind === 'class-detail' || fromKind === 'item-list')) ||
+			(fromKind === 'item-detail' &&
+				(toKind === 'classes-list' || toKind === 'class-detail' || toKind === 'item-list'));
+		if (!isClassToggle && !isItemTransition) {
+			uiStore.clearTitleTransition();
+			return;
+		}
+
+		if (fromKind === 'item-detail') {
+			uiStore.armTitleTransition(transitionNameFromHref(navigation.from?.url.pathname));
+		}
+
+		transitionStarted = true;
 		return new Promise((resolve) => {
-			document.startViewTransition(async () => {
+			const transition = document.startViewTransition(async () => {
 				resolve();
 				await navigation.complete;
+			});
+			transition.finished.finally(() => {
+				uiStore.clearTitleTransition();
 			});
 		});
 	});
@@ -240,6 +280,10 @@
 	});
 
 	afterNavigate(() => {
+		if (!transitionStarted) {
+			uiStore.clearTitleTransition();
+		}
+		transitionStarted = false;
 		// A link inside the modal leaves the page, so the modal goes with it. Coming from
 		// onboarding, it opens instead.
 		uiStore.pairOpen = uiStore.pairNext;

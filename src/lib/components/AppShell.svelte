@@ -1047,7 +1047,39 @@
 			white-space: nowrap;
 			transition:
 				background-color var(--duration-state) var(--ease-state),
-				color var(--duration-state) var(--ease-state);
+				color var(--duration-state) var(--ease-state),
+				transform var(--duration-state) var(--ease-state);
+		}
+
+		.nav-link:active {
+			transform: scale(var(--press-scale));
+		}
+
+		.nav-link[href='/settings'] .nav-icon {
+			transition: transform var(--duration-state) var(--ease-state);
+		}
+
+		@media (hover: hover) and (pointer: fine) {
+			.nav-link[href='/settings']:hover .nav-icon {
+				transform: rotate(45deg);
+			}
+		}
+
+		.nav-link[href='/settings']:focus-visible .nav-icon {
+			transform: rotate(45deg);
+		}
+
+		.nav-link[href='/settings']:active .nav-icon {
+			transform: rotate(90deg);
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+			.nav-link:active,
+			.nav-link[href='/settings']:hover .nav-icon,
+			.nav-link[href='/settings']:focus-visible .nav-icon,
+			.nav-link[href='/settings']:active .nav-icon {
+				transform: none;
+			}
 		}
 
 		.install-btn {

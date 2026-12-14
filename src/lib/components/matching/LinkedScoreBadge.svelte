@@ -8,16 +8,20 @@
 		summary: SvAssignmentSummary;
 		/** Inline score for list rows. */
 		compact?: boolean;
+		/** Omit the trailing percentage (e.g. show `10 / 10` instead of `10 / 10 · 100%`). */
+		hidePercent?: boolean;
 		/** Detail view only: shows an Unlink button. */
 		onUnlink?: () => void;
 		unlinking?: boolean;
 	}
 
-	let { summary, compact = false, onUnlink, unlinking = false }: Props = $props();
+	let { summary, compact = false, hidePercent = false, onUnlink, unlinking = false }: Props = $props();
 
 	const parts = $derived(scoreParts(summary));
 	const flags = $derived(scoreFlags(summary));
-	const scoreText = $derived([parts.points, parts.percent].filter(Boolean).join(' · '));
+	const scoreText = $derived(
+		hidePercent && parts.points ? parts.points : [parts.points, parts.percent].filter(Boolean).join(' · ')
+	);
 	/** "Not graded" adds nothing next to "Missing" or "Excused". */
 	const showScore = $derived(parts.graded || flags.length === 0);
 	const title = $derived(assignmentTitle(summary.name));

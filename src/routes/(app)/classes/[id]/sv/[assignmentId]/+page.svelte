@@ -30,7 +30,7 @@
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { todayStore } from '$lib/stores/today.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
-	import { resolveClassColorVar } from '$lib/styles/classColors';
+	import { itemTitleTransitionName, resolveClassColorVar } from '$lib/styles/classColors';
 
 	const courseId = $derived(page.params.id ?? '');
 	const assignmentId = $derived(page.params.assignmentId ?? '');
@@ -302,7 +302,7 @@
 		<EmptyState message="Assignment not found" detail="It may have been removed from StudentVUE." />
 	{:else}
 		<header class="head">
-			<h1 class="title">{title}</h1>
+			<h1 class="title" style:view-transition-name={itemTitleTransitionName('sv', assignmentId)}>{title}</h1>
 			<p class="meta">
 				<span class="class-chip">
 					{#if accentVar}
