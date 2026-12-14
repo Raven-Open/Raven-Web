@@ -198,6 +198,7 @@ export function submissionInfo(state: string | null | undefined): { label: strin
 }
 
 export const GC_OVERDUE_TO_MISSING_DAYS = 7;
+export const GC_MISSING_MUTE_DAYS = 14;
 export const DUE_SOON_DAYS = 3;
 const DAY_MS = 86_400_000;
 
@@ -206,7 +207,7 @@ function civilDayNumber(dateKey: string): number {
 	return Math.floor(Date.UTC(y, m - 1, d, 12, 0, 0) / DAY_MS);
 }
 
-export type ClassroomBadgeTone = 'done' | 'error' | 'warn' | 'neutral';
+export type ClassroomBadgeTone = 'done' | 'error' | 'warn' | 'muted' | 'neutral';
 
 export interface ClassroomDueBadge {
 	label: string;
@@ -216,7 +217,8 @@ export interface ClassroomDueBadge {
 /**
  * Badge shown on a Classwork row (using whole Pacific calendar days):
  * - Turned in / Returned -> `done`
- * - Past due and not done -> `Missing` (when SV marks missing or >= 7 calendar days overdue), else `Overdue` (`error`)
+ * - Past due and not done -> `Missing` (`error` when SV marks missing or 7–14 calendar days overdue,
+ *   `muted` when > 14 calendar days overdue without SV missing), else `Overdue` (`error`)
  * - Upcoming within 3 calendar days and not done -> `Due soon` (`warn`)
  * - Otherwise the mapped submission state (`neutral`), or `null`.
  */
@@ -236,7 +238,13 @@ export function classroomDueBadge(
 			const todayDayNum = civilDayNumber(schoolDayKey(new Date(now)));
 			if (due < now) {
 				const daysLate = todayDayNum - dueDayNum;
-				if (linkedSvMissing || daysLate >= GC_OVERDUE_TO_MISSING_DAYS) {
+				if (linkedSvMissing) {
+					return { label: 'Missing', tone: 'error' };
+				}
+				if (daysLate > GC_MISSING_MUTE_DAYS) {
+					return { label: 'Missing', tone: 'muted' };
+				}
+				if (daysLate >= GC_OVERDUE_TO_MISSING_DAYS) {
 					return { label: 'Missing', tone: 'error' };
 				}
 				return { label: 'Overdue', tone: 'error' };

@@ -199,9 +199,12 @@ test('normalizeDescription ignores empty and unchanged text', async () => {
 	assert.equal(normalizeDescription('Mine', null), 'Mine');
 });
 
-test('classroomDueBadge transitions Overdue -> Missing at 7 days, respects SV missing, and marks Due soon within 3 days', async () => {
-	const { classroomDueBadge, GC_OVERDUE_TO_MISSING_DAYS, DUE_SOON_DAYS } = await import('./helpers.ts');
+test('classroomDueBadge transitions Overdue -> Missing at 7 days, mutes after 14 days, respects SV missing, and marks Due soon within 3 days', async () => {
+	const { classroomDueBadge, GC_OVERDUE_TO_MISSING_DAYS, GC_MISSING_MUTE_DAYS, DUE_SOON_DAYS } = await import(
+		'./helpers.ts'
+	);
 	assert.equal(GC_OVERDUE_TO_MISSING_DAYS, 7);
+	assert.equal(GC_MISSING_MUTE_DAYS, 14);
 	assert.equal(DUE_SOON_DAYS, 3);
 
 	const now = Date.parse('2026-12-13T18:00:00Z');
@@ -234,6 +237,22 @@ test('classroomDueBadge transitions Overdue -> Missing at 7 days, respects SV mi
 	);
 	assert.deepEqual(
 		classroomDueBadge(new Date(now - 12 * day).toISOString(), null, false, now),
+		{ label: 'Missing', tone: 'error' }
+	);
+	assert.deepEqual(
+		classroomDueBadge(new Date(now - 14 * day).toISOString(), 'CREATED', false, now),
+		{ label: 'Missing', tone: 'error' }
+	);
+
+	// Past due > 14 calendar days without SV missing -> muted Missing
+	assert.deepEqual(
+		classroomDueBadge(new Date(now - 15 * day).toISOString(), 'CREATED', false, now),
+		{ label: 'Missing', tone: 'muted' }
+	);
+
+	// Past due > 14 calendar days with SV missing -> emphasized Missing (error)
+	assert.deepEqual(
+		classroomDueBadge(new Date(now - 20 * day).toISOString(), 'CREATED', true, now),
 		{ label: 'Missing', tone: 'error' }
 	);
 

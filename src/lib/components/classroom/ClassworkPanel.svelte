@@ -147,7 +147,7 @@
 	{#if due || linkedScores[item.id] || badge}
 		<span class="item-badges">
 			{#if due}
-				<span class="item-due tabular-nums" class:overdue>{formatDueCompact(due, { includeDuePrefix: true })}</span>
+				<span class="item-due tabular-nums" class:overdue={overdue && badge?.tone !== 'muted'}>{formatDueCompact(due, { includeDuePrefix: true })}</span>
 			{/if}
 			{#if linkedScores[item.id] || badge}
 				<span class="item-pills">
@@ -159,6 +159,7 @@
 							class="badge"
 							class:badge-error={badge.tone === 'error'}
 							class:badge-warn={badge.tone === 'warn'}
+							class:badge-muted={badge.tone === 'muted'}
 						>{badge.label}</span>
 					{/if}
 				</span>
@@ -350,6 +351,14 @@
 		color: var(--color-warn);
 		background-color: var(--color-warn-bg);
 		border-color: transparent;
+	}
+
+	.badge-muted {
+		color: var(--color-on-surface-variant);
+		border-color: var(--color-outline-variant);
+		background-color: transparent;
+		opacity: 0.72;
+		font-weight: 500;
 	}
 
 	.item-main {
