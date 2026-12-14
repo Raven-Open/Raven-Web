@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import type { AssignmentSuggestionDto } from '$lib/api/matching';
-	import { assignmentTitle, formatDate, formatDateTime } from '$lib/format';
+	import { assignmentTitle, formatDate, formatDueCompact } from '$lib/format';
 	import { assignmentPairKey, pointsLabel, suggestionName } from './helpers';
 	import MatchReasonsTip from './MatchReasonsTip.svelte';
 
@@ -36,7 +36,7 @@
 		const gc = {
 			source: 'Classroom',
 			title: s.gc_title,
-			meta: [pointsLabel(s.gc_max_points), s.gc_due_at ? `Due ${formatDateTime(s.gc_due_at)}` : '']
+			meta: [pointsLabel(s.gc_max_points), s.gc_due_at ? formatDueCompact(s.gc_due_at, { includeDuePrefix: true }) : '']
 		};
 		return context === 'gc' ? [gc, sv] : [sv, gc];
 	}

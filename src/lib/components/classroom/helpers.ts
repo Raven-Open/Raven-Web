@@ -2,6 +2,7 @@
  * Pure helpers for the Classroom screens. No imports from `$lib` or Svelte so `node --test`
  * can run them directly.
  */
+import { schoolDayKey } from '../../format.ts';
 
 /** The only URL schemes Raven will put in an `href`. */
 export function isSafeHttpUrl(value: string | null | undefined): boolean {
@@ -194,6 +195,62 @@ export function submissionInfo(state: string | null | undefined): { label: strin
 		default:
 			return { label: state.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase()), tone: 'neutral' };
 	}
+}
+
+export const GC_OVERDUE_TO_MISSING_DAYS = 7;
+export const DUE_SOON_DAYS = 3;
+const DAY_MS = 86_400_000;
+
+function civilDayNumber(dateKey: string): number {
+	const [y, m, d] = dateKey.split('-').map(Number);
+	return Math.floor(Date.UTC(y, m - 1, d, 12, 0, 0) / DAY_MS);
+}
+
+export type ClassroomBadgeTone = 'done' | 'error' | 'warn' | 'neutral';
+
+export interface ClassroomDueBadge {
+	label: string;
+	tone: ClassroomBadgeTone;
+}
+
+/**
+ * Badge shown on a Classwork row (using whole Pacific calendar days):
+ * - Turned in / Returned -> `done`
+ * - Past due and not done -> `Missing` (when SV marks missing or >= 7 calendar days overdue), else `Overdue` (`error`)
+ * - Upcoming within 3 calendar days and not done -> `Due soon` (`warn`)
+ * - Otherwise the mapped submission state (`neutral`), or `null`.
+ */
+export function classroomDueBadge(
+	dueAt: string | null | undefined,
+	submissionState: string | null | undefined,
+	linkedSvMissing = false,
+	now = Date.now()
+): ClassroomDueBadge | null {
+	const info = submissionInfo(submissionState);
+	if (info?.tone === 'done') return { label: info.label, tone: 'done' };
+
+	if (dueAt) {
+		const due = new Date(dueAt).getTime();
+		if (!Number.isNaN(due)) {
+			const dueDayNum = civilDayNumber(schoolDayKey(new Date(due)));
+			const todayDayNum = civilDayNumber(schoolDayKey(new Date(now)));
+			if (due < now) {
+				const daysLate = todayDayNum - dueDayNum;
+				if (linkedSvMissing || daysLate >= GC_OVERDUE_TO_MISSING_DAYS) {
+					return { label: 'Missing', tone: 'error' };
+				}
+				return { label: 'Overdue', tone: 'error' };
+			}
+			const daysAhead = dueDayNum - todayDayNum;
+			if (daysAhead >= 0 && daysAhead <= DUE_SOON_DAYS) {
+				return { label: 'Due soon', tone: 'warn' };
+			}
+		}
+	}
+
+	if (linkedSvMissing) return { label: 'Missing', tone: 'error' };
+	if (info) return { label: info.label, tone: 'neutral' };
+	return null;
 }
 
 /** True when the due time has passed and the student hasn't turned the work in. */

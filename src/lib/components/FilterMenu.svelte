@@ -1,24 +1,50 @@
 <script lang="ts" generics="T extends string">
 	import { keepInViewport } from '$lib/actions/keepInViewport';
 
+	interface FilterSection {
+		group: string;
+		/** The first option means "no filter". */
+		options: { value: string; label: string }[];
+		value: string;
+		onSelect: (value: string) => void;
+	}
+
 	interface Props {
 		/** Accessible name of the popover, e.g. "Filter classes". */
 		label: string;
 		/** Heading above the pills, e.g. "Source". */
-		group: string;
+		group?: string;
 		/** The first option means "no filter". */
-		options: { value: T; label: string }[];
-		value: T;
+		options?: { value: T; label: string }[];
+		value?: T;
+		/** Multi-section mode: several groups inside the one popover. */
+		sections?: FilterSection[];
 	}
 
-	let { label, group, options, value = $bindable() }: Props = $props();
+	let { label, group = '', options = [], value = $bindable(), sections }: Props = $props();
 
 	let open = $state(false);
 	let rootEl = $state<HTMLDivElement | null>(null);
 	let buttonEl = $state<HTMLButtonElement | null>(null);
 	const uid = $props.id();
 
-	const active = $derived(value !== options[0].value);
+	const activeCount = $derived(
+		sections
+			? sections.filter((sec) => sec.value !== sec.options[0]?.value).length
+			: options.length > 0 && value !== options[0].value
+				? 1
+				: 0
+	);
+
+	function clearAll() {
+		if (sections) {
+			for (const sec of sections) {
+				if (sec.value !== sec.options[0]?.value) sec.onSelect(sec.options[0].value);
+			}
+		} else if (options.length > 0) {
+			value = options[0].value;
+		}
+	}
 
 	function onWindowClick(event: MouseEvent) {
 		if (open && rootEl && !event.composedPath().includes(rootEl)) open = false;
@@ -55,31 +81,57 @@
 			<circle cx="9" cy="17" r="2" />
 		</svg>
 		<span>Filter</span>
-		{#if active}
-			<span class="filter-count tabular-nums">1<span class="sr-only"> active</span></span>
+		{#if activeCount > 0}
+			<span class="filter-count tabular-nums">{activeCount}<span class="sr-only"> active</span></span>
 		{/if}
 	</button>
 
 	{#if open}
 		<div id={`${uid}-menu`} class="filter-menu" role="dialog" aria-label={label} use:keepInViewport>
-			<div class="group" role="group" aria-labelledby={`${uid}-group`}>
-				<span class="group-label" id={`${uid}-group`}>{group}</span>
-				<div class="pills">
-					{#each options as option (option.value)}
-						<button
-							type="button"
-							class="pill"
-							aria-pressed={value === option.value}
-							onclick={() => (value = option.value)}
-						>
-							{option.label}
-						</button>
-					{/each}
+			{#if sections}
+				{#each sections as sec, i (sec.group)}
+					{#if i > 0}<hr class="divider" />{/if}
+					<div class="group" role="group" aria-labelledby={`${uid}-group-${i}`}>
+						<span class="group-label" id={`${uid}-group-${i}`}>{sec.group}</span>
+						<div class="pills">
+							{#each sec.options as option (option.value)}
+								<button
+									type="button"
+									class="pill"
+									aria-pressed={sec.value === option.value}
+									onclick={() => sec.onSelect(option.value)}
+								>
+									{option.label}
+								</button>
+							{/each}
+						</div>
+					</div>
+				{/each}
+				{#if activeCount > 0}
+					<div class="menu-foot">
+						<button type="button" class="clear" onclick={clearAll}>Clear all</button>
+					</div>
+				{/if}
+			{:else}
+				<div class="group" role="group" aria-labelledby={`${uid}-group`}>
+					<span class="group-label" id={`${uid}-group`}>{group}</span>
+					<div class="pills">
+						{#each options as option (option.value)}
+							<button
+								type="button"
+								class="pill"
+								aria-pressed={value === option.value}
+								onclick={() => (value = option.value)}
+							>
+								{option.label}
+							</button>
+						{/each}
+					</div>
 				</div>
-			</div>
-			<div class="menu-foot">
-				<button type="button" class="clear" onclick={() => (value = options[0].value)}>Clear</button>
-			</div>
+				<div class="menu-foot">
+					<button type="button" class="clear" onclick={clearAll}>Clear</button>
+				</div>
+			{/if}
 		</div>
 	{/if}
 </div>
@@ -176,6 +228,12 @@
 		font-size: 12px;
 		font-weight: 500;
 		color: var(--color-on-surface-variant);
+	}
+
+	.divider {
+		margin: 0;
+		border: none;
+		border-top: 1px solid var(--color-outline-variant);
 	}
 
 	.pills {

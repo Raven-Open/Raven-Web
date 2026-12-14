@@ -1,15 +1,19 @@
 <script lang="ts">
 	import { resolveClassColorVar } from '$lib/styles/classColors';
 	import { isIgnorableOverdueSv } from '$lib/due/ignored';
+	import { formatDueCompact } from '$lib/format';
+	import { resolveDueItemHref } from '$lib/components/due/helpers';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import type { TestSignalDto } from '$lib/api/today';
 	import { isEffectiveTest } from './weekAhead';
-	import { formatDueTime, groupDue, type DueItemLike, type TodayGroup } from './helpers';
+	import { groupDue, type DueItemLike, type TodayGroup } from './helpers';
 
 	type TodayListItem = DueItemLike & {
 		assignment_href?: string | null;
 		sources?: readonly string[];
 		classroom_url?: string | null;
+		gc_coursework_id?: string | null;
+		sv_assignment_id?: string | null;
 		category_name?: string | null;
 	};
 
@@ -34,7 +38,11 @@
 		</h2>
 		<ul class="rows">
 			{#each group.items as item (item.id)}
-				{@const dueText = formatDueTime(item.due_at, group.bucket)}
+				{@const dueText =
+					group.bucket === 'overdue'
+						? formatDueCompact(item.due_at, { includeDuePrefix: false, shortToday: true })
+						: formatDueCompact(item.due_at, { timeOnly: true })}
+				{@const href = resolveDueItemHref(item)}
 				{@const ignorable =
 					!!onIgnore &&
 					isIgnorableOverdueSv({
@@ -52,7 +60,7 @@
 						<span class="text">
 							<a
 								class="type-body title row-link"
-								href={item.assignment_href ?? '/classes/due'}
+								{href}
 								data-sveltekit-preload-data="hover"
 								data-sveltekit-preload-code="viewport"
 							>

@@ -15,7 +15,7 @@
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import DueBucketsList from '$lib/components/due/DueBucketsList.svelte';
 	import MissingFixableList from '$lib/components/due/MissingFixableList.svelte';
-	import { formatDueDate, oldestSyncedAt } from '$lib/components/due/helpers';
+	import { formatDueDate, oldestSyncedAt, resolveDueItemHref } from '$lib/components/due/helpers';
 
 	let restoredScroll = false;
 	const DEFAULT_COLLAPSED: Record<string, boolean> = { ignored: true };
@@ -203,7 +203,7 @@
 											<div class="row-main">
 												<a
 													class="row-title row-link"
-													href={item.assignment_href}
+													href={resolveDueItemHref(item)}
 													data-sveltekit-preload-data="hover"
 												>
 													{item.title}

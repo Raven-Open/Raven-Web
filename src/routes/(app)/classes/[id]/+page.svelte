@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
+	import { replaceState } from '$app/navigation';
 	import { ApiError } from '$lib/api/client';
 	import {
 		assignmentPair,
@@ -213,6 +214,23 @@
 		gcPick = null;
 		devStatus = '';
 		untrack(() => void start(id));
+	});
+
+	/** `?tab=` deep link (e.g. from a Classes card's upcoming strip): switch, remember, then strip it. */
+	$effect(() => {
+		const param = page.url.searchParams.get('tab');
+		if (param !== 'grades' && param !== 'classwork' && param !== 'announcements') return;
+		if (!courseId) return;
+		tab = param;
+		rememberTab(param);
+		saveClassTab(courseId, param);
+		const url = new URL(page.url);
+		url.searchParams.delete('tab');
+		try {
+			replaceState(url, page.state);
+		} catch {
+			// Router not ready yet; the stray param is harmless.
+		}
 	});
 
 	/** Works out whether this is a Classroom-only class before asking for StudentVUE grades. */
@@ -658,7 +676,7 @@
 			return;
 		}
 		const desktop = window.matchMedia('(min-width: 768px)');
-		const topbar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--topbar-h')) || 48;
+		const topbar = Math.round(document.querySelector('.topbar')?.getBoundingClientRect().height || 60);
 		let io: IntersectionObserver | null = null;
 
 		const syncObserver = () => {
@@ -910,6 +928,10 @@
 	{@const accent = resolveClassColorVar(courseId, data.class_name, privacyStore.classColors)}
 	{@const officialText = gradeText(official.percent, official.mark)}
 	{@const headDelta = whatIf.changed ? deltaText(whatIf.delta) : null}
+	{@const hypoHero = hypoOn && whatIf.changed && whatIf.hypothetical.percent !== null}
+	{@const heroText = hypoHero ? gradeText(whatIf.hypothetical.percent, whatIf.hypothetical.letter) : officialText}
+	{@const headSign =
+		whatIf.delta === null || Math.abs(whatIf.delta) < 0.005 ? 'flat' : whatIf.delta > 0 ? 'up' : 'down'}
 	<!-- Class header: name, the authoritative StudentVUE grade, and the live what-if change. -->
 	<div bind:this={heroEl} class="class-head" class:hypo-active={whatIf.changed} style:--accent={accent}>
 		<div class="title-block">
@@ -921,12 +943,19 @@
 			</div>
 		</div>
 
-		<div class="overall-inline">
-			<GradeValue value={officialText} ariaLabel="Reveal grade" class="overall-val tabular-nums" />
-			{#if headDelta}
-				<span class="head-delta tabular-nums">
-					<span class="sr-only">{whatIfLabel(whatIf.uncertain)} change</span>
-					<GradeValue value={headDelta} ariaLabel="Reveal what-if change" />
+		<div class="overall-block">
+			<div class="overall-inline">
+				<GradeValue value={heroText} ariaLabel="Reveal grade" class="overall-val tabular-nums" />
+				{#if headDelta}
+					<span class="head-delta tabular-nums {headSign}">
+						<span class="sr-only">{whatIfLabel(whatIf.uncertain)} change</span>
+						<GradeValue value={headDelta} ariaLabel="Reveal what-if change" />
+					</span>
+				{/if}
+			</div>
+			{#if hypoHero}
+				<span class="real-note tabular-nums">
+					Real: <GradeValue value={officialText} ariaLabel="Reveal real grade" />
 				</span>
 			{/if}
 		</div>
@@ -973,7 +1002,6 @@
 				{hypoSeries}
 				percentageRoundingOn={data.percentage_rounding_on}
 				percentageRoundingPlaces={data.percentage_rounding_places}
-				officialMark={official.mark}
 			/>
 		{/if}
 
@@ -1043,11 +1071,15 @@
 							bind:value={searchQuery}
 						/>
 
-						<FilterMenu label="Filter assignments" group="Status" options={filters} bind:value={filter} />
-
-						{#if data.categories.length > 1}
-							<FilterMenu label="Filter by category" group="Category" options={categoryOptions} bind:value={categoryFilter} />
-						{/if}
+						<FilterMenu
+							label="Filter assignments"
+							sections={[
+								{ group: 'Status', options: filters, value: filter, onSelect: (v) => (filter = v as Filter) },
+								...(data.categories.length > 1
+									? [{ group: 'Category', options: categoryOptions, value: categoryFilter, onSelect: (v: string) => (categoryFilter = v) }]
+									: [])
+							]}
+						/>
 
 						{#if matching}
 							<SuggestionsButton
@@ -1183,12 +1215,39 @@
 		white-space: nowrap;
 	}
 
+	.overall-block {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 0;
+		flex-shrink: 0;
+	}
+
+	.real-note {
+		font-size: 12px;
+		line-height: 16px;
+		color: var(--color-on-surface-variant);
+		white-space: nowrap;
+	}
+
 	.head-delta {
+		padding: 0 var(--space-xs);
 		font-size: 13px;
 		font-weight: 600;
 		color: var(--color-primary);
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
+		border-radius: var(--radius-full);
+	}
+
+	.head-delta.up {
+		color: var(--color-delta-up);
+		background-color: var(--color-delta-up-bg);
+	}
+
+	.head-delta.down {
+		color: var(--color-delta-down);
+		background-color: var(--color-delta-down-bg);
 	}
 
 	@media (min-width: 768px) {

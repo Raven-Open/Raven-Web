@@ -16,11 +16,13 @@ function resolveStorage(storage?: Storage | null): Storage | null {
 
 export function readCategoriesCollapsed(storage?: Storage | null): boolean {
 	const store = resolveStorage(storage);
-	if (!store) return false;
+	if (!store) return true;
 	try {
-		return store.getItem(CATEGORIES_COLLAPSED_KEY) === '1';
+		const raw = store.getItem(CATEGORIES_COLLAPSED_KEY);
+		if (raw === '0') return false;
+		return true;
 	} catch {
-		return false;
+		return true;
 	}
 }
 

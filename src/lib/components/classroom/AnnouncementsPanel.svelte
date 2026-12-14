@@ -30,17 +30,17 @@
 	let token = 0;
 
 	/** Shows what's cached at once, and asks Classroom only if that's missing or old. */
-	async function load() {
+	async function load(id = courseId) {
 		const mine = ++token;
-		const key = announcementsKey(courseId);
+		const key = announcementsKey(id);
 		const cached = classroomStore.cached<AnnouncementsResponse>(key);
-		if (cached) data = cached.value;
+		data = cached ? cached.value : null;
 		loading = !cached || cached.stale;
 		error = null;
 		notice = null;
 		if (!loading) return;
 		try {
-			const res = await classroomStore.fetch(key, () => getAnnouncements(courseId));
+			const res = await classroomStore.fetch(key, () => getAnnouncements(id));
 			if (mine !== token) return;
 			data = res;
 		} catch (err) {
@@ -61,10 +61,11 @@
 		}
 	}
 
-	// On opening, and again after each Classroom sync.
+	// On opening, when switching classes, and again after each Classroom sync.
 	$effect(() => {
+		const id = courseId;
 		void classroomStore.syncVersion;
-		untrack(() => void load());
+		untrack(() => void load(id));
 	});
 
 	/** Newest first, using the last edit when there is one. */

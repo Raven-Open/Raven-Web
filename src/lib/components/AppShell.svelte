@@ -108,7 +108,7 @@
 		const courses = studentVueStore.courses;
 		const course = courses.find((c) => c.id === id);
 		const classes: Crumb = { label: 'Classes', href: '/classes' };
-		if (path.includes('/assignments/')) {
+		if (path.includes('/assignments/') || /\/classes\/[^/]+\/(materials|sv)\/[^/]+/.test(path)) {
 			// A paired Classroom class lives on its StudentVUE class's page.
 			const paired =
 				course?.source === 'gc'
@@ -489,7 +489,7 @@
 	{/if}
 
 	<div class="column">
-		<header class="topbar">
+		<header class="topbar" class:topbar-pinned={Boolean(uiStore.pinnedGrade)}>
 			<div class="topbar-left">
 				{#if trail.length === 1}
 					<a href="/classes" class="mobile-brand" data-sveltekit-preload-data="hover" aria-label="Raven, go to classes">
@@ -548,7 +548,6 @@
 						<span class="pinned-val tabular-nums">
 							<GradeValue value={`${pg.letter} ${pg.percent}`.trim()} ariaLabel="Reveal grade" />
 						</span>
-						{#if pg.hypothetical}<span class="pinned-tag">What-if</span>{/if}
 						{#if pg.delta}
 							<span class="pinned-delta tabular-nums {pg.deltaSign}">
 								<GradeValue value={pg.delta} ariaLabel="Reveal what-if change" />
@@ -1197,16 +1196,31 @@
 
 		.topbar {
 			padding: 0 var(--space-lg);
+			min-height: 60px;
+		}
+
+		.topbar-pinned {
+			border-bottom-color: color-mix(in srgb, var(--color-primary) 28%, var(--color-outline-variant));
+			box-shadow: var(--shadow-floating);
+		}
+
+		@media (prefers-reduced-motion: no-preference) {
+			.topbar {
+				transition:
+					border-bottom-color var(--duration-enter, 200ms) var(--ease-enter, ease-out),
+					box-shadow var(--duration-enter, 200ms) var(--ease-enter, ease-out);
+			}
 		}
 
 		.pinned-grade {
 			display: inline-flex;
 			flex-shrink: 0;
 			align-items: center;
-			gap: var(--space-xs);
-			padding: var(--space-xs) var(--space-compact);
-			font-size: 13px;
-			font-weight: 600;
+			gap: var(--space-sm);
+			padding: var(--space-xs) var(--space-md);
+			font-family: var(--font-display, var(--font-sans));
+			font-size: 18px;
+			font-weight: 700;
 			color: var(--color-on-surface);
 			background-color: var(--color-surface-container, var(--color-background));
 			border: 1px solid var(--color-outline-variant);
@@ -1215,20 +1229,16 @@
 		}
 
 		.pinned-dot {
-			width: var(--space-sm);
-			height: var(--space-sm);
+			width: 10px;
+			height: 10px;
 			border-radius: var(--radius-full);
 		}
 
-		.pinned-tag {
-			font-size: 11px;
-			font-weight: 500;
-			color: var(--color-on-surface-variant);
-		}
-
 		.pinned-delta {
-			padding: 0 var(--space-xs);
-			font-size: 12px;
+			padding: 2px var(--space-sm);
+			font-family: var(--font-sans);
+			font-size: 13px;
+			font-weight: 700;
 			border-radius: var(--radius-full);
 			color: var(--color-on-surface-variant);
 		}

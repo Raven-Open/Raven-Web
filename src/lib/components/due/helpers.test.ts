@@ -5,10 +5,12 @@ import {
 	dueRowStatusLabel,
 	extractClassOptions,
 	filterDueItems,
+	formatDueDate,
 	formatPointsAndGain,
 	groupDueByBucket,
 	hasMultipleSources,
 	oldestSyncedAt,
+	resolveDueItemHref,
 	safeHttpUrl,
 	sortMissingItems,
 	sourceIndicator,
@@ -216,6 +218,89 @@ describe('source and filter helpers', () => {
 		assert.equal(
 			dueRowStatusLabel({ turned_in_not_entered: false, is_missing: false, is_late: false }),
 			null
+		);
+	});
+});
+
+describe('formatDueDate', () => {
+	// 2026-12-13 12:00 PM PST (UTC-8)
+	const now = new Date('2026-12-13T20:00:00Z');
+
+	test('renders 11:59 PM Pacific as EOD', () => {
+		// 2026-12-15 11:59 PM PST = 2026-12-16T07:59:00Z
+		assert.equal(formatDueDate('2026-12-16T07:59:00Z', 'later', now), 'Dec 15, EOD');
+		// 2026-12-13 11:59 PM PST = 2026-12-14T07:59:00Z
+		assert.equal(formatDueDate('2026-12-14T07:59:00Z', undefined, now), 'Today, EOD');
+		assert.equal(formatDueDate('2026-12-14T07:59:00Z', 'today', now), 'EOD');
+	});
+
+	test('hides time for past-day overdue items', () => {
+		// 2026-12-11 11:59 PM PST = 2026-12-12T07:59:00Z
+		assert.equal(formatDueDate('2026-12-12T07:59:00Z', 'overdue', now), 'Dec 11');
+		// 2026-12-11 8:30 AM PST = 2026-12-11T16:30:00Z
+		assert.equal(formatDueDate('2026-12-11T16:30:00Z', 'overdue', now), 'Dec 11');
+	});
+
+	test('keeps time for same-day overdue items', () => {
+		// 2026-12-13 8:30 AM PST = 2026-12-13T16:30:00Z
+		assert.equal(formatDueDate('2026-12-13T16:30:00Z', 'overdue', now), 'Today, 8:30 AM');
+	});
+
+	test('formats date-only strings without time or timezone shift', () => {
+		assert.equal(formatDueDate('2026-12-15', 'later', now), 'Dec 15');
+		assert.equal(formatDueDate(null, 'today', now), '');
+		assert.equal(formatDueDate('not-a-date', 'today', now), '');
+	});
+});
+
+describe('resolveDueItemHref', () => {
+	test('links SV-only items to the native StudentVUE assignment page', () => {
+		assert.equal(
+			resolveDueItemHref({
+				id: 'sv:course-1:98765',
+				course_id: 'course-1',
+				sources: ['sv'],
+				classroom_url: null,
+				assignment_href: '/classes/course-1'
+			}),
+			'/classes/course-1/sv/98765'
+		);
+	});
+
+	test('prefers sv_assignment_id for SV-only items when present', () => {
+		assert.equal(
+			resolveDueItemHref({
+				id: 'item-1',
+				course_id: 'course-1',
+				sources: ['sv'],
+				sv_assignment_id: 'abc/123',
+				classroom_url: null,
+				assignment_href: '/classes/course-1'
+			}),
+			'/classes/course-1/sv/abc%2F123'
+		);
+	});
+
+	test('keeps GC and paired items on assignment_href', () => {
+		assert.equal(
+			resolveDueItemHref({
+				id: 'sv:course-1:98765',
+				course_id: 'course-1',
+				sources: ['sv', 'gc'],
+				classroom_url: null,
+				assignment_href: '/classes/course-1/assignments/w1'
+			}),
+			'/classes/course-1/assignments/w1'
+		);
+		assert.equal(
+			resolveDueItemHref({
+				id: 'gc:course-1:w1',
+				course_id: 'course-1',
+				sources: ['gc'],
+				classroom_url: 'https://classroom.google.com/c/a/b/details',
+				assignment_href: '/classes/course-1/assignments/w1'
+			}),
+			'/classes/course-1/assignments/w1'
 		);
 	});
 });

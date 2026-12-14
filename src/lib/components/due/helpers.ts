@@ -2,6 +2,7 @@
  * Pure helpers for the Due and Missing & Fixable views (#31, #32).
  * No imports from `$lib` or Svelte so `node --test --experimental-strip-types` can run them directly.
  */
+import { formatDueCompact, schoolDayKey } from '../../format.ts';
 
 export type DueBucket = 'overdue' | 'today' | 'tomorrow' | 'later';
 export type DueSource = 'sv' | 'gc';
@@ -44,25 +45,6 @@ export interface ClassFilterOption {
 	course_id: string;
 	class_name: string;
 }
-
-const dateWithTimeFmt = new Intl.DateTimeFormat(undefined, {
-	weekday: 'short',
-	month: 'short',
-	day: 'numeric',
-	hour: 'numeric',
-	minute: '2-digit'
-});
-
-const dateOnlyFmt = new Intl.DateTimeFormat(undefined, {
-	weekday: 'short',
-	month: 'short',
-	day: 'numeric'
-});
-
-const timeOnlyFmt = new Intl.DateTimeFormat(undefined, {
-	hour: 'numeric',
-	minute: '2-digit'
-});
 
 function parseDueTimestamp(value: string | null | undefined): number {
 	if (!value) return Number.POSITIVE_INFINITY;
@@ -168,20 +150,68 @@ export function formatPointsAndGain(
 	return parts;
 }
 
-/** Formats a due date/time cleanly for row metadata. Date-only strings avoid timezone shifts. */
-export function formatDueDate(value: string | null | undefined, bucket?: DueBucket): string {
+/**
+ * Compact due date/time formatter for row metadata (Pacific time):
+ * - `11:59 PM` renders as `EOD`.
+ * - Past-day overdue items (`dueKey < todayKey`) show only the date (no time).
+ * - Same-day overdue items (`dueKey === todayKey`) keep the time.
+ * - Date-only strings (`YYYY-MM-DD`) avoid timezone shifts and omit times.
+ */
+export function formatDueDate(
+	value: string | null | undefined,
+	bucket?: DueBucket,
+	now: Date = new Date()
+): string {
 	if (!value) return '';
-	const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-	if (dateOnlyMatch) {
-		const d = new Date(Number(dateOnlyMatch[1]), Number(dateOnlyMatch[2]) - 1, Number(dateOnlyMatch[3]));
-		return Number.isNaN(d.getTime()) ? '' : dateOnlyFmt.format(d);
+	const trimmed = value.trim();
+	if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+		return formatDueCompact(trimmed, { now });
 	}
-	const d = new Date(value);
-	if (Number.isNaN(d.getTime())) return '';
 	if (bucket === 'today' || bucket === 'tomorrow') {
-		return timeOnlyFmt.format(d);
+		const d = new Date(trimmed);
+		if (Number.isNaN(d.getTime())) return '';
+		if (schoolDayKey(d) < schoolDayKey(now)) {
+			return formatDueCompact(trimmed, { now });
+		}
+		return formatDueCompact(trimmed, { now, timeOnly: true });
 	}
-	return dateWithTimeFmt.format(d);
+	return formatDueCompact(trimmed, { now });
+}
+
+/**
+ * Resolves the in-app link for a due item. SV-only items route to the native
+ * StudentVUE assignment page (`/classes/:courseId/sv/:gradebookId`); GC and
+ * paired items keep their existing `assignment_href`.
+ */
+export function resolveDueItemHref(item: {
+	id: string;
+	course_id: string;
+	assignment_href?: string | null;
+	classroom_url?: string | null;
+	sources?: readonly string[];
+	sv_assignment_id?: string | null;
+	gc_coursework_id?: string | null;
+}): string {
+	const hasGc =
+		Boolean(item.classroom_url) ||
+		Boolean(item.gc_coursework_id) ||
+		Boolean(item.sources?.includes('gc'));
+	if (!hasGc) {
+		let svId = item.sv_assignment_id?.trim() || '';
+		if (!svId && item.id.startsWith('sv:')) {
+			const prefix = `sv:${item.course_id}:`;
+			if (item.id.startsWith(prefix)) {
+				svId = item.id.slice(prefix.length).trim();
+			} else {
+				const parts = item.id.split(':');
+				if (parts.length >= 3) svId = parts.slice(2).join(':').trim();
+			}
+		}
+		if (svId) {
+			return `/classes/${encodeURIComponent(item.course_id)}/sv/${encodeURIComponent(svId)}`;
+		}
+	}
+	return item.assignment_href ?? '/classes/due';
 }
 
 /** Returns a safe `email` address string for `mailto:` or empty string if missing/invalid. */

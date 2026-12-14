@@ -47,6 +47,33 @@
 	let doneEl = $state<HTMLParagraphElement | null>(null);
 	let dismissed = $state(readPromptDismissed());
 
+	// Auto-dismiss "Notifications are on." after 5s; keep "denied" visible so the student can read it.
+	$effect(() => {
+		if (variant !== 'prompt' || answered !== 'on') return;
+		let collapseTimer: ReturnType<typeof setTimeout> | null = null;
+		const autoTimer = setTimeout(() => {
+			const reduced =
+				typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+			if (reduced) {
+				answered = null;
+				return;
+			}
+			dismissing = true;
+			collapseTimer = setTimeout(() => {
+				collapseTimer = null;
+				answered = null;
+				dismissing = false;
+			}, 260);
+		}, 5000);
+		return () => {
+			clearTimeout(autoTimer);
+			if (collapseTimer !== null) {
+				clearTimeout(collapseTimer);
+				collapseTimer = null;
+			}
+		};
+	});
+
 	const userId = $derived(authStore.user?.id ?? null);
 	/** Raven's own prompt waits until the student has seen real grades (#48). Remembered on this device. */
 	let seenGrades = $state(false);

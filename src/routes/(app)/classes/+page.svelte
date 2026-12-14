@@ -21,6 +21,7 @@
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { todayStore } from '$lib/stores/today.svelte';
 	import { classIcon, upcomingDueForCourse, type ClassIcon } from '$lib/classes/subjectIcon';
+	import { rememberTab } from '$lib/classes/lastTab';
 	import { recordFunnelEvent } from '$lib/api/funnel';
 	import { takeSignupToGradesMs } from '$lib/onboarding/session';
 	import { hasRealGrades, markRealGradesSeen } from '$lib/push/prompt';
@@ -411,17 +412,24 @@
 						</p>
 					{/if}
 					{#if upcoming.length > 0}
-						<ul class="upcoming" aria-label={`Due soon in ${course.name}`}>
-							{#each upcoming.slice(0, 2) as item (item.id)}
-								<li class="upcoming-item">
-									<span class="upcoming-tag type-body-sm">{item.bucket === 'today' ? 'Due today' : 'Due tomorrow'}</span>
-									<span class="upcoming-title type-body-sm">{item.title}</span>
-								</li>
-							{/each}
-							{#if upcoming.length > 2}
-								<li class="upcoming-more type-body-sm muted">+{upcoming.length - 2} more</li>
-							{/if}
-						</ul>
+						<a
+							class="card-upcoming-link"
+							href={`/classes/${encodeURIComponent(course.id)}?tab=classwork`}
+							data-sveltekit-preload-data="hover"
+							onclick={() => rememberTab('classwork')}
+						>
+							<ul class="upcoming" aria-label={`Due soon in ${course.name}`}>
+								{#each upcoming.slice(0, 2) as item (item.id)}
+									<li class="upcoming-item">
+										<span class="upcoming-tag type-body-sm">{item.bucket === 'today' ? 'Due today' : 'Due tomorrow'}</span>
+										<span class="upcoming-title type-body-sm">{item.title}</span>
+									</li>
+								{/each}
+								{#if upcoming.length > 2}
+									<li class="upcoming-more type-body-sm muted">+{upcoming.length - 2} more</li>
+								{/if}
+							</ul>
+						</a>
 					{/if}
 					<div class="card-menu">
 						<CardMenu
@@ -813,11 +821,33 @@
 		background-color: color-mix(in srgb, var(--accent) 14%, transparent);
 	}
 
+	.card-upcoming-link {
+		position: relative;
+		z-index: 1;
+		margin: auto calc(var(--space-sm) * -1) calc(var(--space-xs) * -1);
+		padding: var(--space-sm);
+		border-top: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-md);
+		color: inherit;
+		text-decoration: none;
+		transition: background-color var(--duration-state) var(--ease-state);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.card-upcoming-link:hover {
+			background-color: var(--color-surface-container-low);
+		}
+	}
+
+	.card-upcoming-link:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
+	}
+
 	.upcoming {
 		list-style: none;
-		margin: auto 0 0;
-		padding: var(--space-sm) 0 0;
-		border-top: 1px solid var(--color-outline-variant);
+		margin: 0;
+		padding: 0;
 		display: flex;
 		flex-direction: column;
 		gap: 2px;

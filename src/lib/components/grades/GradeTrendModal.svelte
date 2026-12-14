@@ -13,7 +13,7 @@
 
 	/**
 	 * Full-size, scrubbable grade-over-time chart. Built from the same StudentVUE-dated series as the
-	 * card sparkline, with letter-grade gridlines, an optional what-if overlay and a per-date list of
+	 * card sparkline, with percent-only y-axis gridlines, an optional what-if overlay and a per-date list of
 	 * what moved the grade.
 	 */
 	let {
@@ -26,8 +26,7 @@
 		isWeightingOn = false,
 		hypoSeries = null,
 		percentageRoundingOn,
-		percentageRoundingPlaces,
-		officialMark = null
+		percentageRoundingPlaces
 	}: {
 		open: boolean;
 		series: GradeTrendSeries;
@@ -39,19 +38,12 @@
 		hypoSeries?: GradeTrendSeries | null;
 		percentageRoundingOn?: boolean;
 		percentageRoundingPlaces?: number;
-		officialMark?: string | null;
 	} = $props();
 
 	const uid = $props.id();
 	const W = 900;
 	const H = 360;
-	const PAD = { l: 44, r: 20, t: 16, b: 28 };
-	const LETTERS = [
-		{ at: 90, label: 'A' },
-		{ at: 80, label: 'B' },
-		{ at: 70, label: 'C' },
-		{ at: 60, label: 'D' }
-	];
+	const PAD = { l: 52, r: 20, t: 16, b: 28 };
 
 	let dialog = $state<HTMLDialogElement | null>(null);
 	let svgEl = $state<SVGSVGElement | null>(null);
@@ -125,21 +117,23 @@
 			.map((p, k) => `${k ? 'L' : 'M'}${xAt(p.i, dates.length).toFixed(1)},${yAt(p.v).toFixed(1)}`)
 			.join(' ');
 	});
-	const gridLines = $derived(LETTERS.filter((l) => l.at >= view.lo && l.at <= view.hi));
+	/** 4–6 clean percent ticks inside [view.lo, view.hi]: the smallest nice step that fits. */
+	const yTicks = $derived.by(() => {
+		const { lo, hi } = view;
+		for (const step of [1, 2, 5, 10, 20]) {
+			const first = Math.ceil(lo / step) * step;
+			const ticks: number[] = [];
+			for (let t = first; t <= hi + 1e-9; t += step) ticks.push(t);
+			if (ticks.length <= 6) return ticks;
+		}
+		return [Math.round(lo), Math.round(hi)];
+	});
+	const xMid = $derived(Math.floor((active.points.length - 1) / 2));
 
 	const cursor = $derived(selected ?? active.points.length - 1);
 	const current = $derived(active.points[Math.min(cursor, active.points.length - 1)]);
 	const cursorX = $derived(xAt(cursor, active.points.length));
-	const isLatestOfficial = $derived(
-		categoryId === 'all' &&
-			!overlay &&
-			!series.uncertain &&
-			cursor === active.points.length - 1 &&
-			Boolean(officialMark)
-	);
-	const currentValueText = $derived(
-		isLatestOfficial ? `${officialMark} ${formatPercent(current.percent, 1)}` : formatPercent(current.percent, 1)
-	);
+	const currentValueText = $derived(formatPercent(current.percent, 1));
 
 	function deltaLabel(d: number | null): string {
 		if (d === null || Math.abs(d) < 0.005) return '';
@@ -264,10 +258,12 @@
 					onpointermove={scrubTo}
 					onpointerdown={scrubTo}
 				>
-					{#each gridLines as g (g.at)}
-						<line class="grid" x1={PAD.l} x2={W - PAD.r} y1={yAt(g.at)} y2={yAt(g.at)} />
-						<text class="grid-label" x={PAD.l - 8} y={yAt(g.at) + 4} text-anchor="end">{g.at}% {g.label}</text>
+					{#each yTicks as t (t)}
+						<line class="grid" x1={PAD.l} x2={W - PAD.r} y1={yAt(t)} y2={yAt(t)} />
+						<text class="grid-label tabular-nums" x={PAD.l - 8} y={yAt(t) + 4} text-anchor="end">{t}%</text>
 					{/each}
+					<line class="axis" x1={PAD.l} x2={PAD.l} y1={PAD.t} y2={H - PAD.b} />
+					<line class="axis" x1={PAD.l} x2={W - PAD.r} y1={H - PAD.b} y2={H - PAD.b} />
 					{#if overlayPath}
 						<path d={overlayPath} class="hypo" fill="none" />
 					{/if}
@@ -276,6 +272,9 @@
 					{#each coords as c, i (c.p.date)}
 						<circle cx={c.x} cy={c.y} r={i === cursor ? 5.5 : 3} fill={i === cursor ? accent : 'var(--color-card)'} stroke={accent} stroke-width="2" />
 					{/each}
+					{#if active.points.length > 2}
+						<text class="date-label" x={xAt(xMid, active.points.length)} y={H - 8} text-anchor="middle">{formatDate(active.points[xMid].date)}</text>
+					{/if}
 					<text class="date-label" x={PAD.l} y={H - 8}>{formatDate(active.points[0].date)}</text>
 					<text class="date-label" x={W - PAD.r} y={H - 8} text-anchor="end">{formatDate(active.points[active.points.length - 1].date)}</text>
 				</svg>
@@ -454,7 +453,16 @@
 	.grid {
 		stroke: var(--color-outline-variant);
 		stroke-width: 1;
-		stroke-dasharray: 2 4;
+		opacity: 0.6;
+	}
+
+	.axis {
+		stroke: var(--color-outline-variant);
+		stroke-width: 1;
+	}
+
+	.grid-label {
+		font-variant-numeric: tabular-nums;
 	}
 
 	.grid-label,

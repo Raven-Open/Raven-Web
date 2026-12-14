@@ -198,3 +198,82 @@ test('normalizeDescription ignores empty and unchanged text', async () => {
 	assert.equal(normalizeDescription('Read chapter 4 and 5', 'Read chapter 4'), 'Read chapter 4 and 5');
 	assert.equal(normalizeDescription('Mine', null), 'Mine');
 });
+
+test('classroomDueBadge transitions Overdue -> Missing at 7 days, respects SV missing, and marks Due soon within 3 days', async () => {
+	const { classroomDueBadge, GC_OVERDUE_TO_MISSING_DAYS, DUE_SOON_DAYS } = await import('./helpers.ts');
+	assert.equal(GC_OVERDUE_TO_MISSING_DAYS, 7);
+	assert.equal(DUE_SOON_DAYS, 3);
+
+	const now = Date.parse('2026-12-13T18:00:00Z');
+	const day = 86_400_000;
+
+	// Done always wins
+	assert.deepEqual(
+		classroomDueBadge(new Date(now - 10 * day).toISOString(), 'TURNED_IN', true, now),
+		{ label: 'Turned in', tone: 'done' }
+	);
+	assert.deepEqual(
+		classroomDueBadge(new Date(now + 1 * day).toISOString(), 'RETURNED', false, now),
+		{ label: 'Returned', tone: 'done' }
+	);
+
+	// Past due < 7 calendar days -> Overdue (Dec 13 10:00 AM PT minus 6 days = Dec 7 10:00 AM PT)
+	assert.deepEqual(
+		classroomDueBadge(new Date(now - 2 * day).toISOString(), 'CREATED', false, now),
+		{ label: 'Overdue', tone: 'error' }
+	);
+	assert.deepEqual(
+		classroomDueBadge(new Date(now - 6 * day).toISOString(), 'NEW', false, now),
+		{ label: 'Overdue', tone: 'error' }
+	);
+
+	// Past due >= 7 calendar days -> Missing
+	assert.deepEqual(
+		classroomDueBadge(new Date(now - 7 * day).toISOString(), 'CREATED', false, now),
+		{ label: 'Missing', tone: 'error' }
+	);
+	assert.deepEqual(
+		classroomDueBadge(new Date(now - 12 * day).toISOString(), null, false, now),
+		{ label: 'Missing', tone: 'error' }
+	);
+
+	// Pacific calendar-day cutoffs:
+	// Dec 6 11:59 PM PT (2026-12-07T07:59:00Z) viewed Dec 13 12:05 AM PT (2026-12-13T08:05:00Z)
+	// = 7 calendar days (only ~6.004 elapsed days) -> Missing
+	assert.deepEqual(
+		classroomDueBadge('2026-12-07T07:59:00Z', 'CREATED', false, Date.parse('2026-12-13T08:05:00Z')),
+		{ label: 'Missing', tone: 'error' }
+	);
+	// Dec 16 11:59 PM PT (2026-12-17T07:59:00Z) viewed Dec 13 6:00 PM PT (2026-12-14T02:00:00Z)
+	// = 3 calendar days (~3.25 elapsed days) -> Due soon
+	assert.deepEqual(
+		classroomDueBadge('2026-12-17T07:59:00Z', 'CREATED', false, Date.parse('2026-12-14T02:00:00Z')),
+		{ label: 'Due soon', tone: 'warn' }
+	);
+
+	// Past due < 7 days but SV marked missing -> Missing
+	assert.deepEqual(
+		classroomDueBadge(new Date(now - 1 * day).toISOString(), 'CREATED', true, now),
+		{ label: 'Missing', tone: 'error' }
+	);
+
+	// Upcoming <= 3 days -> Due soon (warn)
+	assert.deepEqual(
+		classroomDueBadge(new Date(now + 2 * day).toISOString(), 'CREATED', false, now),
+		{ label: 'Due soon', tone: 'warn' }
+	);
+	assert.deepEqual(
+		classroomDueBadge(new Date(now + 3 * day).toISOString(), 'NEW', false, now),
+		{ label: 'Due soon', tone: 'warn' }
+	);
+
+	// Upcoming > 3 days -> neutral submission label or null
+	assert.deepEqual(
+		classroomDueBadge(new Date(now + 4 * day).toISOString(), 'CREATED', false, now),
+		{ label: 'Not turned in', tone: 'neutral' }
+	);
+	assert.equal(
+		classroomDueBadge(new Date(now + 4 * day).toISOString(), null, false, now),
+		null
+	);
+});

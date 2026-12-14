@@ -20,8 +20,7 @@
 		isWeightingOn = false,
 		hypoSeries = null,
 		percentageRoundingOn,
-		percentageRoundingPlaces,
-		officialMark = null
+		percentageRoundingPlaces
 	}: {
 		series: GradeTrendSeries;
 		courseId: string;
@@ -32,7 +31,6 @@
 		hypoSeries?: GradeTrendSeries | null;
 		percentageRoundingOn?: boolean;
 		percentageRoundingPlaces?: number;
-		officialMark?: string | null;
 	} = $props();
 
 	let modalOpen = $state(false);
@@ -167,7 +165,6 @@
 			{hypoSeries}
 			{percentageRoundingOn}
 			{percentageRoundingPlaces}
-			{officialMark}
 		/>
 	{/if}
 {/if}

@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * Category breakdown and assignment table for the Grades tab (CHANGES.md #16, #27).
-	 * Right-aligned tabular numbers, hairlines between rows only, a sticky header on desktop and
+	 * Right-aligned tabular numbers, hairlines between rows only, and
 	 * two-line rows on phones. With the page's single Hypothetical switch on, every score becomes an
 	 * inline editor; edited and added rows keep the real score visible and muted beside it.
 	 */
@@ -393,7 +393,12 @@
 	function removeRow(r: Row) {
 		setRowError(r.id, null);
 		onRemove(r.id);
-		void tick().then(() => document.getElementById(`${uid}-add`)?.focus());
+		const wasAdded = r.added;
+		void tick().then(() => {
+			// Never jump the viewport or open the soft keyboard on mobile when undoing an edit.
+			const target = wasAdded ? document.getElementById('asg-h') : document.getElementById(domId('row', r.id));
+			target?.focus({ preventScroll: true });
+		});
 	}
 
 	// ---- Add a hypothetical assignment ----
@@ -583,6 +588,8 @@
 					{@const linkedItems = classroomLinks.get(r.id) ?? []}
 					<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_element_interactions -->
 					<tr
+						id={domId('row', r.id)}
+						tabindex="-1"
 						class="asg-row"
 						class:hypo
 						class:expandable
@@ -798,6 +805,14 @@
 												</div>
 											{/if}
 										</dl>
+										{#if courseId}
+											<a
+												class="open-link type-label-md"
+												href={`/classes/${encodeURIComponent(courseId)}/sv/${encodeURIComponent(sv.gradebook_id)}`}
+											>
+												Open assignment →
+											</a>
+										{/if}
 
 										{#if sv.notes}
 											<p class="detail-note type-body-sm">
@@ -1450,13 +1465,17 @@
 		}
 	}
 
-	/* Desktop: the header sticks under the top bar while the list scrolls. */
-	@media (min-width: 1024px) {
-		.asg thead th {
-			position: sticky;
-			top: var(--topbar-h, 48px);
-			z-index: 1;
-		}
+	.open-link {
+		display: inline-flex;
+		align-items: center;
+		min-height: 36px;
+		color: var(--color-primary);
+		font-weight: 600;
+		text-decoration: none;
+	}
+
+	.open-link:hover {
+		text-decoration: underline;
 	}
 
 	.inline-edit {

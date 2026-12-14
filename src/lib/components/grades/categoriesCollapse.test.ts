@@ -54,9 +54,9 @@ function throwingStorage(): Storage {
 }
 
 describe('categoriesCollapse', () => {
-	it('defaults to expanded (false) when unset or storage is null', () => {
-		assert.equal(readCategoriesCollapsed(memoryStorage()), false);
-		assert.equal(readCategoriesCollapsed(null), false);
+	it('defaults to collapsed (true) when unset or storage is null', () => {
+		assert.equal(readCategoriesCollapsed(memoryStorage()), true);
+		assert.equal(readCategoriesCollapsed(null), true);
 	});
 
 	it('persists collapsed and expanded states under the expected key', () => {
@@ -70,14 +70,14 @@ describe('categoriesCollapse', () => {
 		assert.equal(readCategoriesCollapsed(store), false);
 	});
 
-	it('treats unknown stored values as expanded (false)', () => {
+	it('treats unknown stored values as collapsed (true)', () => {
 		const store = memoryStorage({ [CATEGORIES_COLLAPSED_KEY]: 'true' });
-		assert.equal(readCategoriesCollapsed(store), false);
+		assert.equal(readCategoriesCollapsed(store), true);
 	});
 
 	it('swallows storage access errors gracefully', () => {
 		const store = throwingStorage();
-		assert.equal(readCategoriesCollapsed(store), false);
+		assert.equal(readCategoriesCollapsed(store), true);
 		assert.doesNotThrow(() => writeCategoriesCollapsed(true, store));
 		assert.doesNotThrow(() => writeCategoriesCollapsed(true, null));
 	});

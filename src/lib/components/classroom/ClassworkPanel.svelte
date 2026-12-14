@@ -12,15 +12,15 @@
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { saveOpenAssignment } from '$lib/navigation/restore';
 	import type { SvAssignmentSummary } from '$lib/api/matching';
-	import { formatDateTime, formatPoints } from '$lib/format';
+	import { formatDueCompact, formatPoints } from '$lib/format';
 	import {
+		classroomDueBadge,
 		filterItems,
 		groupByTopic,
 		isOverdue,
 		itemKind,
 		itemTypeLabel,
-		safeHttpUrl,
-		submissionInfo,
+		type ClassroomDueBadge,
 		type TypeFilter
 	} from './helpers';
 
@@ -51,17 +51,17 @@
 	let token = 0;
 
 	/** Shows what's cached at once, and asks Classroom only if that's missing or old. */
-	async function load() {
+	async function load(id = courseId) {
 		const mine = ++token;
-		const key = classworkKey(courseId);
+		const key = classworkKey(id);
 		const cached = classroomStore.cached<ClassworkResponse>(key);
-		if (cached) data = cached.value;
+		data = cached ? cached.value : null;
 		loading = !cached || cached.stale;
 		error = null;
 		notice = null;
 		if (!loading) return;
 		try {
-			const res = await classroomStore.fetch(key, () => getClasswork(courseId));
+			const res = await classroomStore.fetch(key, () => getClasswork(id));
 			if (mine !== token) return;
 			data = res;
 		} catch (err) {
@@ -82,10 +82,11 @@
 		}
 	}
 
-	// On opening, and again after each Classroom sync.
+	// On opening, when switching classes, and again after each Classroom sync.
 	$effect(() => {
+		const id = courseId;
 		void classroomStore.syncVersion;
-		untrack(() => void load());
+		untrack(() => void load(id));
 	});
 
 	/** Titles the student changed replace Classroom's, in the list and in search. */
@@ -103,25 +104,25 @@
 {#snippet typeIcon(itemType: string)}
 	{@const kind = itemKind(itemType)}
 	{@const label = itemTypeLabel(itemType)}
-	<span class="type-icon" title={label}>
+	<span class="type-badge" title={label}>
 		{#if kind === 'assignment'}
-			<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 				<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
 				<rect x="9" y="3" width="6" height="4" rx="1" />
 				<path d="M9 12h6M9 16h4" />
 			</svg>
 		{:else if kind === 'material'}
-			<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 				<path d="M6 4h11a1 1 0 0 1 1 1v15l-6-3-6 3V5a1 1 0 0 1 1-1Z" />
 			</svg>
 		{:else if kind === 'question'}
-			<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 				<circle cx="12" cy="12" r="9" />
 				<path d="M9.5 9.5a2.5 2.5 0 0 1 4.9.7c0 1.6-2.4 2-2.4 3.5" />
 				<path d="M12 17h.01" />
 			</svg>
 		{:else}
-			<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 				<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" />
 				<path d="M14 3v5h5" />
 			</svg>
@@ -130,42 +131,35 @@
 	</span>
 {/snippet}
 
-{#snippet itemBody(item: GcClassworkItemWithPartial, due: string | null, overdue: boolean, sub: ReturnType<typeof submissionInfo>, href: string | null, external: boolean)}
+{#snippet itemBody(item: GcClassworkItemWithPartial, due: string | null, overdue: boolean, badge: ClassroomDueBadge | null, href: string)}
 	{@render typeIcon(item.item_type)}
 	<span class="item-main">
-		{#if href && external}
-			<!-- Stretched link: its ::after covers the row, so the score button can sit above it. -->
-			<a class="item-title item-link" {href} target="_blank" rel="noopener noreferrer">{item.title}<span class="sr-only"> (opens in new tab)</span></a>
-		{:else if href}
-			<a
-				class="item-title item-link"
-				{href}
-				data-sveltekit-preload-data="hover"
-				onclick={() => saveOpenAssignment(courseId, item.id)}
-			>{item.title}</a>
-		{:else}
-			<span class="item-title">{item.title}</span>
-		{/if}
-		{#if item.max_points !== null || external}
-			<span class="item-meta tabular-nums">
-				{#if item.max_points !== null}<span>{formatPoints(item.max_points)} points</span>{/if}{#if item.max_points !== null && external}{' · '}{/if}{#if external}<span>Classroom <span aria-hidden="true">↗</span></span>{/if}
-			</span>
+		<a
+			class="item-title item-link"
+			{href}
+			data-sveltekit-preload-data="hover"
+			onclick={() => saveOpenAssignment(courseId, item.id)}
+		>{item.title}</a>
+		{#if item.max_points !== null}
+			<span class="item-meta tabular-nums">{formatPoints(item.max_points)} points</span>
 		{/if}
 	</span>
-	{#if due || linkedScores[item.id] || sub || overdue}
+	{#if due || linkedScores[item.id] || badge}
 		<span class="item-badges">
 			{#if due}
-				<span class="item-due tabular-nums" class:overdue>Due {formatDateTime(due)}</span>
+				<span class="item-due tabular-nums" class:overdue>{formatDueCompact(due, { includeDuePrefix: true })}</span>
 			{/if}
-			{#if linkedScores[item.id] || sub || overdue}
+			{#if linkedScores[item.id] || badge}
 				<span class="item-pills">
 					{#if linkedScores[item.id]}
 						<span class="badge-score"><LinkedScoreBadge summary={linkedScores[item.id]} compact /></span>
 					{/if}
-					{#if sub}
-						<span class="badge" class:badge-error={overdue || sub.label === 'Missing'}>{overdue ? 'Overdue' : sub.label}</span>
-					{:else if overdue}
-						<span class="badge badge-error">Overdue</span>
+					{#if badge}
+						<span
+							class="badge"
+							class:badge-error={badge.tone === 'error'}
+							class:badge-warn={badge.tone === 'warn'}
+						>{badge.label}</span>
 					{/if}
 				</span>
 			{/if}
@@ -223,34 +217,20 @@
 			<div class="groups">
 				{#each groups as group (group.topicId ?? '__none')}
 					<section aria-label={group.name}>
-						<!-- A lone "No topic" heading says nothing. -->
-						{#if group.topicId !== null || groups.length > 1}
-							<h2 class="type-subtitle group-title">{group.name}</h2>
-						{/if}
+						<h2 class="type-subtitle group-title">{group.name}</h2>
 						<ul class="items">
 							{#each group.items as item (item.id)}
-								{@const sub = submissionInfo(item.submission_state)}
 								{@const due = item.partial?.due_at_override ?? item.due_at}
 								{@const overdue = isOverdue(due, item.submission_state)}
+								{@const badge = classroomDueBadge(due, item.submission_state, linkedScores[item.id]?.is_missing ?? false)}
+								{@const href =
+									itemKind(item.item_type) === 'material'
+										? `/classes/${encodeURIComponent(courseId)}/materials/${encodeURIComponent(item.id)}`
+										: `/classes/${encodeURIComponent(courseId)}/assignments/${encodeURIComponent(item.id)}`}
 								<li>
-									{#if itemKind(item.item_type) === 'material'}
-										<!-- Materials have no detail page here: they open in Google Classroom. -->
-										{@const link = safeHttpUrl(item.alternate_link)}
-										<div class={['item', !link && 'item-static']}>
-											{@render itemBody(item, due, overdue, sub, link, link !== null)}
-										</div>
-									{:else}
-										<div class="item">
-											{@render itemBody(
-												item,
-												due,
-												overdue,
-												sub,
-												`/classes/${encodeURIComponent(courseId)}/assignments/${encodeURIComponent(item.id)}`,
-												false
-											)}
-										</div>
-									{/if}
+									<div class="item">
+										{@render itemBody(item, due, overdue, badge, href)}
+									</div>
 								</li>
 							{/each}
 						</ul>
@@ -316,16 +296,12 @@
 		display: flex;
 		align-items: flex-start;
 		justify-content: space-between;
-		gap: var(--space-sm) var(--space-compact);
-		min-height: 56px;
-		padding: var(--space-md);
+		gap: var(--space-md);
+		min-height: 68px;
+		padding: var(--space-md) var(--space-lg);
 		color: inherit;
 		text-decoration: none;
 		transition: background-color var(--duration-state) var(--ease-state);
-	}
-
-	.item-static {
-		cursor: default;
 	}
 
 	@media (hover: hover) and (pointer: fine) {
@@ -354,19 +330,26 @@
 		outline-offset: -2px;
 	}
 
-	.type-icon {
+	.type-badge {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 20px;
-		min-height: 20px;
-		margin-top: 1px;
+		width: 40px;
+		min-height: 40px;
 		flex-shrink: 0;
+		border-radius: var(--radius-md);
+		background-color: var(--color-surface-container);
 		color: var(--color-on-surface-variant);
 	}
 
-	.type-icon svg {
+	.type-badge svg {
 		display: block;
+	}
+
+	.badge-warn {
+		color: var(--color-warn);
+		background-color: var(--color-warn-bg);
+		border-color: transparent;
 	}
 
 	.item-main {
@@ -430,11 +413,6 @@
 	@media (min-width: 640px) {
 		.item {
 			align-items: center;
-			padding: var(--space-md) var(--space-lg);
-		}
-
-		.type-icon {
-			margin-top: 0;
 		}
 
 		.item-badges {
