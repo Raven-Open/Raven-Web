@@ -21,6 +21,7 @@
 		classroomDueBadge,
 		filterItems,
 		groupByTopic,
+		hasSvScore,
 		isOverdue,
 		itemKind,
 		itemStatusKey,
@@ -283,7 +284,7 @@
 							{#each group.items as item (item.id)}
 								{@const due = item.partial?.due_at_override ?? item.due_at}
 								{@const overdue = isOverdue(due, item.submission_state)}
-								{@const badge = classroomDueBadge(due, item.submission_state, linkedScores[item.id]?.is_missing ?? false)}
+								{@const badge = classroomDueBadge(due, item.submission_state, linkedScores[item.id]?.is_missing ?? false, undefined, hasSvScore(linkedScores[item.id]))}
 								{@const href =
 									itemKind(item.item_type) === 'material'
 										? `/classes/${encodeURIComponent(courseId)}/materials/${encodeURIComponent(item.id)}`

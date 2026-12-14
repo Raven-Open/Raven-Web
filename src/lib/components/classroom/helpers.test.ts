@@ -256,6 +256,24 @@ test('classroomDueBadge transitions Overdue -> Missing at 7 days, mutes after 14
 		{ label: 'Missing', tone: 'error' }
 	);
 
+	// Past due 8 calendar days (within 14d) with non-missing SV score -> muted Missing
+	assert.deepEqual(
+		classroomDueBadge(new Date(now - 8 * day).toISOString(), 'CREATED', false, now, true),
+		{ label: 'Missing', tone: 'muted' }
+	);
+
+	// Past due 8 calendar days without SV score -> emphasized Missing (error)
+	assert.deepEqual(
+		classroomDueBadge(new Date(now - 8 * day).toISOString(), 'CREATED', false, now, false),
+		{ label: 'Missing', tone: 'error' }
+	);
+
+	// Past due 8 calendar days with SV missing AND SV score -> always emphasized Missing (error)
+	assert.deepEqual(
+		classroomDueBadge(new Date(now - 8 * day).toISOString(), 'CREATED', true, now, true),
+		{ label: 'Missing', tone: 'error' }
+	);
+
 	// Pacific calendar-day cutoffs:
 	// Dec 6 11:59 PM PT (2026-12-07T07:59:00Z) viewed Dec 13 12:05 AM PT (2026-12-13T08:05:00Z)
 	// = 7 calendar days (only ~6.004 elapsed days) -> Missing
@@ -330,4 +348,18 @@ test('singleMaterialUrl returns normalised URL only for exact length 1 valid lin
 		singleMaterialUrl([{ url: 'https://example.com/a' }, { url: 'https://example.com/b' }]),
 		null
 	);
+});
+
+test('hasSvScore checks non-missing earned points, percent, or score text', async () => {
+	const { hasSvScore } = await import('./helpers.ts');
+	assert.equal(hasSvScore(null), false);
+	assert.equal(hasSvScore(undefined), false);
+	assert.equal(hasSvScore({ is_missing: false, points_earned: null, percent: null, score: null }), false);
+	assert.equal(hasSvScore({ is_missing: false, points_earned: null, percent: null, score: '   ' }), false);
+	assert.equal(hasSvScore({ is_missing: true, points_earned: 0, percent: 0, score: '0 / 10' }), false);
+	assert.equal(hasSvScore({ is_missing: false, points_earned: 0, percent: null, score: null }), true);
+	assert.equal(hasSvScore({ is_missing: false, points_earned: 8, percent: null, score: null }), true);
+	assert.equal(hasSvScore({ is_missing: false, points_earned: null, percent: 90, score: null }), true);
+	assert.equal(hasSvScore({ is_missing: false, points_earned: null, percent: null, score: '9/10' }), true);
+	assert.equal(hasSvScore({ is_missing: false, points_earned: Number.NaN, percent: Number.POSITIVE_INFINITY, score: '' }), false);
 });

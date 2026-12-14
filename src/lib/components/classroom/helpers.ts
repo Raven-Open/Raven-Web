@@ -229,11 +229,29 @@ export interface ClassroomDueBadge {
 	tone: ClassroomBadgeTone;
 }
 
+export interface SvScoreLike {
+	is_missing?: boolean;
+	points_earned?: number | null;
+	percent?: number | null;
+	score?: string | null;
+}
+
+/** True when a linked StudentVUE summary has a recorded score and is not marked missing. */
+export function hasSvScore(summary: SvScoreLike | null | undefined): boolean {
+	if (!summary || summary.is_missing) return false;
+	return (
+		(typeof summary.points_earned === 'number' && Number.isFinite(summary.points_earned)) ||
+		(typeof summary.percent === 'number' && Number.isFinite(summary.percent)) ||
+		Boolean(summary.score?.trim())
+	);
+}
+
 /**
  * Badge shown on a Classwork row (using whole Pacific calendar days):
  * - Turned in / Returned -> `done`
- * - Past due and not done -> `Missing` (`error` when SV marks missing or 7–14 calendar days overdue,
- *   `muted` when > 14 calendar days overdue without SV missing), else `Overdue` (`error`)
+ * - Past due and not done -> `Missing` (`error` when SV marks missing or 7–14 calendar days overdue
+ *   without a SV score, `muted` when > 14 calendar days overdue without SV missing OR when a
+ *   non-missing SV score exists), else `Overdue` (`error`)
  * - Upcoming within 3 calendar days and not done -> `Due soon` (`warn`)
  * - Otherwise the mapped submission state (`neutral`), or `null`.
  */
@@ -241,7 +259,8 @@ export function classroomDueBadge(
 	dueAt: string | null | undefined,
 	submissionState: string | null | undefined,
 	linkedSvMissing = false,
-	now = Date.now()
+	now = Date.now(),
+	linkedSvScored = false
 ): ClassroomDueBadge | null {
 	const info = submissionInfo(submissionState);
 	if (info?.tone === 'done') return { label: info.label, tone: 'done' };
@@ -256,10 +275,10 @@ export function classroomDueBadge(
 				if (linkedSvMissing) {
 					return { label: 'Missing', tone: 'error' };
 				}
-				if (daysLate > GC_MISSING_MUTE_DAYS) {
-					return { label: 'Missing', tone: 'muted' };
-				}
 				if (daysLate >= GC_OVERDUE_TO_MISSING_DAYS) {
+					if (daysLate > GC_MISSING_MUTE_DAYS || linkedSvScored) {
+						return { label: 'Missing', tone: 'muted' };
+					}
 					return { label: 'Missing', tone: 'error' };
 				}
 				return { label: 'Overdue', tone: 'error' };
