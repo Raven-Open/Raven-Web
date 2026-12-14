@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { flip } from 'svelte/animate';
+	import { fade } from 'svelte/transition';
+	import { fadeDuration, flipDuration } from '$lib/ui/motion';
 	import { ApiError } from '$lib/api/client';
 	import { getClasswork, type ClassworkResponse, type GcClassworkItemWithPartial } from '$lib/api/classroom';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
@@ -270,7 +273,11 @@
 		{:else}
 			<div class="groups">
 				{#each groups as group (group.topicId ?? '__none')}
-					<section aria-label={group.name}>
+					<section
+						aria-label={group.name}
+						animate:flip={{ duration: flipDuration(220) }}
+						in:fade={{ duration: fadeDuration(160) }}
+					>
 						<h2 class="type-subtitle group-title">{group.name}</h2>
 						<ul class="items">
 							{#each group.items as item (item.id)}
@@ -281,7 +288,10 @@
 									itemKind(item.item_type) === 'material'
 										? `/classes/${encodeURIComponent(courseId)}/materials/${encodeURIComponent(item.id)}`
 										: `/classes/${encodeURIComponent(courseId)}/assignments/${encodeURIComponent(item.id)}`}
-								<li>
+								<li
+									animate:flip={{ duration: flipDuration(220) }}
+									in:fade={{ duration: fadeDuration(160) }}
+								>
 									<div class="item">
 										{@render itemBody(item, due, overdue, badge, href)}
 									</div>

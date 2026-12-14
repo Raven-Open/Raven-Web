@@ -6,6 +6,8 @@
 	 * inline editor; edited and added rows keep the real score visible and muted beside it.
 	 */
 	import { tick, type Snippet } from 'svelte';
+	import { fade } from 'svelte/transition';
+	import { fadeDuration } from '$lib/ui/motion';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { ignoredDueStore } from '$lib/stores/ignoredDue.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -596,6 +598,7 @@
 						class:hypo
 						class:expandable
 						class:expanded={isExpanded}
+						in:fade={{ duration: fadeDuration(150) }}
 						onclick={(e) => onRowClick(e, r)}
 					>
 						<th scope="row" class="name-cell">

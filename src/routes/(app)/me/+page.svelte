@@ -7,6 +7,7 @@
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { readProfileCache, writeProfileCache } from '$lib/studentvue/profileCache';
+	import { formatStudentFullName } from '$lib/studentvue/nameFormat';
 
 	const userId = $derived(authStore.user?.id ?? '');
 	const email = $derived(authStore.user?.email ?? '');
@@ -28,7 +29,7 @@
 	let activeController: AbortController | null = null;
 
 	const displayName = $derived.by(() => {
-		const fromProfile = profile?.name?.trim();
+		const fromProfile = formatStudentFullName(profile?.name);
 		if (fromProfile) return fromProfile;
 		const local = email.split('@')[0]?.trim();
 		return local || 'Student';
@@ -307,6 +308,7 @@
 	}
 
 	.student-name {
+		width: 100%;
 		margin: 0;
 		font-family: var(--font-display);
 		font-size: 24px;
@@ -314,6 +316,7 @@
 		line-height: 1.2;
 		color: var(--color-on-surface);
 		text-wrap: balance;
+		overflow-wrap: anywhere;
 	}
 
 	.student-meta {

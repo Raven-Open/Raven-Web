@@ -9,7 +9,7 @@ import type { StudentProfileResponse } from '../api/profile';
 import { browserStorages, type CacheStorages } from './cache';
 
 export const PROFILE_CACHE_PREFIX = 'raven-sv-profile:';
-export const PROFILE_CACHE_VERSION = 1;
+export const PROFILE_CACHE_VERSION = 2;
 export const PROFILE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const profileCacheKey = (userId: string) =>

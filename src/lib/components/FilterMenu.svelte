@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends string">
+	import { onDestroy } from 'svelte';
 	import { keepInViewport } from '$lib/actions/keepInViewport';
 
 	interface FilterSection {
@@ -24,9 +25,55 @@
 	let { label, group = '', options = [], value = $bindable(), sections }: Props = $props();
 
 	let open = $state(false);
+	let mounted = $state(false);
+	let closing = $state(false);
+	let closeTimer: ReturnType<typeof setTimeout> | undefined;
 	let rootEl = $state<HTMLDivElement | null>(null);
 	let buttonEl = $state<HTMLButtonElement | null>(null);
+	let menuEl = $state<HTMLDivElement | null>(null);
 	const uid = $props.id();
+
+	function openMenu() {
+		clearTimeout(closeTimer);
+		closing = false;
+		mounted = true;
+		open = true;
+	}
+
+	function closeMenu() {
+		if (!open && (!mounted || closing)) return;
+		open = false;
+		closing = true;
+		clearTimeout(closeTimer);
+		closeTimer = setTimeout(finishClose, 180);
+	}
+
+	function finishClose() {
+		if (!closing) return;
+		clearTimeout(closeTimer);
+		closing = false;
+		mounted = false;
+	}
+
+	function onMenuAnimationEnd(event: AnimationEvent) {
+		if (
+			closing &&
+			event.target === menuEl &&
+			(event.animationName.includes('filter-pop-out') ||
+				event.animationName.includes('filter-fade-out'))
+		) {
+			finishClose();
+		}
+	}
+
+	function toggleMenu() {
+		if (open) closeMenu();
+		else openMenu();
+	}
+
+	onDestroy(() => {
+		clearTimeout(closeTimer);
+	});
 
 	const activeCount = $derived(
 		sections
@@ -47,19 +94,19 @@
 	}
 
 	function onWindowClick(event: MouseEvent) {
-		if (open && rootEl && !event.composedPath().includes(rootEl)) open = false;
+		if (open && rootEl && !event.composedPath().includes(rootEl)) closeMenu();
 	}
 
 	function onWindowKeydown(event: KeyboardEvent) {
 		if (open && event.key === 'Escape') {
-			open = false;
+			closeMenu();
 			buttonEl?.focus();
 		}
 	}
 
 	function onFocusOut(event: FocusEvent) {
 		const next = event.relatedTarget;
-		if (next instanceof Node && rootEl && !rootEl.contains(next)) open = false;
+		if (next instanceof Node && rootEl && !rootEl.contains(next)) closeMenu();
 	}
 </script>
 
@@ -73,7 +120,7 @@
 		aria-haspopup="dialog"
 		aria-expanded={open}
 		aria-controls={open ? `${uid}-menu` : undefined}
-		onclick={() => (open = !open)}
+		onclick={toggleMenu}
 	>
 		<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 			<path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
@@ -82,12 +129,23 @@
 		</svg>
 		<span>Filter</span>
 		{#if activeCount > 0}
-			<span class="filter-count tabular-nums">{activeCount}<span class="sr-only"> active</span></span>
+			{#key activeCount}
+				<span class="filter-count tabular-nums">{activeCount}<span class="sr-only"> active</span></span>
+			{/key}
 		{/if}
 	</button>
 
-	{#if open}
-		<div id={`${uid}-menu`} class="filter-menu" role="dialog" aria-label={label} use:keepInViewport>
+	{#if mounted}
+		<div
+			bind:this={menuEl}
+			id={`${uid}-menu`}
+			class="filter-menu"
+			class:closing
+			role="dialog"
+			aria-label={label}
+			use:keepInViewport
+			onanimationend={onMenuAnimationEnd}
+		>
 			{#if sections}
 				{#each sections as sec, i (sec.group)}
 					{#if i > 0}<hr class="divider" />{/if}
@@ -156,11 +214,19 @@
 		font-size: 14px;
 		font-weight: 600;
 		cursor: pointer;
+		transition:
+			border-color var(--duration-state) var(--ease-state),
+			background-color var(--duration-state) var(--ease-state),
+			transform var(--duration-state) var(--ease-state);
 	}
 
 	.filter-btn:hover,
 	.filter-btn[aria-expanded='true'] {
 		border-color: var(--color-outline);
+	}
+
+	.filter-btn:active {
+		transform: scale(var(--press-scale));
 	}
 
 	.filter-count {
@@ -172,6 +238,24 @@
 		font-size: 11px;
 		line-height: 18px;
 		text-align: center;
+		transform-origin: center;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.filter-count {
+			animation: badge-pop var(--duration-state) var(--ease-enter);
+		}
+	}
+
+	@keyframes badge-pop {
+		from {
+			opacity: 0;
+			transform: scale(0.7);
+		}
+		to {
+			opacity: 1;
+			transform: scale(1);
+		}
 	}
 
 	.filter-menu {
@@ -193,15 +277,55 @@
 		transform-origin: top left;
 	}
 
+	.filter-menu.closing {
+		pointer-events: none;
+	}
+
 	@media (prefers-reduced-motion: no-preference) {
 		.filter-menu {
 			animation: filter-pop-in var(--duration-enter) var(--ease-enter);
 		}
+
+		.filter-menu.closing {
+			animation: filter-pop-out var(--duration-exit) var(--ease-state) forwards;
+		}
 	}
 
 	@media (prefers-reduced-motion: reduce) {
+		.filter-btn,
+		.pill {
+			transition: none;
+		}
+
+		.filter-btn:active,
+		.pill:active {
+			transform: none;
+		}
+
 		.filter-menu {
-			animation: filter-pop-fade var(--duration-enter) var(--ease-enter);
+			animation: filter-fade-in var(--duration-enter) var(--ease-enter);
+		}
+
+		.filter-menu.closing {
+			animation: filter-fade-out var(--duration-exit) var(--ease-state) forwards;
+		}
+	}
+
+	@keyframes filter-fade-in {
+		from {
+			opacity: 0;
+		}
+		to {
+			opacity: 1;
+		}
+	}
+
+	@keyframes filter-fade-out {
+		from {
+			opacity: 1;
+		}
+		to {
+			opacity: 0;
 		}
 	}
 
@@ -210,11 +334,20 @@
 			opacity: 0;
 			transform: translateY(-4px) scale(0.96);
 		}
+		to {
+			opacity: 1;
+			transform: translateY(0) scale(1);
+		}
 	}
 
-	@keyframes filter-pop-fade {
+	@keyframes filter-pop-out {
 		from {
+			opacity: 1;
+			transform: translateY(0) scale(1);
+		}
+		to {
 			opacity: 0;
+			transform: translateY(-4px) scale(0.96);
 		}
 	}
 
@@ -253,6 +386,15 @@
 		font-size: 13px;
 		font-weight: 500;
 		cursor: pointer;
+		transition:
+			background-color var(--duration-state) var(--ease-state),
+			border-color var(--duration-state) var(--ease-state),
+			color var(--duration-state) var(--ease-state),
+			transform var(--duration-state) var(--ease-state);
+	}
+
+	.pill:active {
+		transform: scale(var(--press-scale));
 	}
 
 	.pill[aria-pressed='true'] {

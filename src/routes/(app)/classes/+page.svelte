@@ -1,8 +1,11 @@
 <script lang="ts">
+	import { flip } from 'svelte/animate';
+	import { fade } from 'svelte/transition';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { studentVueStore as store } from '$lib/stores/studentvue.svelte';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
+	import { fadeDuration, flipDuration } from '$lib/ui/motion';
 	import CardMenu from '$lib/components/CardMenu.svelte';
 	import ClassColorPicker from '$lib/components/ClassColorPicker.svelte';
 	import GradeValue from '$lib/components/GradeValue.svelte';
@@ -375,7 +378,12 @@
 				{@const accent = resolveClassColorVar(course.id, course.name, privacyStore.classColors)}
 				{@const transitionName = classTitleTransitionName(course.id)}
 				{@const upcoming = upcomingDueForCourse(course, dueItems)}
-				<li class="grid-item class-card" style:--accent={accent}>
+				<li
+					class="grid-item class-card"
+					style:--accent={accent}
+					animate:flip={{ duration: flipDuration(220) }}
+					in:fade={{ duration: fadeDuration(160) }}
+				>
 					<div class="card-top">
 						<h2 class="course-name" style="view-transition-name: {transitionName}">
 							<span class="subj-icon" aria-hidden="true">

@@ -1,10 +1,13 @@
 <script lang="ts">
+	import { flip } from 'svelte/animate';
+	import { fade } from 'svelte/transition';
 	import type { MergedDueItem } from '$lib/api/today';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { isIgnorableOverdueSv } from '$lib/due/ignored';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { resolveClassColorVar, transitionNameFromHref } from '$lib/styles/classColors';
+	import { fadeDuration, flipDuration } from '$lib/ui/motion';
 	import {
 		dueRowStatusLabel,
 		extractClassOptions,
@@ -117,7 +120,12 @@
 			<div class="bucket-groups">
 				{#each groups as group (group.bucket)}
 					{@const collapsed = !!collapsedBuckets[group.bucket]}
-					<section class="bucket" aria-labelledby={`due-bucket-${group.bucket}`}>
+					<section
+						class="bucket"
+						aria-labelledby={`due-bucket-${group.bucket}`}
+						animate:flip={{ duration: flipDuration(220) }}
+						in:fade={{ duration: fadeDuration(160) }}
+					>
 						<h2 id={`due-bucket-${group.bucket}`} class="section-heading type-title bucket-title">
 							<button
 								type="button"
@@ -163,7 +171,10 @@
 										{@const ignorable = !!onIgnore && isIgnorableOverdueSv(item)}
 										{@const dotColor = resolveClassColorVar(item.course_id, item.class_name, privacyStore.classColors)}
 										{@const tName = transitionNameFromHref(item.assignment_href)}
-										<li>
+										<li
+											animate:flip={{ duration: flipDuration(220) }}
+											in:fade={{ duration: fadeDuration(160) }}
+										>
 											<div class="due-row">
 												<span
 													class="class-dot row-dot"
