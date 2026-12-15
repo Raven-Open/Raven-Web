@@ -6,6 +6,13 @@
 	import { ApiError } from '$lib/api/client';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import AuthShell from '$lib/components/AuthShell.svelte';
+	import {
+		blurError,
+		normalizeBackupCode,
+		validateBackupCode,
+		validateEmail,
+		validateRequiredPassword
+	} from '$lib/onboarding/helpers';
 
 	let email = $state('');
 	let password = $state('');
@@ -17,17 +24,21 @@
 	let submitting = $state(false);
 	let formError = $state<string | null>(null);
 
-	const BACKUP_CODE_PATTERN = /^[A-Z0-9]{5}(-[A-Z0-9]{5}){3}$/;
-
-	function normalizeBackupCode(raw: string): string {
-		const compact = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
-		if (compact.length !== 20) return raw.trim().toUpperCase();
-		return compact.match(/.{5}/g)!.join('-');
-	}
+	// Validate on blur: nothing while typing the first characters; after leaving a field (or a
+	// submit try) its error follows the value and clears once it's fine. Fields are never cleared.
+	let touchedEmail = $state(false);
+	let touchedPassword = $state(false);
+	let touchedBackup = $state(false);
+	const emailError = $derived(blurError(touchedEmail, email, validateEmail));
+	const passwordError = $derived(blurError(touchedPassword, password, validateRequiredPassword));
+	const backupError = $derived(blurError(touchedBackup, backupCode, validateBackupCode));
 
 	function toggleMode() {
 		useBackupCode = !useBackupCode;
 		formError = null;
+		// The other field starts fresh: its first blur is what shows an error, not this switch.
+		touchedPassword = false;
+		touchedBackup = false;
 	}
 
 	async function handleSubmit(event: SubmitEvent) {
@@ -35,22 +46,23 @@
 		formError = null;
 
 		const trimmedEmail = email.trim();
-		if (!trimmedEmail) {
-			formError = 'Enter your email address.';
+		touchedEmail = true;
+		if (useBackupCode) touchedBackup = true;
+		else touchedPassword = true;
+		const invalidField = validateEmail(email)
+			? 'login-email'
+			: useBackupCode
+				? validateBackupCode(backupCode)
+					? 'login-backup'
+					: null
+				: validateRequiredPassword(password)
+					? 'login-password'
+					: null;
+		if (invalidField) {
+			document.getElementById(invalidField)?.focus();
 			return;
 		}
-
-		let normalizedCode = '';
-		if (useBackupCode) {
-			normalizedCode = normalizeBackupCode(backupCode);
-			if (!BACKUP_CODE_PATTERN.test(normalizedCode)) {
-				formError = 'Enter a backup code in the format XXXXX-XXXXX-XXXXX-XXXXX.';
-				return;
-			}
-		} else if (!password) {
-			formError = 'Enter your password.';
-			return;
-		}
+		const normalizedCode = useBackupCode ? normalizeBackupCode(backupCode) : '';
 
 		submitting = true;
 		try {
@@ -60,7 +72,7 @@
 				keep_logged_in: keepLoggedIn,
 				device_label: detectDeviceLabel()
 			});
-			authStore.setUser({ ...res.user, remaining_backup_codes: res.remaining_backup_codes });
+			authStore.setUser({ ...res.user, remaining_backup_codes: res.remaining_backup_codes }, { persistent: keepLoggedIn });
 			if (res.backup_code_used) {
 				authStore.setNotice(`Backup code accepted. ${res.remaining_backup_codes} left.`);
 			}
@@ -103,16 +115,22 @@
 					</span>
 					<input
 						id="login-email"
+						name="email"
 						type="email"
 						class="input"
 						autocomplete="username"
 						placeholder="student@yourschool.org"
 						bind:value={email}
+						onblur={() => (touchedEmail = true)}
 						required
 						disabled={submitting}
-						aria-invalid={formError && !email.trim() ? 'true' : undefined}
+						aria-invalid={emailError ? 'true' : undefined}
+						aria-describedby={emailError ? 'login-email-error' : undefined}
 					/>
 				</div>
+				{#if emailError}
+					<p id="login-email-error" class="field-error">{emailError}</p>
+				{/if}
 			</div>
 
 			{#if useBackupCode}
@@ -128,17 +146,23 @@
 						</span>
 						<input
 							id="login-backup"
+							name="backup-code"
 							type="text"
 							class="input type-mono"
-							autocomplete="off"
+							autocomplete="one-time-code"
 							autocapitalize="characters"
 							spellcheck="false"
 							placeholder="XXXXX-XXXXX-XXXXX-XXXXX"
-							aria-describedby="backup-hint"
+							aria-describedby={backupError ? 'login-backup-error backup-hint' : 'backup-hint'}
+							aria-invalid={backupError ? 'true' : undefined}
 							bind:value={backupCode}
+							onblur={() => (touchedBackup = true)}
 							disabled={submitting}
 						/>
 					</div>
+					{#if backupError}
+						<p id="login-backup-error" class="field-error">{backupError}</p>
+					{/if}
 					<p id="backup-hint" class="field-hint">Each backup code works once.</p>
 					<button type="button" class="link-btn" onclick={toggleMode} disabled={submitting}>
 						Use your password instead
@@ -156,12 +180,16 @@
 						</span>
 						<input
 							id="login-password"
+							name="password"
 							type={showPassword ? 'text' : 'password'}
 							class="input password-input"
 							autocomplete="current-password"
 							bind:value={password}
+							onblur={() => (touchedPassword = true)}
 							required
 							disabled={submitting}
+							aria-invalid={passwordError ? 'true' : undefined}
+							aria-describedby={passwordError ? 'login-password-error' : undefined}
 						/>
 						<button
 							type="button"
@@ -182,6 +210,9 @@
 							{/if}
 						</button>
 					</div>
+					{#if passwordError}
+						<p id="login-password-error" class="field-error">{passwordError}</p>
+					{/if}
 					<button type="button" class="link-btn" onclick={toggleMode} disabled={submitting}>
 						Forgot your password? Use a backup code
 					</button>
@@ -218,6 +249,13 @@
 		}
 	}
 
+	.field-error {
+		margin: 0;
+		font-size: 13px;
+		line-height: 19px;
+		color: var(--color-error);
+	}
+
 	.auth-card {
 		width: 100%;
 		display: flex;
@@ -247,7 +285,7 @@
 		position: absolute;
 		right: 4px;
 		width: 36px;
-		height: 36px;
+		min-height: 36px;
 		border: none;
 		border-radius: var(--radius-sm);
 		background: transparent;

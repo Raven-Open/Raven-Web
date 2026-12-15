@@ -23,6 +23,10 @@ export interface UserSummary {
 	onboarding_completed: boolean;
 	/** The student dismissed the Classes page's Next steps checklist. */
 	next_steps_dismissed: boolean;
+	/** Hide grades behind a blur until tapped. Synced across devices; off unless the student turned it on. */
+	blur_grades?: boolean;
+	/** The student's color pick per class: course id -> curated color id. */
+	class_colors?: Record<string, string>;
 }
 
 /** `GET /api/v1/auth/me` (a flat object, not wrapped in `user`). */
@@ -32,10 +36,12 @@ export interface UserProfile extends UserSummary {
 	remaining_backup_codes: number;
 	/** Background sync had stopped and opening Raven just resumed it (said once). */
 	sync_resumed?: boolean;
+	/** This session is a "keep me logged in" one. Only `GET /auth/me` says so. */
+	session_persistent?: boolean;
 }
 
 /** What the auth store keeps: a profile, or a summary plus the backup-code count. */
-export type AuthUser = UserSummary & { remaining_backup_codes: number };
+export type AuthUser = UserSummary & { remaining_backup_codes: number; session_persistent?: boolean };
 
 export interface SignupChallengeResponse {
 	nonce: string;
@@ -135,6 +141,23 @@ export function revokeSession(id: string): Promise<void> {
 
 export function getMe(signal?: AbortSignal): Promise<UserProfile> {
 	return apiRequest<UserProfile>('/api/v1/auth/me', { signal });
+}
+
+/** What `PUT /api/v1/auth/preferences` takes (any subset) and returns (the saved values). */
+export interface PreferencesPatch {
+	blur_grades?: boolean;
+	/** Replaces the whole map. */
+	class_colors?: Record<string, string>;
+}
+
+export interface Preferences {
+	blur_grades: boolean;
+	class_colors: Record<string, string>;
+}
+
+/** `PUT /api/v1/auth/preferences`: saves display preferences on the account. */
+export function updatePreferences(patch: PreferencesPatch): Promise<Preferences> {
+	return apiRequest<Preferences>('/api/v1/auth/preferences', { method: 'PUT', body: patch });
 }
 
 /** The signed-in student's flags in the auth store. Imported lazily: the store imports this file. */

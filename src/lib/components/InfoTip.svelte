@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { keepInViewport } from '$lib/actions/keepInViewport';
 
 	interface Props {
 		text?: string;
@@ -13,6 +12,11 @@
 	let rootEl = $state<HTMLSpanElement | null>(null);
 	const uid = $props.id();
 
+	let btnEl = $state<HTMLButtonElement | null>(null);
+
+	const MARGIN = 8;
+	const GAP = 6;
+
 	function onWindowClick(event: MouseEvent) {
 		if (!open) return;
 		if (rootEl && !rootEl.contains(event.target as Node)) {
@@ -20,19 +24,65 @@
 		}
 	}
 
+	/** Capture phase: closes the tip without also closing a Modal around it. */
 	function onWindowKeydown(event: KeyboardEvent) {
 		if (open && event.key === 'Escape') {
+			event.stopPropagation();
+			event.preventDefault();
 			open = false;
 		}
 	}
+
+	/** Fixed-position popover in the top layer, so no dialog or scroll box can clip it. */
+	function popover(node: HTMLElement) {
+		function place() {
+			if (!btnEl) return;
+			const anchor = btnEl.getBoundingClientRect();
+			const vw = document.documentElement.clientWidth;
+			const vh = window.innerHeight;
+			const w = node.offsetWidth;
+			const h = node.offsetHeight;
+			let top = anchor.bottom + GAP;
+			if (top + h > vh - MARGIN && anchor.top - GAP - h >= MARGIN) top = anchor.top - GAP - h;
+			top = Math.max(MARGIN, top);
+			const left = Math.max(MARGIN, Math.min(anchor.left, vw - MARGIN - w));
+			node.style.top = `${top}px`;
+			node.style.left = `${left}px`;
+		}
+		function close() {
+			open = false;
+		}
+
+		try {
+			node.showPopover?.();
+		} catch {
+			// Already open or unsupported: it still renders, fixed-positioned.
+		}
+		place();
+		window.addEventListener('resize', place);
+		// Scrolling moves the button away from the tip, so close it.
+		window.addEventListener('scroll', close, { capture: true, passive: true });
+		return {
+			destroy() {
+				window.removeEventListener('resize', place);
+				window.removeEventListener('scroll', close, { capture: true });
+				try {
+					if (node.matches(':popover-open')) node.hidePopover();
+				} catch {
+					// Node is already detached.
+				}
+			}
+		};
+	}
 </script>
 
-<svelte:window onclick={onWindowClick} onkeydown={onWindowKeydown} />
+<svelte:window onclick={onWindowClick} onkeydowncapture={onWindowKeydown} />
 
 <span class="tip-wrap" bind:this={rootEl}>
 	<button
 		type="button"
 		class="tip-btn"
+		bind:this={btnEl}
 		aria-label={label}
 		aria-expanded={open}
 		aria-controls={uid}
@@ -49,7 +99,7 @@
 	</button>
 
 	{#if open}
-		<span id={uid} role="tooltip" class="tip-pop" use:keepInViewport>
+		<span id={uid} role="tooltip" class="tip-pop" popover="manual" use:popover>
 			{#if children}
 				{@render children()}
 			{:else}
@@ -91,10 +141,12 @@
 	}
 
 	.tip-pop {
-		position: absolute;
-		top: calc(100% + 6px);
-		left: 0;
+		position: fixed;
+		inset: auto;
+		margin: 0;
+		overflow: visible;
 		z-index: 40;
+		box-shadow: var(--shadow-floating);
 		width: max-content;
 		max-width: min(260px, calc(100vw - 16px));
 		padding: 8px 10px;

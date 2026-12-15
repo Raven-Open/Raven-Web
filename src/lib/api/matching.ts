@@ -45,6 +45,8 @@ export interface CourseMatchingResponse {
 	links: CourseLinkDto[];
 	suggestions: CourseSuggestionDto[];
 	rejections: CourseRejectionDto[];
+	/** Confidence scores keyed by `"<sv_course_id>|<gc_course_id>"`. */
+	pair_scores?: Record<string, number>;
 }
 
 export interface LinkedCourseSummary {
@@ -98,6 +100,8 @@ export interface AssignmentMatchingResponse {
 	suggestions: AssignmentSuggestionDto[];
 	/** StudentVUE assignments in the linked classes, for linking one by hand. */
 	sv_candidates?: SvCandidate[];
+	/** Confidence scores keyed by `"<sv_id>|<gc_coursework_id>"`. */
+	pair_scores?: Record<string, number>;
 }
 
 export interface SvCandidate {

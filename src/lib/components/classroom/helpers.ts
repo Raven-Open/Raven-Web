@@ -2,6 +2,7 @@
  * Pure helpers for the Classroom screens. No imports from `$lib` or Svelte so `node --test`
  * can run them directly.
  */
+import { schoolDayKey } from '../../format.ts';
 
 /** The only URL schemes Raven will put in an `href`. */
 export function isSafeHttpUrl(value: string | null | undefined): boolean {
@@ -79,6 +80,21 @@ export function groupByTopic<T extends ItemLike>(topics: TopicLike[], items: T[]
 }
 
 export type TypeFilter = 'all' | 'assignment' | 'material' | 'question';
+
+export type StatusFilter =
+	| 'all'
+	| 'due_soon'
+	| 'overdue'
+	| 'missing'
+	| 'not_turned_in'
+	| 'turned_in'
+	| 'returned';
+
+/** Returns the normalised URL when a material list has exactly one valid http(s) link, else `null`. */
+export function singleMaterialUrl(materials: readonly { url?: string | null }[] | null | undefined): string | null {
+	if (!materials || materials.length !== 1) return null;
+	return safeHttpUrl(materials[0]?.url);
+}
 
 /**
  * Maps an item's `item_type` onto the three filters. The server sends lowercase slugs
@@ -193,6 +209,117 @@ export function submissionInfo(state: string | null | undefined): { label: strin
 			return { label: 'Not turned in', tone: 'open' };
 		default:
 			return { label: state.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase()), tone: 'neutral' };
+	}
+}
+
+export const GC_OVERDUE_TO_MISSING_DAYS = 7;
+export const GC_MISSING_MUTE_DAYS = 14;
+export const DUE_SOON_DAYS = 3;
+const DAY_MS = 86_400_000;
+
+function civilDayNumber(dateKey: string): number {
+	const [y, m, d] = dateKey.split('-').map(Number);
+	return Math.floor(Date.UTC(y, m - 1, d, 12, 0, 0) / DAY_MS);
+}
+
+export type ClassroomBadgeTone = 'done' | 'error' | 'warn' | 'muted' | 'neutral';
+
+export interface ClassroomDueBadge {
+	label: string;
+	tone: ClassroomBadgeTone;
+}
+
+export interface SvScoreLike {
+	is_missing?: boolean;
+	points_earned?: number | null;
+	percent?: number | null;
+	score?: string | null;
+}
+
+/** True when a linked StudentVUE summary has a recorded score and is not marked missing. */
+export function hasSvScore(summary: SvScoreLike | null | undefined): boolean {
+	if (!summary || summary.is_missing) return false;
+	return (
+		(typeof summary.points_earned === 'number' && Number.isFinite(summary.points_earned)) ||
+		(typeof summary.percent === 'number' && Number.isFinite(summary.percent)) ||
+		Boolean(summary.score?.trim())
+	);
+}
+
+/**
+ * Badge shown on a Classwork row (using whole Pacific calendar days):
+ * - Turned in / Returned -> `done`
+ * - Past due and not done -> `Missing` (`error` when SV marks missing or 7–14 calendar days overdue
+ *   without a SV score, `muted` when > 14 calendar days overdue without SV missing OR when a
+ *   non-missing SV score exists), else `Overdue` (`error`)
+ * - Upcoming within 3 calendar days and not done -> `Due soon` (`warn`)
+ * - Otherwise the mapped submission state (`neutral`), or `null`.
+ */
+export function classroomDueBadge(
+	dueAt: string | null | undefined,
+	submissionState: string | null | undefined,
+	linkedSvMissing = false,
+	now = Date.now(),
+	linkedSvScored = false
+): ClassroomDueBadge | null {
+	const info = submissionInfo(submissionState);
+	if (info?.tone === 'done') return { label: info.label, tone: 'done' };
+
+	if (dueAt) {
+		const due = new Date(dueAt).getTime();
+		if (!Number.isNaN(due)) {
+			const dueDayNum = civilDayNumber(schoolDayKey(new Date(due)));
+			const todayDayNum = civilDayNumber(schoolDayKey(new Date(now)));
+			if (due < now) {
+				const daysLate = todayDayNum - dueDayNum;
+				if (linkedSvMissing) {
+					return { label: 'Missing', tone: 'error' };
+				}
+				if (daysLate >= GC_OVERDUE_TO_MISSING_DAYS) {
+					if (daysLate > GC_MISSING_MUTE_DAYS || linkedSvScored) {
+						return { label: 'Missing', tone: 'muted' };
+					}
+					return { label: 'Missing', tone: 'error' };
+				}
+				return { label: 'Overdue', tone: 'error' };
+			}
+			const daysAhead = dueDayNum - todayDayNum;
+			if (daysAhead >= 0 && daysAhead <= DUE_SOON_DAYS) {
+				return { label: 'Due soon', tone: 'warn' };
+			}
+		}
+	}
+
+	if (linkedSvMissing) return { label: 'Missing', tone: 'error' };
+	if (info) return { label: info.label, tone: 'neutral' };
+	return null;
+}
+
+/**
+ * Maps a Classwork row onto its filterable status key using `submissionInfo` and
+ * `classroomDueBadge`, so filtering always matches the exact status shown on the row.
+ */
+export function itemStatusKey(
+	dueAt: string | null | undefined,
+	submissionState: string | null | undefined,
+	linkedSvMissing = false,
+	now = Date.now()
+): Exclude<StatusFilter, 'all'> | null {
+	const info = submissionInfo(submissionState);
+	if (info?.label === 'Returned') return 'returned';
+	if (info?.label === 'Turned in') return 'turned_in';
+	const badge = classroomDueBadge(dueAt, submissionState, linkedSvMissing, now);
+	switch (badge?.label) {
+		case 'Missing':
+			return 'missing';
+		case 'Overdue':
+			return 'overdue';
+		case 'Due soon':
+			return 'due_soon';
+		case 'Not turned in':
+			return 'not_turned_in';
+		default:
+			return null;
 	}
 }
 

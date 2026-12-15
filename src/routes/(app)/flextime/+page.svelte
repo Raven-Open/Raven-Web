@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { replaceState } from '$app/navigation';
+	import { page } from '$app/state';
 	import { ApiError } from '$lib/api/client';
 	import {
 		getMingaActivities,
@@ -14,14 +16,18 @@
 		type MingaStatus
 	} from '$lib/api/minga';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
+	import { readLastUser } from '$lib/auth/lastUser';
 	import DefaultSignup from '$lib/components/flextime/DefaultSignup.svelte';
 	import MingaSignIn from '$lib/components/flextime/MingaSignIn.svelte';
 	import PeriodPicker from '$lib/components/flextime/PeriodPicker.svelte';
 	import Periods from '$lib/components/flextime/Periods.svelte';
 	import Preregistrations from '$lib/components/flextime/Preregistrations.svelte';
+	import { readFlexCache, writeFlexCache } from '$lib/flextime/cache';
 	import { classOptions, filterPeriods, type PeriodFilter } from '$lib/flextime/helpers';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
+	import Skeleton from '$lib/components/Skeleton.svelte';
+	import { restoreScrollOnBack } from '$lib/navigation/restore';
 
 	let status = $state<MingaStatus | null>(null);
 	let statusError = $state<string | null>(null);
@@ -36,6 +42,54 @@
 	/** When the schedule was last pulled from Minga. */
 	let syncedAt = $state<string | null>(null);
 	let syncing = $state(false);
+	let liveLoaded = $state(false);
+
+	/** Saved copy of the last good load, read synchronously so returning students skip the skeletons. */
+	const cached = readFlexCache(authStore.user?.id ?? readLastUser()?.userId ?? '');
+	let cacheHydrated = cached !== null;
+	if (cached) {
+		status = cached.status;
+		defaultSignup = cached.defaultSignup;
+		preregs = cached.preregs;
+		activities = cached.activities;
+		periods = cached.periods;
+		syncedAt = cached.syncedAt;
+	}
+
+	$effect(() => {
+		const id = authStore.user?.id;
+		if (!id || cacheHydrated || status !== null) return;
+		cacheHydrated = true;
+		const next = readFlexCache(id);
+		if (!next) return;
+		status = next.status;
+		defaultSignup = next.defaultSignup;
+		preregs = next.preregs;
+		activities = next.activities;
+		periods = next.periods;
+		syncedAt = next.syncedAt;
+	});
+
+	function saveCache() {
+		const id = authStore.user?.id;
+		if (!id || !status) return;
+		writeFlexCache(id, authStore.persistent, {
+			status,
+			defaultSignup,
+			preregs,
+			activities,
+			periods,
+			syncedAt
+		});
+	}
+
+	/** One calm toast per refresh when saved data stays on screen after a failed request. */
+	let toastedThisLoad = false;
+	function staleToast() {
+		if (toastedThisLoad) return;
+		toastedThisLoad = true;
+		uiStore.showStaleToast("Couldn't refresh FlexTime — showing saved copy.");
+	}
 
 	const filters: { value: PeriodFilter; label: string }[] = [
 		{ value: 'all', label: 'All periods' },
@@ -45,6 +99,9 @@
 	let filter = $state<PeriodFilter>('all');
 	/** The period whose class list is open. */
 	let picking = $state<MingaPeriod | null>(null);
+	/** Deep-linked date from `/flextime?pick=YYYY-MM-DD`. */
+	const pickDate = $derived(page.url.searchParams.get('pick')?.trim() || null);
+	let handledPick = $state<string | null>(null);
 	/** That period as last loaded. */
 	const picked = $derived(periods?.find((p) => p.period_id === picking?.period_id) ?? picking);
 	let registeredNote = $state('');
@@ -89,7 +146,9 @@
 		try {
 			defaultSignup = await getMingaDefault();
 		} catch (err) {
-			defaultError = await explain(err, 'Could not load your default sign-up.');
+			const message = await explain(err, 'Could not load your default sign-up.');
+			if (message && defaultSignup) staleToast();
+			else defaultError = message;
 		}
 	}
 
@@ -98,7 +157,9 @@
 		try {
 			preregs = (await getMingaPreregistrations()).preregistrations;
 		} catch (err) {
-			preregsError = await explain(err, 'Could not load your pre-registrations.');
+			const message = await explain(err, 'Could not load your pre-registrations.');
+			if (message && preregs) staleToast();
+			else preregsError = message;
 		}
 	}
 
@@ -107,7 +168,9 @@
 		try {
 			activities = (await getMingaActivities()).activities;
 		} catch (err) {
-			activitiesError = await explain(err, 'Could not load classes from Minga.');
+			const message = await explain(err, 'Could not load classes from Minga.');
+			if (message && activities) staleToast();
+			else activitiesError = message;
 		}
 	}
 
@@ -117,7 +180,11 @@
 			periods = (await getMingaUpcoming()).periods;
 			syncedAt = new Date().toISOString();
 		} catch (err) {
-			periodsError = await explain(err, 'Could not load your FlexTime schedule.');
+			const message = await explain(err, 'Could not load your FlexTime schedule.');
+			if (message && periods) staleToast();
+			else periodsError = message;
+		} finally {
+			liveLoaded = true;
 		}
 	}
 
@@ -125,18 +192,77 @@
 	async function load() {
 		syncing = true;
 		statusError = null;
+		toastedThisLoad = false;
 		try {
 			status = await getMingaStatus();
 			if (!status.connected || status.needs_relogin) return;
 			await Promise.all([loadDefault(), loadPreregs(), loadActivities(), loadPeriods()]);
 		} catch (err) {
-			statusError = await explain(err, 'Could not check your Minga connection.');
+			const message = await explain(err, 'Could not check your Minga connection.');
+			if (message && status) staleToast();
+			else statusError = message;
 		} finally {
+			saveCache();
 			syncing = false;
 		}
 	}
 
 	onMount(() => void load());
+
+	$effect(() => {
+		if (!periods) return;
+		restoreScrollOnBack('/flextime');
+	});
+
+	function isValidIsoDate(value: string): boolean {
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+		const [y, m, d] = value.split('-').map(Number);
+		const date = new Date(Date.UTC(y, m - 1, d));
+		return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+	}
+
+	function clearPickParam() {
+		try {
+			const url = new URL(page.url);
+			url.searchParams.delete('pick');
+			replaceState(url.pathname + url.search + url.hash, page.state);
+		} catch {
+			// Ignore if navigation state isn't ready yet.
+		}
+	}
+
+	$effect(() => {
+		if (!pickDate || pickDate === handledPick) return;
+		if (!isValidIsoDate(pickDate)) {
+			handledPick = pickDate;
+			clearPickParam();
+			uiStore.showToast({ message: "Couldn't find that FlexTime day." });
+			return;
+		}
+		if (!status) return;
+		if (!status.connected || status.needs_relogin) {
+			if (syncing) return;
+			handledPick = pickDate;
+			clearPickParam();
+			uiStore.showToast({
+				message: status.needs_relogin
+					? 'Reconnect Minga to pick a FlexTime class.'
+					: 'Connect Minga to pick a FlexTime class.'
+			});
+			return;
+		}
+		if (!periods) return;
+		const matched = periods.find((p) => p.date === pickDate || p.date?.startsWith(pickDate));
+		if (matched) {
+			picking = matched;
+			handledPick = pickDate;
+			clearPickParam();
+		} else if (liveLoaded && !syncing) {
+			handledPick = pickDate;
+			clearPickParam();
+			uiStore.showToast({ message: 'No open FlexTime period for that day.' });
+		}
+	});
 
 	$effect(() => {
 		if (!status?.connected) return;
@@ -152,7 +278,8 @@
 	function registered() {
 		registeredNote = `You’re signed up for ${picking?.title ?? 'that period'}.`;
 		picking = null;
-		void loadPeriods();
+		toastedThisLoad = false;
+		void loadPeriods().then(saveCache);
 	}
 
 	function forget() {
@@ -162,6 +289,7 @@
 	}
 
 	function connected() {
+		cacheHydrated = true;
 		status = null;
 		forget();
 		void load();
@@ -185,7 +313,13 @@
 	{/if}
 	{#if !status}
 		{#if !statusError}
-			<p class="type-body muted" role="status">Loading FlexTime…</p>
+			<div class="flex-skeleton">
+				<div class="flex-skeleton-summary">
+					<Skeleton variant="card" count={1} label="Loading FlexTime summary" />
+					<Skeleton variant="card" count={1} label="Loading FlexTime status" />
+				</div>
+				<Skeleton variant="row" count={4} label="Loading FlexTime schedule" />
+			</div>
 		{/if}
 	{:else}
 		{#if !status.connected || status.needs_relogin}
@@ -226,7 +360,10 @@
 					{options}
 					{placeholder}
 					{explain}
-					onSaved={(value) => (defaultSignup = value)}
+					onSaved={(value) => {
+						defaultSignup = value;
+						saveCache();
+					}}
 				/>
 			{:else}
 				<section class="card stack" aria-labelledby="default-h">
@@ -234,7 +371,7 @@
 					{#if defaultError}
 						{@render failed(defaultError, () => void loadDefault())}
 					{:else}
-						<p class="type-body-sm muted note" role="status">Loading…</p>
+						<Skeleton variant="line" count={2} label="Loading default setup" />
 					{/if}
 				</section>
 			{/if}
@@ -252,7 +389,7 @@
 			{/if}
 			{#if !periods}
 				{#if !periodsError}
-					<p class="type-body-sm muted note" role="status">Loading your schedule…</p>
+					<Skeleton variant="row" count={3} label="Loading schedule" />
 				{/if}
 			{:else if periods.length === 0}
 				<p class="type-body-sm muted note">No FlexTime in the next two weeks.</p>
@@ -273,7 +410,10 @@
 				{options}
 				{placeholder}
 				{explain}
-				onChanged={(items) => (preregs = items)}
+				onChanged={(items) => {
+					preregs = items;
+					saveCache();
+				}}
 			/>
 		{/if}
 	{/if}
@@ -300,6 +440,18 @@
 		min-width: 0;
 	}
 
+	.flex-skeleton {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-md);
+	}
+
+	.flex-skeleton-summary {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--space-sm);
+	}
+
 	h2,
 	.note {
 		margin: 0;
@@ -320,7 +472,7 @@
 
 	.summary {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		padding: 0;
 	}
 
@@ -344,7 +496,7 @@
 
 	.filters {
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		overflow: hidden;
 		border: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-lg);

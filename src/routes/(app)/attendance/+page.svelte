@@ -2,14 +2,25 @@
 	import { untrack } from 'svelte';
 	import { getAttendance, type AttendanceResponse } from '$lib/api/studentvue';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
-	import { accentVar } from '$lib/classes/accent';
+	import { resolveClassColorVar, resolveClassColorVarByName } from '$lib/styles/classColors';
+	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { formatDate, formatPercent } from '$lib/format';
+	import {
+		aggregateAttendanceByClass,
+		buildUnverifiedWatchList
+	} from '$lib/attendance/helpers';
+	import Skeleton from '$lib/components/Skeleton.svelte';
+	import EmptyState from '$lib/components/EmptyState.svelte';
+	import Modal from '$lib/components/Modal.svelte';
+	import { restoreScrollOnBack } from '$lib/navigation/restore';
 
 	let data = $state<AttendanceResponse | null>(null);
 	let loading = $state(true);
 	let loadError = $state<string | null>(null);
 	let termChoice = $state<string | null>(null);
+	let unverifiedOpen = $state(false);
 	let token = 0;
 
 	async function load(term: string | null) {
@@ -24,6 +35,10 @@
 		} catch (err) {
 			if (mine !== token) return;
 			if (await redirectIfUnauthorized(err)) return;
+			if (data) {
+				uiStore.showStaleToast("Couldn't refresh attendance — showing saved copy.");
+				return;
+			}
 			loadError = errorMessage(err, 'Could not load attendance.');
 		} finally {
 			if (mine === token) loading = false;
@@ -41,6 +56,11 @@
 
 	$effect(() => {
 		void load(null);
+	});
+
+	$effect(() => {
+		if (!data) return;
+		restoreScrollOnBack('/attendance');
 	});
 
 	type Tone = 'absent' | 'tardy' | 'excused' | 'other';
@@ -61,6 +81,13 @@
 				data.summary.tardies > 0 ||
 				(data.summary.days_present ?? 0) > 0)
 	);
+
+	const unverifiedMarks = $derived(data ? buildUnverifiedWatchList(data.records) : []);
+	const byClassRows = $derived(
+		data
+			? aggregateAttendanceByClass(data.by_class, data.records, studentVueStore.courses)
+			: []
+	);
 </script>
 
 <svelte:head>
@@ -68,20 +95,32 @@
 </svelte:head>
 
 <div class="att-page">
-	{#if data && data.terms.length > 1}
-		<div>
-			<select
-				id="term"
-				aria-label="Term"
-				class="select term-select"
-				value={termChoice ?? ''}
-				disabled={loading}
-				onchange={(e) => load(e.currentTarget.value)}
-			>
-				{#each data.terms as t (t)}
-					<option value={t}>{t}</option>
-				{/each}
-			</select>
+	{#if data && (data.terms.length > 1 || unverifiedMarks.length > 0)}
+		<div class="toolbar">
+			{#if data.terms.length > 1}
+				<select
+					id="term"
+					aria-label="Term"
+					class="select term-select"
+					value={termChoice ?? ''}
+					disabled={loading}
+					onchange={(e) => load(e.currentTarget.value)}
+				>
+					{#each data.terms as t (t)}
+						<option value={t}>{t}</option>
+					{/each}
+				</select>
+			{/if}
+			{#if unverifiedMarks.length > 0}
+				<button
+					type="button"
+					class="btn btn-ghost btn-sm unverified-btn"
+					aria-haspopup="dialog"
+					onclick={() => (unverifiedOpen = true)}
+				>
+					Unverified marks ({unverifiedMarks.length})
+				</button>
+			{/if}
 		</div>
 	{/if}
 
@@ -91,20 +130,28 @@
 			<div><button type="button" class="btn btn-secondary" onclick={() => load(termChoice)}>Try again</button></div>
 		</div>
 	{:else if loading && !data}
-		<p class="type-body muted" role="status">Loading attendance…</p>
+		<div class="att-skeleton" aria-label="Loading attendance">
+			<div class="summary">
+				<Skeleton variant="card" count={1} label="Loading attendance summary" />
+				<Skeleton variant="card" count={1} label="Loading tardies" />
+				<Skeleton variant="card" count={1} label="Loading attendance rate" />
+			</div>
+			<div class="columns">
+				<Skeleton variant="row" count={5} label="Loading attendance records" />
+				<Skeleton variant="table" count={4} label="Loading attendance by class" />
+			</div>
+		</div>
 	{:else if data && !hasData}
-		<section class="card empty" aria-labelledby="empty-h">
-			<h2 id="empty-h" class="type-title">No attendance records</h2>
-			<p class="type-body muted">
-				{#if studentVueStore.syncing}
-					Syncing your attendance from StudentVUE…
-				{:else if studentVueStore.lastSyncedAt}
-					Nothing to show for this term.
-				{:else}
-					Attendance will appear automatically once StudentVUE syncs.
-				{/if}
-			</p>
-		</section>
+		<div class="empty-block">
+			<EmptyState
+				message="No attendance records yet."
+				detail={studentVueStore.syncing
+					? 'Syncing your attendance from StudentVUE…'
+					: studentVueStore.lastSyncedAt
+						? 'Nothing to show for this term.'
+						: 'Attendance appears here after your first StudentVUE sync.'}
+			/>
+		</div>
 	{:else if data}
 		<ul class="summary" aria-label="Attendance summary">
 			<li class="card stat">
@@ -151,7 +198,11 @@
 									<div class="record-info">
 										<span class="record-course">
 											{#if r.course_name}
-												<span class="class-dot" style:background-color={accentVar(r.course_name)} aria-hidden="true"></span>
+												<span
+													class="class-dot"
+													style:background-color={resolveClassColorVarByName(r.course_name, studentVueStore.courses, privacyStore.classColors)}
+													aria-hidden="true"
+												></span>
 											{/if}
 											<span>
 												{r.period ? `Period ${r.period} · ` : ''}{r.course_name ?? 'All periods'}
@@ -171,15 +222,21 @@
 
 			<section class="card by-class-card" aria-labelledby="class-h">
 				<h2 id="class-h" class="type-subtitle">By class</h2>
-				{#if data.by_class.length === 0}
+				{#if byClassRows.length === 0}
 					<p class="type-body-sm muted">No class breakdown for this term.</p>
 				{:else}
 					<ul class="by-class">
-						{#each data.by_class as c (c.course_name + (c.period ?? ''))}
+						{#each byClassRows as c (c.courseName + (c.period ?? ''))}
 							<li class="by-class-row">
 								<span class="by-class-name">
-									<span class="class-dot" style:background-color={accentVar(c.course_name)} aria-hidden="true"></span>
-									<span>{c.course_name}</span>
+									<span
+										class="class-dot"
+										style:background-color={c.courseId
+											? resolveClassColorVar(c.courseId, c.courseName, privacyStore.classColors)
+											: resolveClassColorVarByName(c.courseName, studentVueStore.courses, privacyStore.classColors)}
+										aria-hidden="true"
+									></span>
+									<span>{c.courseName}</span>
 								</span>
 								<span class="type-label-md muted tabular-nums by-class-counts">
 									{#if c.absences > 0 || c.tardies > 0}
@@ -197,12 +254,43 @@
 						{/each}
 					</ul>
 				{/if}
-
-				<p class="month-soon">Month view coming soon.</p>
 			</section>
 		</div>
 	{/if}
 </div>
+
+{#if unverifiedOpen && unverifiedMarks.length > 0}
+	<Modal title="Unverified marks to clear" width="narrow" onClose={() => (unverifiedOpen = false)}>
+		<p class="watch-note">
+			Contact your school's attendance office with a parent or guardian to clear unverified marks.
+		</p>
+		<ul class="records modal-records">
+			{#each unverifiedMarks as r (r.id)}
+				<li class="record modal-record">
+					<div class="record-body">
+						<span class="record-date tabular-nums">{formatDate(r.date, true)}</span>
+						<div class="record-info">
+							<span class="record-course">
+								{#if r.course_name}
+									<span
+										class="class-dot"
+										style:background-color={resolveClassColorVarByName(r.course_name, studentVueStore.courses, privacyStore.classColors)}
+										aria-hidden="true"
+									></span>
+								{/if}
+								<span>{r.period ? `Period ${r.period} · ` : ''}{r.course_name ?? 'All periods'}</span>
+							</span>
+							{#if r.reason}
+								<span class="record-reason">{r.reason}</span>
+							{/if}
+						</div>
+					</div>
+					<span class="att-pill att-pill-solid">{r.code}</span>
+				</li>
+			{/each}
+		</ul>
+	</Modal>
+{/if}
 
 <style>
 	.att-page {
@@ -211,13 +299,39 @@
 		gap: var(--space-md);
 	}
 
+	.toolbar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-sm);
+	}
+
+	.unverified-btn {
+		margin-left: auto;
+		color: var(--color-on-surface-variant);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.att-skeleton {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-md);
+	}
+
 	.term-select {
 		width: auto;
-		--select-height: 34px;
-		min-height: 34px;
+		--select-height: 36px;
+		min-height: 36px;
 		padding: 4px 28px 4px 10px;
 		font-size: 13px;
 		font-weight: 500;
+	}
+
+	.empty-block {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-sm);
+		padding: var(--space-md) 0;
 	}
 
 	.summary {
@@ -272,6 +386,11 @@
 	.list-head {
 		padding: 12px 16px;
 		border-bottom: 1px solid var(--color-outline-variant);
+	}
+
+	.list-head h2,
+	.by-class-card h2 {
+		margin: 0;
 	}
 
 	.list-empty {
@@ -398,16 +517,24 @@
 		flex-shrink: 0;
 	}
 
-	.month-soon {
+	.watch-note {
 		margin: 0;
-		padding-top: var(--space-sm);
-		border-top: 1px solid var(--color-outline-variant);
-		font-size: 12px;
+		font-size: 13px;
+		line-height: 1.4;
 		color: var(--color-on-surface-variant);
 	}
 
+	.modal-records {
+		margin-top: var(--space-sm);
+	}
+
+	.modal-record {
+		padding-inline: 0;
+	}
+
 	@media (min-width: 768px) {
-		.att-page {
+		.att-page,
+		.att-skeleton {
 			gap: var(--space-lg);
 		}
 
@@ -432,6 +559,10 @@
 		.list-head,
 		.record {
 			padding: 14px 20px;
+		}
+
+		.modal-record {
+			padding-inline: 0;
 		}
 
 		.record-body {

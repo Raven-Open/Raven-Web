@@ -1,11 +1,21 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { ApiError } from '$lib/api/client';
-	import { getAnnouncements, type AnnouncementsResponse } from '$lib/api/classroom';
+	import { getAnnouncements, type AnnouncementsResponse, type GcAnnouncement } from '$lib/api/classroom';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { announcementsKey } from '$lib/classroom/cache';
+	import {
+		describeLinkPreview,
+		extractUrlsFromText,
+		tokenizeTextWithLinks,
+		type LinkPreview
+	} from '$lib/classroom/linkPreview';
 	import { formatDateTime } from '$lib/format';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
+	import EmptyState from '$lib/components/EmptyState.svelte';
+	import Skeleton from '$lib/components/Skeleton.svelte';
+	import LinkPreviewCard from './LinkPreviewCard.svelte';
 	import MaterialsList from './MaterialsList.svelte';
 	import { safeHttpUrl } from './helpers';
 
@@ -20,24 +30,27 @@
 	let token = 0;
 
 	/** Shows what's cached at once, and asks Classroom only if that's missing or old. */
-	async function load() {
+	async function load(id = courseId) {
 		const mine = ++token;
-		const key = announcementsKey(courseId);
+		const key = announcementsKey(id);
 		const cached = classroomStore.cached<AnnouncementsResponse>(key);
-		if (cached) data = cached.value;
+		data = cached ? cached.value : null;
 		loading = !cached || cached.stale;
 		error = null;
 		notice = null;
 		if (!loading) return;
 		try {
-			const res = await classroomStore.fetch(key, () => getAnnouncements(courseId));
+			const res = await classroomStore.fetch(key, () => getAnnouncements(id));
 			if (mine !== token) return;
 			data = res;
 		} catch (err) {
 			if (mine !== token) return;
 			if (await redirectIfUnauthorized(err)) return;
 			// A failed reload keeps what's already showing.
-			if (data) return;
+			if (data) {
+				uiStore.showStaleToast("Couldn't refresh announcements — showing saved copy.");
+				return;
+			}
 			if (err instanceof ApiError && err.status === 429) {
 				notice = 'Classroom is being asked for too much at once. Try again in a minute.';
 			} else {
@@ -48,10 +61,11 @@
 		}
 	}
 
-	// On opening, and again after each Classroom sync.
+	// On opening, when switching classes, and again after each Classroom sync.
 	$effect(() => {
+		const id = courseId;
 		void classroomStore.syncVersion;
-		untrack(() => void load());
+		untrack(() => void load(id));
 	});
 
 	/** Newest first, using the last edit when there is one. */
@@ -60,29 +74,48 @@
 			Date.parse(a.created_at ?? a.updated_at ?? '') || 0;
 		return [...(data?.announcements ?? [])].sort((a, b) => stamp(b) - stamp(a));
 	});
+
+	function inlinePreviews(a: GcAnnouncement): LinkPreview[] {
+		if (!a.text) return [];
+		const excluded = new Set<string>();
+		const alt = safeHttpUrl(a.alternate_link);
+		if (alt) excluded.add(alt);
+		for (const m of a.materials) {
+			const href = safeHttpUrl(m.url);
+			if (href) excluded.add(href);
+		}
+		const previews: LinkPreview[] = [];
+		for (const url of extractUrlsFromText(a.text)) {
+			if (excluded.has(url)) continue;
+			const preview = describeLinkPreview(url);
+			if (preview) previews.push(preview);
+		}
+		return previews;
+	}
 </script>
 
 {#if loading && !data}
-	<p class="type-body muted" role="status">Loading announcements…</p>
+	<Skeleton variant="card" count={3} label="Loading announcements" />
 {:else if error || notice}
-	<section class="card stack">
-		<h2 class="type-title">Announcements aren't available right now</h2>
-		<div class={error ? 'alert-error' : 'alert-info'} role={error ? 'alert' : 'status'}>{error ?? notice}</div>
-		<div class="actions">
-			<button type="button" class="btn btn-primary" onclick={load} disabled={loading}>Try again</button>
-		</div>
-	</section>
+	<div role={error ? 'alert' : 'status'}>
+		<EmptyState
+			offline
+			message="Announcements aren't available right now"
+			detail={error ?? notice ?? undefined}
+			actionLabel="Try again"
+			onAction={load}
+		/>
+	</div>
 {:else if data}
 	{#if sorted.length === 0}
-		<section class="card empty">
-			<h2 class="type-title">No announcements yet</h2>
-			<p class="type-body muted">Your teacher hasn't posted any yet.</p>
-		</section>
+		<EmptyState message="No announcements yet" detail="Your teacher hasn't posted any yet." />
 	{:else}
 		<ol class="list">
 			{#each sorted as a (a.id)}
 				{@const link = safeHttpUrl(a.alternate_link)}
 				{@const stamp = a.created_at ?? a.updated_at}
+				{@const tokens = a.text ? tokenizeTextWithLinks(a.text) : []}
+				{@const previews = inlinePreviews(a)}
 				<li class="card stack">
 					<article class="stack" aria-label={`Announcement from ${formatDateTime(stamp) || 'Classroom'}`}>
 						{#if stamp}
@@ -93,7 +126,26 @@
 								{/if}
 							</p>
 						{/if}
-						<p class="text type-body">{a.text || 'No text'}</p>
+						<p class="text type-body">
+							{#if tokens.length > 0}
+								{#each tokens as tok, i (i)}
+									{#if tok.type === 'link'}
+										<a href={tok.href} class="inline-link" target="_blank" rel="noopener noreferrer">{tok.value}<span class="sr-only"> (opens in a new tab)</span></a>
+									{:else}
+										{tok.value}
+									{/if}
+								{/each}
+							{:else}
+								No text
+							{/if}
+						</p>
+						{#if previews.length > 0}
+							<ul class="link-previews" aria-label="Links in announcement">
+								{#each previews as preview (preview.href)}
+									<li><LinkPreviewCard {preview} /></li>
+								{/each}
+							</ul>
+						{/if}
 						{#if a.materials.length > 0}
 							<div class="materials-wrap">
 								<p class="materials-label">Attached materials</p>
@@ -102,8 +154,8 @@
 						{/if}
 						{#if link}
 							<p class="open">
-								<a href={link} class="link" target="_blank" rel="noopener noreferrer">
-									Open in Classroom<span class="sr-only"> (opens in a new tab)</span>
+								<a href={link} class="link open-link" target="_blank" rel="noopener noreferrer">
+									Open in Classroom <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span>
 								</a>
 							</p>
 						{/if}
@@ -130,12 +182,6 @@
 		}
 	}
 
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-sm);
-	}
-
 	.when {
 		margin: 0;
 		font-size: 11px;
@@ -155,6 +201,32 @@
 		overflow-wrap: anywhere;
 	}
 
+	.inline-link {
+		color: var(--color-primary);
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+
+	.inline-link:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
+		border-radius: 2px;
+	}
+
+	.link-previews {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+		gap: var(--space-sm);
+	}
+
+	.link-previews li {
+		display: flex;
+		min-width: 0;
+	}
+
 	.materials-wrap {
 		display: flex;
 		flex-direction: column;
@@ -170,5 +242,26 @@
 
 	.open {
 		margin: 0;
+	}
+
+	.open-link {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-xs);
+		font-size: 12px;
+		line-height: 1.25;
+		font-weight: 500;
+		padding: 4px 8px;
+		margin: -6px 0 -6px -8px;
+		min-height: 44px;
+	}
+
+	@media (min-width: 640px) {
+		.open-link {
+			font-size: 13px;
+			padding: 0;
+			margin-left: 0;
+			min-height: auto;
+		}
 	}
 </style>

@@ -29,7 +29,7 @@
 		align-items: center;
 		justify-content: center;
 		width: 36px;
-		height: 36px;
+		min-height: 36px;
 		padding: 0;
 		border-radius: var(--radius-md);
 		border: 1px solid var(--color-outline-variant);

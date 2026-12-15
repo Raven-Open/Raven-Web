@@ -23,8 +23,15 @@
 	let note = $state('');
 	let error = $state<string | null>(null);
 
+	/** The switch on the bar shows the student's tap at once; the saved value takes over when the request ends. */
+	let optimistic = $state<boolean | null>(null);
+	let toggling = $state(false);
+	let toggleError = $state<string | null>(null);
+
 	const primary = $derived(saved.picks[0]);
-	const active = $derived(saved.enabled && saved.picks.length > 0);
+	const hasDefault = $derived(saved.picks.length > 0);
+	const shownEnabled = $derived(optimistic ?? saved.enabled);
+	const active = $derived(shownEnabled && hasDefault);
 
 	function warn(value: string): string {
 		// The saved copy first: it's newer than the class list after a save.
@@ -45,6 +52,26 @@
 
 	function close() {
 		if (!saving) open = false;
+	}
+
+	/** Flips at once, saves in the background and flips back with a note if the save fails. */
+	async function toggleAuto() {
+		if (toggling || !hasDefault) return;
+		toggling = true;
+		toggleError = null;
+		const next = !saved.enabled;
+		optimistic = next;
+		try {
+			const value = await saveMingaDefault({ enabled: next, picks: saved.picks });
+			onSaved(value);
+			note = value.enabled ? 'Auto-signup is on.' : 'Auto-signup is off.';
+		} catch (err) {
+			const message = await explain(err, 'Try again.');
+			if (message !== null) toggleError = `Couldn’t turn auto-signup ${next ? 'on' : 'off'}. ${message}`;
+		} finally {
+			optimistic = null;
+			toggling = false;
+		}
 	}
 
 	async function submit(event: SubmitEvent) {
@@ -71,10 +98,31 @@
 	<div class="text">
 		<div class="head">
 			<h2 id="default-h" class="type-subtitle">Default ACCESS setup</h2>
-			<span class={['state-pill', active && 'state-pill-on']}>{active ? 'Auto-signup on' : 'Auto-signup off'}</span>
+			{#if hasDefault}
+				<span class="auto-toggle">
+					<span class="type-body-sm" aria-hidden="true">Auto-signup</span>
+					<button
+						type="button"
+						role="switch"
+						aria-checked={shownEnabled}
+						aria-label="FlexTime default auto-signup"
+						aria-disabled={toggling}
+						class="switch hit"
+						class:on={shownEnabled}
+						onclick={toggleAuto}
+					>
+						<span class="switch-knob" aria-hidden="true"></span>
+					</button>
+				</span>
+			{:else}
+				<span class="state-pill">Auto-signup off</span>
+			{/if}
 		</div>
 		{#if active && warn(String(primary.activity_id))}
 			<p class="type-body-sm warning">{warn(String(primary.activity_id))}</p>
+		{/if}
+		{#if toggleError}
+			<div class="alert-error" role="alert">{toggleError}</div>
 		{/if}
 		<p class="sr-only" role="status">{note}</p>
 	</div>
@@ -126,8 +174,8 @@
 				<div class="alert-error" role="alert">{error}</div>
 			{/if}
 		</form>
-		{#snippet footer()}
-			<button type="button" class="btn btn-secondary" disabled={saving} onclick={close}>Cancel</button>
+		{#snippet footer(requestClose)}
+			<button type="button" class="btn btn-secondary" disabled={saving} onclick={requestClose}>Cancel</button>
 			<button type="submit" form="default-form" class="btn btn-primary" disabled={saving}>
 				{saving ? 'Saving…' : 'Save default'}
 			</button>
@@ -162,6 +210,23 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-sm);
+	}
+
+	.auto-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-xs);
+	}
+
+	/* The switch is 24 px tall; this stretches its tap area to 44 px without changing the layout. */
+	.hit {
+		position: relative;
+	}
+
+	.hit::before {
+		content: '';
+		position: absolute;
+		inset: -10px -4px;
 	}
 
 	.warning {

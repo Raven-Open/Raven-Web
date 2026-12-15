@@ -15,11 +15,14 @@
 		type ClassroomStatus
 	} from '$lib/api/classroom';
 	import { ApiError } from '$lib/api/client';
+	import { getStudentVueCredentials } from '$lib/api/studentvue';
+	import { bankedSteps } from '$lib/onboarding/helpers';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
+	import ClassroomSetupCard from './ClassroomSetupCard.svelte';
 
 	/**
 	 * `onboarding` is the setup right after signup; otherwise it's the Settings page.
@@ -86,6 +89,7 @@
 	let notice = $state('');
 
 	const isDev = $derived(authStore.user?.is_dev === true);
+	const showDev = $derived(isDev && !uiStore.hideDevButtons);
 	let devBusy = $state(false);
 	let devSummary = $state('');
 	let devLog = $state<string[]>([]);
@@ -102,6 +106,13 @@
 	$effect(() => {
 		if (onboarding && connected) uiStore.pairNext = true;
 	});
+
+	/**
+	 * Whether StudentVUE is connected, for the ahead-start rows on top of the rail (#47): the
+	 * student sees what's already done before step 1. Cached grades count until the server says.
+	 */
+	let svConnected = $state(untrack(() => studentVueStore.hasCachedData || studentVueStore.loaded));
+	const banked = $derived(bankedSteps({ studentvueConnected: svConnected }));
 
 	/** Setup is finished: every rail step is done. */
 	const allDone = $derived(connected);
@@ -122,6 +133,10 @@
 	async function loadStatus() {
 		loading = true;
 		loadError = null;
+		// Only decorates the rail, so it never holds up or fails the page.
+		void getStudentVueCredentials()
+			.then((c) => (svConnected = c.connected))
+			.catch(() => {});
 		try {
 			status = await getClassroomStatus();
 			classroomStore.setStatus(status);
@@ -400,7 +415,7 @@
 			body =
 				err instanceof ApiError
 					? JSON.stringify({ status: err.status, code: err.code, message: err.message }, null, 2)
-					: errorMessage(err, 'Unknown error');
+					: errorMessage(err, 'Something went wrong. Try again.');
 		}
 		devSummary = `${label}: ${ok ? 'ok' : 'failed'} in ${Math.round(performance.now() - started)} ms`;
 		devLog = [`${devSummary}\n${body}`, ...devLog].slice(0, 20);
@@ -609,6 +624,7 @@
 					{redeploy ? 'Redeploy your Google Classroom script on a computer' : 'Set up Google Classroom on a computer'}
 				</h2>
 				<p class="type-body muted">Google Apps Script only works in a desktop browser. It takes about 5 minutes.</p>
+				<ClassroomSetupCard bare />
 				<div class="actions">
 					<a href={later.href} class="btn btn-primary">{later.label}</a>
 				</div>
@@ -622,6 +638,17 @@
 			<aside class="card rail" aria-labelledby="rail-h">
 				<h2 id="rail-h" class="type-title">{redeploy ? 'Redeploy in 3 steps' : 'Setup in 3 steps'}</h2>
 				<ol>
+					{#if !redeploy}
+						{#each banked as label (label)}
+							<li class="banked">
+								<span class="num" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10" /></svg></span>
+								<span class="rail-text">
+									<span class="rail-title">{label}</span>
+									<span class="rail-sub">Done</span>
+								</span>
+							</li>
+						{/each}
+					{/if}
 					{#each steps as s (s.n)}
 						{@const state = stepState(s.n)}
 						{#if s.n === 2 && adding}
@@ -638,7 +665,7 @@
 								disabled={state !== 'done' || connected || adding || filling || connecting}
 								onclick={() => goTo(s.n)}
 							>
-								<span class="num tabular-nums" aria-hidden="true">{state === 'done' ? '✓' : s.n}</span>
+								<span class="num tabular-nums" aria-hidden="true">{#if state === 'done'}<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10" /></svg>{:else}{s.n}{/if}</span>
 								<span class="rail-text">
 									<span class="rail-title">{s.title}</span>
 									<span class="rail-sub">
@@ -710,7 +737,7 @@
 								{/if}
 								<div class="actions">
 									<button type="button" class="btn btn-danger" onclick={disconnect} disabled={disconnecting}>
-										{disconnecting ? 'Disconnecting…' : 'Yes, disconnect'}
+										{disconnecting ? 'Disconnecting…' : 'Disconnect Classroom'}
 									</button>
 									<button type="button" class="btn btn-secondary" onclick={cancelDisconnect} disabled={disconnecting}>
 										Keep connected
@@ -733,7 +760,7 @@
 						<a href={later.href} class="link later">{later.label}</a>
 					</div>
 				{:else}
-					{#if isDev}
+					{#if showDev}
 						<div class="dev-row" role="group" aria-label="Jump to step (dev)">
 							{#each steps as s (s.n)}
 								<button
@@ -800,6 +827,7 @@
 											</button>
 										</div>
 										<p class="field-hint">This lets Raven put its code in your script. It can’t open anything else in your Google Drive.</p>
+									<p class="field-hint">Raven only reads Classroom. Your class list and assignment edits are visible to Raven’s server, and your grades stay encrypted. Disconnect here, or delete your account in Settings, to remove it.</p>
 										<p class="field-hint" role="status">{copied}</p>
 									{:else}
 										<div class="alert-info" role="status">
@@ -998,7 +1026,7 @@
 		</div>
 	{/if}
 
-	{#if isDev && !(loading && !status)}
+	{#if showDev && !(loading && !status)}
 		<section class="card dev-card stack" aria-labelledby="dev-steps-h">
 			<h2 id="dev-steps-h" class="type-subtitle">Dev step-by-step</h2>
 			<div class="field">
@@ -1116,6 +1144,14 @@
 
 	.rail button:disabled {
 		cursor: default;
+	}
+
+	/* Steps already done before the rail starts: same row as a step, but not a button. */
+	.rail li.banked {
+		display: flex;
+		align-items: flex-start;
+		gap: 10px;
+		padding: 8px;
 	}
 
 	.rail li.done button:not(:disabled):hover {

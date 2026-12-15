@@ -1,37 +1,62 @@
 /* Raven Accented Design System Tokens
- * Source: work/stitch/DESIGN-accented.md
- * 1px hairline borders, zero drop shadows, high-contrast paper & charcoal surfaces.
+ * Source: work/stitch/DESIGN-accented.md and DESIGN.md
+ * 1px hairline borders, flat resting surfaces (zero shadow), faint layered shadows on
+ * floating layers only, high-contrast paper & charcoal surfaces.
  */
 
 :root {
 	color-scheme: light dark;
 
 	/* Typography */
-	--font-display: 'Red Hat Display', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-	--font-sans: 'Commissioner', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-	--font-mono: 'Spline Sans Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+	--font-display: 'Red Hat Display', 'Red Hat Display Fallback', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+	--font-sans: 'Commissioner', 'Commissioner Fallback', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+	--font-mono: 'Spline Sans Mono', 'Spline Sans Mono Fallback', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-	/* Spacing */
+	/* Spacing (DESIGN.md §3 — tokens only, no raw px) */
 	--space-xs: 4px;
 	--space-sm: 8px;
+	/* Tight component padding step between sm (8px) and md (16px). */
+	--space-compact: 12px;
 	--space-md: 16px;
 	--space-lg: 24px;
 	--space-xl: 32px;
 	--space-section: 48px;
 	--page-margin: 16px;
+	--bottom-nav-h: 65px;
 
-	/* Shapes */
+	/* Safe-area insets (PWA / notched devices) */
+	--safe-top: env(safe-area-inset-top, 0px);
+	--safe-right: env(safe-area-inset-right, 0px);
+	--safe-bottom: env(safe-area-inset-bottom, 0px);
+	--safe-left: env(safe-area-inset-left, 0px);
+
+	/* Shapes
+	 * Nested surfaces use concentric radii: inner radius = outer radius - padding
+	 * (e.g. --radius-lg card with --space-xs padding -> --radius-md inner element).
+	 */
 	--radius-sm: 6px;
 	--radius-md: 8px;
 	--radius-lg: 12px;
 	--radius-xl: 16px;
 	--radius-full: 9999px;
 
-	/* Motion */
+	/* Depth (DESIGN.md §6 — resting surfaces stay flat with no shadow;
+	 * floating layers only get a faint layered shadow paired with a 1px hairline).
+	 */
+	--shadow-none: none;
+	--shadow-floating: 0 1px 2px rgb(13 13 15 / 0.06), 0 8px 20px rgb(13 13 15 / 0.08);
+	--shadow-dialog: 0 2px 6px rgb(13 13 15 / 0.08), 0 18px 40px rgb(13 13 15 / 0.14);
+
+	/* Motion (DESIGN.md §7 — transform/opacity only, never transition: all;
+	 * frequent actions like keyboard nav, tab switches, list hover and sort/filter don't animate).
+	 */
 	--duration-state: 120ms;
-	--ease-state: ease-out;
+	--duration-exit: 150ms;
 	--duration-enter: 200ms;
-	--ease-enter: cubic-bezier(0.2, 0, 0, 1);
+	--ease-state: ease-out;
+	--ease-enter: cubic-bezier(0.23, 1, 0.32, 1);
+	--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+	--press-scale: 0.97;
 
 	/* Light palette (default) */
 	--color-primary: #252B40;
@@ -78,12 +103,23 @@
 	--color-card: var(--color-surface-container-lowest);
 	--color-popover: var(--color-surface-container-lowest);
 
+	/* Semantic delta colors (low-saturation, paired with sign/text) */
+	--color-delta-up: #2b6b47;
+	--color-delta-up-bg: rgba(43, 107, 71, 0.11);
+	--color-delta-down: #9b3b3b;
+	--color-delta-down-bg: rgba(155, 59, 59, 0.11);
+	--color-warn: #855800;
+	--color-warn-bg: rgba(180, 120, 0, 0.13);
+
 	/* Per-class markers */
 	--color-class-bio: #2A4A3C;
 	--color-class-history: #573E28;
 	--color-class-math: #2D3F5B;
 	--color-class-art: #5C3142;
 	--color-class-english: #403354;
+	--color-class-teal: #1F4F52;
+	--color-class-amber: #6B4514;
+	--color-class-slate: #3D4B59;
 }
 
 @media (min-width: 640px) {
@@ -136,16 +172,29 @@
 
 		--color-inverse-surface: #E6E1E1;
 		--color-inverse-on-surface: #323030;
-		--color-inverse-primary: #5B6B9E;
+		--color-inverse-primary: #4A5780;
 
 		--color-card: var(--color-surface-container-low);
 		--color-popover: var(--color-surface-container-high);
+
+		--shadow-floating: 0 1px 2px rgb(0 0 0 / 0.28), 0 8px 24px rgb(0 0 0 / 0.4);
+		--shadow-dialog: 0 4px 10px rgb(0 0 0 / 0.36), 0 20px 48px rgb(0 0 0 / 0.56);
+
+		--color-delta-up: #84c49c;
+		--color-delta-up-bg: rgba(132, 196, 156, 0.14);
+		--color-delta-down: #e08d8d;
+		--color-delta-down-bg: rgba(224, 141, 141, 0.14);
+		--color-warn: #e6b85c;
+		--color-warn-bg: rgba(230, 184, 92, 0.16);
 
 		--color-class-bio: #A8CBB9;
 		--color-class-history: #DEC4A2;
 		--color-class-math: #ACC1DE;
 		--color-class-art: #DEB4C4;
 		--color-class-english: #C7BBE0;
+		--color-class-teal: #9EC9CC;
+		--color-class-amber: #E5C391;
+		--color-class-slate: #B4C3D4;
 	}
 }
 
@@ -192,16 +241,29 @@
 
 	--color-inverse-surface: #E6E1E1;
 	--color-inverse-on-surface: #323030;
-	--color-inverse-primary: #5B6B9E;
+	--color-inverse-primary: #4A5780;
 
 	--color-card: var(--color-surface-container-low);
 	--color-popover: var(--color-surface-container-high);
+
+	--shadow-floating: 0 1px 2px rgb(0 0 0 / 0.28), 0 8px 24px rgb(0 0 0 / 0.4);
+	--shadow-dialog: 0 4px 10px rgb(0 0 0 / 0.36), 0 20px 48px rgb(0 0 0 / 0.56);
+
+	--color-delta-up: #84c49c;
+	--color-delta-up-bg: rgba(132, 196, 156, 0.14);
+	--color-delta-down: #e08d8d;
+	--color-delta-down-bg: rgba(224, 141, 141, 0.14);
+	--color-warn: #e6b85c;
+	--color-warn-bg: rgba(230, 184, 92, 0.16);
 
 	--color-class-bio: #A8CBB9;
 	--color-class-history: #DEC4A2;
 	--color-class-math: #ACC1DE;
 	--color-class-art: #DEB4C4;
 	--color-class-english: #C7BBE0;
+	--color-class-teal: #9EC9CC;
+	--color-class-amber: #E5C391;
+	--color-class-slate: #B4C3D4;
 }
 
 /* Explicit light override */

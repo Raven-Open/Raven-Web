@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { MingaPeriod } from '$lib/api/minga';
-	import { accentVar } from '$lib/classes/accent';
+	import { resolveClassColorVarByName } from '$lib/styles/classColors';
 	import { formatDayHeading, groupByDate, periodNotice, periodWhen } from '$lib/flextime/helpers';
 
 	interface Props {
@@ -39,7 +39,7 @@
 				{#if p.registration}
 					<button type="button" class="signed" aria-haspopup="dialog" onclick={() => onOpen(p)}>
 						<span class="tile" aria-hidden="true">
-							<span class="class-dot" style:background-color={accentVar(p.registration.name)}></span>
+							<span class="class-dot" style:background-color={resolveClassColorVarByName(p.registration.name, [], {})}></span>
 						</span>
 						<span class="signed-text">
 							<span class="state-pill">{p.registration.locked ? 'Registered · Locked' : 'Registered'}</span>
@@ -167,7 +167,7 @@
 		align-items: center;
 		justify-content: center;
 		width: 44px;
-		height: 44px;
+		min-height: 44px;
 		border: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-md);
 		background-color: var(--color-card);

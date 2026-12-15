@@ -1,0 +1,281 @@
+<script lang="ts">
+	import { resolveClassColorVar, transitionNameFromHref } from '$lib/styles/classColors';
+	import { isIgnorableOverdueSv } from '$lib/due/ignored';
+	import { formatDueCompact } from '$lib/format';
+	import { resolveDueItemHref } from '$lib/components/due/helpers';
+	import { privacyStore } from '$lib/stores/privacy.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
+	import type { TestSignalDto } from '$lib/api/today';
+	import { isEffectiveTest } from './weekAhead';
+	import { groupDue, type DueItemLike, type TodayGroup } from './helpers';
+
+	type TodayListItem = DueItemLike & {
+		assignment_href?: string | null;
+		sources?: readonly string[];
+		classroom_url?: string | null;
+		gc_coursework_id?: string | null;
+		sv_assignment_id?: string | null;
+		category_name?: string | null;
+	};
+
+	interface Props {
+		items?: readonly TodayListItem[];
+		groups?: readonly TodayGroup<TodayListItem>[];
+		onIgnore?: (item: TodayListItem) => void;
+		notATestIds?: ReadonlySet<string>;
+		onNotATestClick?: (item: TodayListItem) => void;
+		testSignals?: Record<string, TestSignalDto>;
+	}
+
+	let { items = [], groups: groupsOverride, onIgnore, notATestIds, onNotATestClick, testSignals }: Props = $props();
+
+	const groups = $derived(groupsOverride ?? groupDue(items));
+</script>
+
+{#each groups as group (group.bucket)}
+	<section class="group" aria-labelledby="today-{group.bucket}">
+		<h2 id="today-{group.bucket}" class="type-label group-title" class:overdue={group.bucket === 'overdue'}>
+			{group.label}
+		</h2>
+		<ul class="rows">
+			{#each group.items as item (item.id)}
+				{@const dueText =
+					group.bucket === 'overdue'
+						? formatDueCompact(item.due_at, { includeDuePrefix: false, shortToday: true })
+						: formatDueCompact(item.due_at, { timeOnly: true })}
+				{@const href = resolveDueItemHref(item)}
+				{@const tName = transitionNameFromHref(href)}
+				{@const ignorable =
+					!!onIgnore &&
+					isIgnorableOverdueSv({
+						bucket: group.bucket,
+						sources: item.sources ?? [],
+						classroom_url: item.classroom_url
+					})}
+				<li>
+					<div class="row">
+						<span
+							class="dot"
+							style:background-color={resolveClassColorVar(item.course_id, item.class_name, privacyStore.classColors)}
+							aria-hidden="true"
+						></span>
+						<span class="text">
+							<a
+								class="type-body title row-link"
+								{href}
+								style:view-transition-name={tName && uiStore.activeTitleTransition === tName ? tName : undefined}
+								onpointerdown={() => {
+									if (tName) uiStore.armTitleTransition(tName);
+								}}
+								onclick={() => {
+									if (tName) uiStore.armTitleTransition(tName);
+								}}
+								data-sveltekit-preload-data="hover"
+								data-sveltekit-preload-code="viewport"
+							>
+								{item.title}
+							</a>
+							<span class="type-body-sm muted class-name">{item.class_name}</span>
+						</span>
+						{#if isEffectiveTest(item, testSignals, notATestIds)}
+							{@const signal = testSignals?.[item.id]}
+							{@const uncertain = signal?.modal_mode === 'ask_is_test' && signal?.user_vote !== 1}
+							{#if onNotATestClick}
+								<button
+									type="button"
+									class="test-pill"
+									aria-label={uncertain
+										? `Confirm whether ${item.title} is a test`
+										: `Test label for ${item.title}. Click if this is not a test`}
+									onclick={() => onNotATestClick(item)}
+								>
+									{uncertain ? 'Test?' : 'Test'}
+								</button>
+							{:else}
+								<span class="badge badge-primary test-badge">Test</span>
+							{/if}
+						{/if}
+						{#if dueText}
+							<span class="type-body-sm time">{dueText}</span>
+						{/if}
+						{#if ignorable}
+							<button
+								type="button"
+								class="btn btn-ghost btn-sm ignore-btn"
+								aria-label={`Ignore ${item.title}`}
+								onclick={() => onIgnore?.(item)}
+							>
+								Ignore
+							</button>
+						{/if}
+					</div>
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/each}
+
+<style>
+	.group {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.group + .group {
+		margin-top: var(--space-md);
+	}
+
+	.group-title {
+		margin: 0 0 var(--space-xs);
+		color: var(--color-on-surface-variant);
+	}
+
+	.group-title.overdue {
+		color: var(--color-error);
+	}
+
+	.rows {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		border-top: 1px solid var(--color-outline-variant);
+	}
+
+	.row {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: var(--space-sm);
+		min-height: 52px;
+		padding: var(--space-xs) var(--space-sm) var(--space-xs) var(--space-xs);
+		margin-inline: calc(var(--space-xs) * -1);
+		border-bottom: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-md);
+		color: var(--color-on-surface);
+		transition: background-color var(--duration-state) var(--ease-state);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.row:hover {
+			background-color: var(--color-surface-container-low);
+		}
+	}
+
+	.row-link {
+		color: inherit;
+		text-decoration: none;
+	}
+
+	.row-link::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: var(--radius-md);
+	}
+
+	.row-link:focus-visible {
+		outline: none;
+	}
+
+	.row-link:focus-visible::after {
+		outline: 2px solid var(--color-primary);
+		outline-offset: -2px;
+	}
+
+	.ignore-btn {
+		position: relative;
+		z-index: 1;
+		min-height: 44px;
+		padding-inline: var(--space-sm);
+		flex-shrink: 0;
+		white-space: nowrap;
+	}
+
+	.dot {
+		flex-shrink: 0;
+		width: 10px;
+		height: 10px;
+		border-radius: var(--radius-full);
+	}
+
+	.text {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	.title,
+	.class-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.muted {
+		color: var(--color-on-surface-variant);
+	}
+
+	.test-pill {
+		position: relative;
+		z-index: 1;
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		min-height: 28px;
+		padding: 2px var(--space-sm);
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-full);
+		background-color: var(--color-surface-container-high);
+		color: var(--color-on-surface-variant);
+		font: inherit;
+		font-size: 12px;
+		font-weight: 600;
+		line-height: 1.2;
+		cursor: pointer;
+		transition:
+			background-color var(--duration-state) var(--ease-state),
+			color var(--duration-state) var(--ease-state),
+			border-color var(--duration-state) var(--ease-state),
+			transform var(--duration-state) var(--ease-state);
+	}
+
+	/* Invisible hit area up to 44px tall without growing the row. */
+	.test-pill::before {
+		content: '';
+		position: absolute;
+		inset: -8px -4px;
+	}
+
+	.test-pill:hover,
+	.test-pill:focus-visible {
+		background-color: var(--color-primary);
+		color: var(--color-on-primary);
+		border-color: var(--color-primary);
+	}
+
+	.test-pill:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
+	}
+
+	.test-pill:active {
+		transform: scale(var(--press-scale));
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.test-pill {
+			transition: none;
+		}
+		.test-pill:active {
+			transform: none;
+		}
+	}
+
+	.time {
+		flex-shrink: 0;
+		padding-inline-end: var(--space-xs);
+		color: var(--color-on-surface-variant);
+		font-variant-numeric: tabular-nums;
+	}
+</style>

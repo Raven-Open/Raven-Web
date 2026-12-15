@@ -1,17 +1,25 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
-	import { afterNavigate } from '$app/navigation';
-	import { accentVar } from '$lib/classes/accent';
-	import { oldestSync } from '$lib/classroom/cache';
-	import { formatSynced } from '$lib/format';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+	import { clearBackRestore, markBackRestore, saveScroll } from '$lib/navigation/restore';
+	import { resolveClassColorVar } from '$lib/styles/classColors';
+	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { SIDEBAR_MAX, SIDEBAR_MIN, uiStore } from '$lib/stores/ui.svelte';
+	import { deriveSyncSnapshot, type FlexTimeAttempt, type SyncIssueKind } from '$lib/sync/status';
+	import { ShortcutController } from '$lib/actions/shortcuts';
+	import AppFooter from './AppFooter.svelte';
+	import InstallHelp from './InstallHelp.svelte';
+	import GradeValue from './GradeValue.svelte';
 	import Modal from './Modal.svelte';
+	import NotificationBell from './NotificationBell.svelte';
 	import NotificationsControl from './NotificationsControl.svelte';
 	import RavenMark from './RavenMark.svelte';
+	import ShortcutsModal from './ShortcutsModal.svelte';
+	import SyncStatus from './SyncStatus.svelte';
 	import { notificationPromptContext } from '$lib/push/prompt';
 
 	interface Props {
@@ -22,6 +30,12 @@
 		needsRelogin?: boolean;
 		classroomNeedsSetup?: boolean;
 		syncResumed?: boolean;
+		/** Sync paused after a server restart, until the student opens Raven again. */
+		workerPaused?: boolean;
+		/** Minga rejected the saved password, so FlexTime auto-signup is off. */
+		mingaLoginRefused?: boolean;
+		/** A FlexTime signup Minga refused or didn't confirm. */
+		flexTimeRefusal?: FlexTimeAttempt | null;
 		onDismissSyncResumed?: () => void;
 		onSync?: () => void;
 		children: Snippet;
@@ -35,12 +49,15 @@
 		needsRelogin = false,
 		classroomNeedsSetup = false,
 		syncResumed = false,
+		workerPaused = false,
+		mingaLoginRefused = false,
+		flexTimeRefusal = null,
 		onDismissSyncResumed,
 		onSync,
 		children
 	}: Props = $props();
 
-	type IconName = 'home' | 'classes' | 'attendance' | 'flextime' | 'settings' | 'install';
+	type IconName = 'home' | 'due' | 'classes' | 'me' | 'attendance' | 'flextime' | 'settings' | 'install';
 	interface NavItem {
 		href: string;
 		label: string;
@@ -49,14 +66,15 @@
 	}
 
 	const mainNav: NavItem[] = [
-		{ href: '/home', label: 'Home', icon: 'home', soon: true },
+		{ href: '/home', label: 'Today', icon: 'home' },
 		{ href: '/classes', label: 'Classes', icon: 'classes' },
 		{ href: '/attendance', label: 'Attendance', icon: 'attendance' },
 		{ href: '/flextime', label: 'FlexTime', icon: 'flextime' }
 	];
+	const meItem: NavItem = { href: '/me', label: 'Me', icon: 'me' };
 	const settingsItem: NavItem = { href: '/settings', label: 'Settings', icon: 'settings' };
-	// Phones only have room for what works today.
-	const mobileNav: NavItem[] = [mainNav[1], mainNav[2], mainNav[3], settingsItem];
+	// Phones: five labelled items with Me in the center; Settings opens from Me, Due lives under Classes.
+	const mobileNav: NavItem[] = [mainNav[0], mainNav[1], meItem, mainNav[2], mainNav[3]];
 
 	const path = $derived(page.url.pathname);
 	const notifyContext = $derived(notificationPromptContext(path));
@@ -66,6 +84,11 @@
 
 	function isActive(href: string): boolean {
 		return path === href || path.startsWith(href + '/');
+	}
+
+	function isMobileActive(href: string): boolean {
+		if (href === '/me') return isActive('/me') || isActive('/settings');
+		return isActive(href);
 	}
 
 	interface Crumb {
@@ -85,7 +108,7 @@
 		const courses = studentVueStore.courses;
 		const course = courses.find((c) => c.id === id);
 		const classes: Crumb = { label: 'Classes', href: '/classes' };
-		if (path.includes('/assignments/')) {
+		if (path.includes('/assignments/') || /\/classes\/[^/]+\/(materials|sv)\/[^/]+/.test(path)) {
 			// A paired Classroom class lives on its StudentVUE class's page.
 			const paired =
 				course?.source === 'gc'
@@ -94,12 +117,13 @@
 			const home = paired ?? course;
 			return [
 				classes,
-				{ label: home?.name ?? 'Class', href: classHref(home?.id ?? id), accent: home && accentVar(home.name) },
+				{ label: home?.name ?? 'Class', href: classHref(home?.id ?? id), accent: home && resolveClassColorVar(home.id, home.name, privacyStore.classColors) },
 				{ label: uiStore.crumbLeaf ?? 'Assignment' }
 			];
 		}
+		if (path === '/classes/due') return [classes, { label: 'Due' }];
 		if (path.startsWith('/classes/')) {
-			return [classes, { label: course?.name ?? 'Class', accent: course && accentVar(course.name), switcher: true }];
+			return [classes, { label: course?.name ?? 'Class', accent: course && resolveClassColorVar(course.id, course.name, privacyStore.classColors), switcher: true }];
 		}
 		if (path.startsWith('/classes')) return [{ label: 'Classes' }];
 		if (path.startsWith('/attendance')) return [{ label: 'Attendance' }];
@@ -107,13 +131,14 @@
 			return [{ label: 'Settings', href: '/settings' }, { label: 'Google Classroom' }];
 		}
 		if (path.startsWith('/settings')) return [{ label: 'Settings' }];
+		if (path.startsWith('/me')) return [{ label: 'Me' }];
 		if (path.startsWith('/flextime')) return [{ label: 'FlexTime' }];
-		if (path.startsWith('/home')) return [{ label: 'Home' }];
+		if (path.startsWith('/home')) return [{ label: 'Today' }];
 		return [{ label: 'Raven' }];
 	});
 
 	/** Class and assignment pages have their own `<h1>`; elsewhere the last crumb is it. */
-	const crumbIsHeading = $derived(!path.startsWith('/classes/'));
+	const crumbIsHeading = $derived(!path.startsWith('/classes/') || path === '/classes/due');
 
 	/** Every class that has its own card, for the breadcrumb switcher. */
 	const switchable = $derived.by(() => {
@@ -127,6 +152,8 @@
 	let switcherOpen = $state(false);
 	let switcherEl = $state<HTMLElement | null>(null);
 	let installHelp = $state(false);
+	let shortcutsOpen = $state(false);
+	const shortcutController = new ShortcutController();
 
 	let sidebarPx = $state(0);
 	let resizing = $state(false);
@@ -167,7 +194,28 @@
 		uiStore.saveSidebarWidth();
 	}
 
-	afterNavigate(() => (switcherOpen = false));
+	function currentScrollKey(): string {
+		return page.url.pathname + page.url.search;
+	}
+
+	// Scroll is saved only when leaving a page or hiding the tab (never per frame, so a
+	// short skeleton page can't overwrite the real offset), and restored once, only on Back.
+	function onWindowVisibilityChange() {
+		if (typeof document === 'undefined') return;
+		if (document.visibilityState === 'hidden') saveScroll(currentScrollKey(), window.scrollY);
+	}
+
+	beforeNavigate(({ from, to, type }) => {
+		if (typeof window !== 'undefined' && from?.url) {
+			saveScroll(from.url.pathname + from.url.search, window.scrollY);
+		}
+		if (type === 'popstate' && to?.url) markBackRestore(to.url.pathname + to.url.search);
+		else clearBackRestore();
+	});
+
+	afterNavigate(() => {
+		switcherOpen = false;
+	});
 
 	function onWindowClick(event: MouseEvent) {
 		if (switcherOpen && switcherEl && !event.composedPath().includes(switcherEl)) switcherOpen = false;
@@ -177,6 +225,34 @@
 		if (switcherOpen && event.key === 'Escape') {
 			switcherOpen = false;
 			switcherEl?.querySelector('button')?.focus();
+			return;
+		}
+		const openMenu = document.querySelector('[role="menu"]');
+		if (openMenu) return;
+		const openDialog = document.querySelector('dialog[open], [role="dialog"]');
+		if (openDialog && !shortcutsOpen) return;
+
+		const action = shortcutController.handleKeydown(event);
+		if (!action) return;
+
+		if (shortcutsOpen && action.type !== 'toggle-help') return;
+
+		event.preventDefault();
+		if (action.type === 'toggle-help') {
+			shortcutsOpen = !shortcutsOpen;
+		} else if (action.type === 'sync') {
+			onSync?.();
+		} else if (action.type === 'navigate') {
+			goto(action.path);
+		} else if (action.type === 'focus-search') {
+			const main = document.getElementById('main-content');
+			const inputs = main?.querySelectorAll<HTMLInputElement>('input[type="search"], input[data-shortcut-search]') ?? [];
+			const visible = Array.from(inputs).find((el) => el.getClientRects().length > 0 && !el.disabled);
+			if (visible) {
+				visible.focus();
+			} else {
+				goto('/classes');
+			}
 		}
 	}
 
@@ -191,83 +267,100 @@
 		await prompt.prompt();
 	}
 
-	/** What the sync button covers. */
-	const sources = $derived([
-		{
-			name: 'StudentVUE',
-			connected:
-				lastSyncedAt !== null ||
-				authStore.user?.verified_via === 'studentvue' ||
-				studentVueStore.courses.some((c) => c.source === 'sv'),
-			syncedAt: lastSyncedAt
-		},
-		{ name: 'Google Classroom', connected: classroomStore.connected, syncedAt: classroomStore.lastSyncedAt }
-	]);
-	const eitherSyncing = $derived(syncing || classroomStore.syncing);
+	/** The clock for ages ("Updated 3 min ago") and the rate-limit wait. */
+	let now = $state(Date.now());
+	let online = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
 
-	/** The older of the two sync times. */
-	const syncText = $derived.by(() => {
-		// Sync freshness means nothing on settings, placeholders or a single assignment.
-		if (['/settings', '/home', '/flextime'].some((p) => path.startsWith(p)) || path.includes('/assignments/')) {
-			return '';
-		}
-		if (eitherSyncing) return 'Syncing…';
-		const when = formatSynced(oldestSync(sources.filter((s) => s.connected).map((s) => s.syncedAt)));
-		if (when) return `Synced ${when}`;
-		return coursesLoaded ? 'Sync now' : '';
-	});
-
-	/** Each source's own time, for the tooltip. */
-	const syncTimes = $derived(
-		sources.map((s) => {
-			const when = formatSynced(s.syncedAt);
-			return `${s.name}: ${!s.connected ? 'not connected' : when ? `synced ${when}` : 'not synced yet'}`;
+	/** Everything the sync control and the banners show comes from one derivation. */
+	const snapshot = $derived(
+		deriveSyncSnapshot({
+			now,
+			online,
+			loaded: coursesLoaded,
+			studentvue: {
+				connected:
+					lastSyncedAt !== null ||
+					authStore.user?.verified_via === 'studentvue' ||
+					studentVueStore.courses.some((c) => c.source === 'sv'),
+				syncedAt: lastSyncedAt,
+				syncing: syncing || studentVueStore.syncing,
+				errorKind: studentVueStore.lastErrorKind,
+				retryAfterSec: studentVueStore.retryAfterSec,
+				errorAt: studentVueStore.lastErrorAt,
+				needsAction: needsRelogin,
+				cooling: syncCooling
+			},
+			classroom: {
+				connected: classroomStore.connected,
+				syncedAt: classroomStore.lastSyncedAt,
+				syncing: classroomStore.syncing,
+				errorKind: classroomStore.lastErrorKind,
+				retryAfterSec: classroomStore.retryAfterSec,
+				errorAt: classroomStore.lastErrorAt,
+				needsAction: classroomNeedsSetup || classroomStore.needsSetup,
+				cooling: classroomStore.cooling
+			},
+			workerPaused,
+			syncResumed,
+			mingaLoginRefused,
+			flexTimeRefusal
 		})
 	);
 
-	const canManualSync = $derived(
-		Boolean(onSync) &&
-			!eitherSyncing &&
-			((!syncCooling && !needsRelogin) || (classroomStore.connected && !classroomStore.cooling))
+	// Ages tick every 30 s; a rate-limit wait ticks every second so it clears on time.
+	const waiting = $derived(snapshot.issues.some((i) => i.kind === 'rate_limited'));
+	$effect(() => {
+		const timer = setInterval(() => (now = Date.now()), waiting ? 1000 : 30_000);
+		return () => clearInterval(timer);
+	});
+
+	// Sync freshness means nothing on settings, placeholders or a single assignment.
+	const freshnessPage = $derived(
+		!['/settings', '/home', '/flextime'].some((p) => path.startsWith(p)) && !path.includes('/assignments/')
+	);
+	/** Shown once: in the top bar on phones, in the footer on desktop. A page with its own footer syncs itself. */
+	const own = $derived(uiStore.pageFooter);
+	const controlShown = $derived(
+		Boolean(own) || (freshnessPage && (snapshot.ageText !== '' || snapshot.syncing))
 	);
 
-	/**
-	 * Shown once: in the top bar on phones, in the footer on desktop. A page with its own
-	 * footer gets its own sync button there instead.
-	 */
-	const syncButton = $derived.by(() => {
-		const own = uiStore.pageFooter;
-		if (own) {
-			const when = formatSynced(own.syncedAt);
-			const text = own.syncing ? 'Syncing…' : when ? `Synced ${when}` : 'Sync now';
-			return {
-				text,
-				disabled: own.syncing,
-				title: own.syncing ? 'Syncing…' : 'Sync now',
-				label: own.syncing ? 'Syncing' : when ? `${text}. Sync now` : text,
-				run: () => own.onSync()
-			};
-		}
-		if (!syncText) return null;
-		return {
-			text: syncText,
-			disabled: !canManualSync,
-			title: syncTimes.join('\n'),
-			label: `${eitherSyncing ? 'Syncing' : 'Sync now'}. ${syncTimes.join('. ')}`,
-			run: () => onSync?.()
-		};
+	/** A page's own screen already says what its banner would. */
+	const hiddenIssues = $derived.by<SyncIssueKind[]>(() => {
+		if (path.startsWith('/settings/classroom')) return ['classroom_redeploy', 'classroom_auth_failed'];
+		if (path.startsWith('/settings/studentvue')) return ['wrong_password'];
+		if (path.startsWith('/settings/minga')) return ['minga_login_refused'];
+		return [];
 	});
+
+	function dismissIssue(kind: SyncIssueKind) {
+		if (kind === 'worker_resumed') onDismissSyncResumed?.();
+	}
 </script>
 
-<svelte:window onclick={onWindowClick} onkeydown={onWindowKeydown} />
+<svelte:window
+	onclick={onWindowClick}
+	onkeydown={onWindowKeydown}
+	ononline={() => ((online = true), (now = Date.now()))}
+	onoffline={() => ((online = false), (now = Date.now()))}
+	onpagehide={() => saveScroll(currentScrollKey(), window.scrollY)}
+/>
+
+<svelte:document onvisibilitychange={onWindowVisibilityChange} />
 
 {#snippet icon(name: IconName)}
 	<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
 		{#if name === 'home'}
 			<path d="M4 10.5 12 4l8 6.5V20h-5v-6H9v6H4z" />
+		{:else if name === 'due'}
+			<path d="M9 6h10M9 12h10M9 18h10" />
+			<path d="m4 6 1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" />
 		{:else if name === 'classes'}
 			<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H19v15H5.5A1.5 1.5 0 0 0 4 20.5z" />
 			<path d="M4 20.5V5.5M8 8h7M8 11.5h5" />
+		{:else if name === 'me'}
+			<rect x="3.5" y="5" width="17" height="14" rx="2.5" />
+			<circle cx="9.25" cy="10.75" r="2" />
+			<path d="M6.25 15.75a3.2 3.2 0 0 1 6 0M14.25 10h3.5M14.25 13.5h2.5" />
 		{:else if name === 'attendance'}
 			<rect x="4" y="5" width="16" height="15" rx="2" />
 			<path d="M4 9.5h16M8 3.5v3M16 3.5v3M9 14.5l2 2 4-4" />
@@ -296,6 +389,8 @@
 		class="nav-link"
 		class:active
 		aria-current={active ? 'page' : undefined}
+		data-sveltekit-preload-data="hover"
+		data-sveltekit-preload-code="viewport"
 		title={collapsed ? item.label + (item.soon ? ' (coming soon)' : '') : undefined}
 	>
 		<span class="nav-icon">{@render icon(item.icon)}</span>
@@ -322,7 +417,7 @@
 	<aside class="sidebar" aria-label="Sidebar" bind:offsetWidth={sidebarPx}>
 		<div class="sidebar-top">
 			<div class="brand-row">
-				<a href="/classes" class="brand" aria-label="Raven, go to classes">
+				<a href="/classes" class="brand" data-sveltekit-preload-data="hover" aria-label="Raven, go to classes">
 					<RavenMark size={28} />
 					<span class="brand-name nav-label">Raven</span>
 				</a>
@@ -359,7 +454,7 @@
 			{/if}
 			{@render sidebarLink(settingsItem)}
 			{#if email}
-				<a href="/settings" class="profile" title={email}>
+				<a href="/me" class="profile" data-sveltekit-preload-data="hover" title={email}>
 					<span class="avatar" aria-hidden="true">{userName.charAt(0).toUpperCase()}</span>
 					<span class="profile-text nav-label">
 						<span class="profile-name">{userName}</span>
@@ -394,10 +489,10 @@
 	{/if}
 
 	<div class="column">
-		<header class="topbar">
+		<header class="topbar" class:topbar-pinned={Boolean(uiStore.pinnedGrade)}>
 			<div class="topbar-left">
 				{#if trail.length === 1}
-					<a href="/classes" class="mobile-brand" aria-label="Raven, go to classes">
+					<a href="/classes" class="mobile-brand" data-sveltekit-preload-data="hover" aria-label="Raven, go to classes">
 						<RavenMark size={26} />
 					</a>
 					<h1 class="topbar-title">{trail[0].label}</h1>
@@ -425,8 +520,8 @@
 												<ul class="switcher-menu">
 													{#each switchable as c (c.id)}
 														<li>
-															<a href={classHref(c.id)} aria-current={c.id === page.params.id ? 'page' : undefined}>
-																<span class="crumb-dot" style:background-color={accentVar(c.name)} aria-hidden="true"></span>
+															<a href={classHref(c.id)} data-sveltekit-preload-data="hover" aria-current={c.id === page.params.id ? 'page' : undefined}>
+																<span class="crumb-dot" style:background-color={resolveClassColorVar(c.id, c.name, privacyStore.classColors)} aria-hidden="true"></span>
 																<span>{c.name}</span>
 															</a>
 														</li>
@@ -435,7 +530,7 @@
 											{/if}
 										</div>
 									{:else if crumb.href}
-										<a href={crumb.href} class="crumb">{@render crumbText(crumb)}</a>
+										<a href={crumb.href} class="crumb" data-sveltekit-preload-data="hover">{@render crumbText(crumb)}</a>
 									{:else if crumbIsHeading}
 										<h1 class="crumb current">{@render crumbText(crumb)}</h1>
 									{:else}
@@ -446,54 +541,34 @@
 						</ol>
 					</nav>
 				{/if}
+				{#if uiStore.pinnedGrade}
+					{@const pg = uiStore.pinnedGrade}
+					<div class="pinned-grade" role="group" aria-label="Class grade">
+						<span class="pinned-dot" style:background-color={pg.accent} aria-hidden="true"></span>
+						<span class="pinned-val tabular-nums">
+							<GradeValue value={`${pg.letter} ${pg.percent}`.trim()} ariaLabel="Reveal grade" />
+						</span>
+						{#if pg.delta}
+							<span class="pinned-delta tabular-nums {pg.deltaSign}">
+								<GradeValue value={pg.delta} ariaLabel="Reveal what-if change" />
+							</span>
+						{/if}
+					</div>
+				{/if}
 			</div>
 
-			{#if syncButton}
-				<button
-					type="button"
-					class="sync-btn sync-top tabular-nums"
-					disabled={syncButton.disabled}
-					title={syncButton.title}
-					aria-label={syncButton.label}
-					onclick={syncButton.run}
-				>
-					{syncButton.text}
-				</button>
-			{/if}
+			<div class="topbar-right">
+				{#if controlShown}
+					<SyncStatus variant="control" placement="top" {snapshot} {now} {own} {onSync} />
+				{/if}
+				<NotificationBell />
+			</div>
 		</header>
 
-		{#if needsRelogin}
-			<div class="banner alert-info">
-				<p>
-					<strong>StudentVUE sync is paused.</strong>
-					Raven couldn't sign in to StudentVUE. If your password changed, update it to keep syncing.
-				</p>
-				<a href="/settings/studentvue" class="btn btn-secondary btn-sm">Update password</a>
-			</div>
-		{/if}
-
-		{#if syncResumed}
-			<div class="banner alert-info">
-				<p>
-					<strong>Sync resumed.</strong>
-					It had paused while you were away.
-				</p>
-				<button type="button" class="btn btn-secondary btn-sm" onclick={() => onDismissSyncResumed?.()}>Dismiss</button>
-			</div>
-		{/if}
-
-		{#if classroomNeedsSetup && !path.startsWith('/settings/classroom')}
-			<div class="banner alert-info">
-				<p>
-					<strong>Google Classroom is paused.</strong>
-					Raven's script was updated. Redeploy it to keep syncing.
-				</p>
-				<a href="/settings/classroom/redeploy" class="btn btn-secondary btn-sm">Redeploy</a>
-			</div>
-		{/if}
+		<SyncStatus variant="banners" {snapshot} {now} hide={hiddenIssues} {onSync} onDismiss={dismissIssue} />
 
 		<main id="main-content" class="content" tabindex="-1">
-			{#if notifyContext}
+			{#if notifyContext && !uiStore.nextStepsShown}
 				<div class="notify-prompt-slot">
 					<NotificationsControl variant="prompt" context={notifyContext} />
 				</div>
@@ -501,32 +576,21 @@
 			{@render children()}
 		</main>
 
-		{#if syncButton}
-			{@const note = uiStore.pageFooter?.note}
-			<footer class="app-footer" class:has-note={note}>
-				{#if note}
-					<p class="footer-note tabular-nums">{note}</p>
-				{/if}
-				<button
-					type="button"
-					class="sync-btn tabular-nums"
-					disabled={syncButton.disabled}
-					title={syncButton.title}
-					aria-label={syncButton.label}
-					onclick={syncButton.run}
-				>
-					{syncButton.text}
-				</button>
-			</footer>
-		{/if}
+		<AppFooter {controlShown} {snapshot} {now} {own} {onSync} />
 	</div>
 
 	<nav class="bottom-nav" aria-label="Primary mobile">
 		<ul>
 			{#each mobileNav as item (item.href)}
-				{@const active = isActive(item.href)}
+				{@const active = isMobileActive(item.href)}
 				<li>
-					<a href={item.href} class:active aria-current={active ? 'page' : undefined}>
+					<a
+						href={item.href}
+						class:active
+						aria-current={active ? 'page' : undefined}
+						data-sveltekit-preload-data="hover"
+						data-sveltekit-preload-code="viewport"
+					>
 						{@render icon(item.icon)}
 						<span>{item.label}</span>
 					</a>
@@ -538,12 +602,12 @@
 
 {#if installHelp}
 	<Modal title="Install Raven" width="narrow" onClose={() => (installHelp = false)}>
-		<ul class="install-steps">
-			<li><strong>iPhone or iPad:</strong> tap Share, then <strong>Add to Home Screen</strong>.</li>
-			<li><strong>Chrome or Edge:</strong> open the browser menu and choose <strong>Install Raven</strong>.</li>
-			<li><strong>Safari on a Mac:</strong> choose <strong>File → Add to Dock</strong>.</li>
-		</ul>
+		<InstallHelp onInstalled={() => (installHelp = false)} />
 	</Modal>
+{/if}
+
+{#if shortcutsOpen}
+	<ShortcutsModal onClose={() => (shortcutsOpen = false)} />
 {/if}
 
 <style>
@@ -574,7 +638,7 @@
 		display: flex;
 		flex-direction: column;
 		min-height: 100dvh;
-		padding-bottom: calc(65px + env(safe-area-inset-bottom));
+		padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom));
 	}
 
 	.topbar {
@@ -585,7 +649,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-sm);
-		height: var(--topbar-h);
+		min-height: var(--topbar-h);
 		padding: 0 var(--space-md);
 		background-color: var(--color-card);
 		border-bottom: 1px solid var(--color-outline-variant);
@@ -597,6 +661,32 @@
 		align-items: center;
 		gap: var(--space-sm);
 		min-width: 0;
+	}
+
+	.pinned-grade {
+		display: none;
+	}
+
+	@keyframes pinned-grade-jump {
+		0% {
+			opacity: 0;
+			transform: translateY(14px) scale(0.94);
+		}
+		65% {
+			opacity: 1;
+			transform: translateY(-2px) scale(1.01);
+		}
+		100% {
+			opacity: 1;
+			transform: translateY(0) scale(1);
+		}
+	}
+
+	.topbar-right {
+		display: flex;
+		align-items: center;
+		gap: var(--space-xs);
+		flex-shrink: 0;
 	}
 
 	.mobile-brand {
@@ -728,15 +818,6 @@
 		background-color: var(--color-surface-container-high);
 	}
 
-	.install-steps {
-		margin: 0;
-		padding-left: 1.2em;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-sm);
-		font-size: 14px;
-	}
-
 	.topbar-title {
 		margin: 0;
 		min-width: 0;
@@ -748,49 +829,6 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
-	}
-
-	.sync-btn {
-		flex-shrink: 0;
-		padding: 6px 2px;
-		border: none;
-		background: transparent;
-		font-family: inherit;
-		color: var(--color-on-surface-variant);
-		white-space: nowrap;
-		cursor: pointer;
-		text-decoration: underline;
-		text-underline-offset: 3px;
-		text-decoration-thickness: 1px;
-		transition: color var(--duration-state) var(--ease-state);
-	}
-
-	.sync-btn:hover:not(:disabled) {
-		color: var(--color-on-surface);
-	}
-
-	.sync-btn:disabled {
-		cursor: default;
-		text-decoration: none;
-		opacity: 0.75;
-	}
-
-	.sync-top {
-		font-size: 11px;
-	}
-
-	.banner {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-sm);
-		margin: var(--space-md) var(--space-md) 0;
-	}
-
-	.banner p {
-		margin: 0;
-		flex: 1 1 220px;
 	}
 
 	.content {
@@ -806,28 +844,6 @@
 
 	.notify-prompt-slot:not(:empty) {
 		margin-bottom: var(--space-md);
-	}
-
-	.app-footer {
-		display: none;
-	}
-
-	/* On phones only a page's note shows down here: its sync button is in the top bar. */
-	.app-footer.has-note {
-		display: block;
-		padding: 0 var(--space-md) var(--space-sm);
-		color: var(--color-on-surface-variant);
-	}
-
-	.app-footer.has-note .sync-btn {
-		display: none;
-	}
-
-	.footer-note {
-		min-width: 0;
-		margin: 0;
-		font-size: 12px;
-		overflow-wrap: anywhere;
 	}
 
 	/* Pinned to the viewport. It stays put only while nothing on the page is wider than the screen. */
@@ -848,7 +864,8 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, 1fr);
 	}
 
 	.bottom-nav a {
@@ -857,7 +874,11 @@
 		align-items: center;
 		justify-content: center;
 		gap: 2px;
-		height: 64px;
+		min-width: 0;
+		padding-inline: 2px;
+		text-align: center;
+		overflow-wrap: anywhere;
+		min-height: 64px;
 		color: var(--color-on-surface-variant);
 		font-size: 11px;
 		font-weight: 500;
@@ -865,16 +886,32 @@
 		transition: color var(--duration-state) var(--ease-state);
 	}
 
+	.bottom-nav a {
+		position: relative;
+	}
+
 	.bottom-nav a.active {
 		color: var(--color-primary);
 		font-weight: 600;
+		background-color: color-mix(in srgb, var(--color-primary) 12%, transparent);
+	}
+
+	.bottom-nav a.active::before {
+		content: '';
+		position: absolute;
+		top: 0;
+		left: 50%;
+		width: 28px;
+		height: 3px;
+		transform: translateX(-50%);
+		border-radius: 0 0 var(--radius-full) var(--radius-full);
+		background-color: var(--color-primary);
 	}
 
 	/* Desktop: collapsible left sidebar, thin top bar and status footer */
 	@media (min-width: 1024px) {
 		.bottom-nav,
-		.mobile-brand,
-		.sync-top {
+		.mobile-brand {
 			display: none;
 		}
 
@@ -1010,7 +1047,39 @@
 			white-space: nowrap;
 			transition:
 				background-color var(--duration-state) var(--ease-state),
-				color var(--duration-state) var(--ease-state);
+				color var(--duration-state) var(--ease-state),
+				transform var(--duration-state) var(--ease-state);
+		}
+
+		.nav-link:active {
+			transform: scale(var(--press-scale));
+		}
+
+		.nav-link[href='/settings'] .nav-icon {
+			transition: transform var(--duration-state) var(--ease-state);
+		}
+
+		@media (hover: hover) and (pointer: fine) {
+			.nav-link[href='/settings']:hover .nav-icon {
+				transform: rotate(45deg);
+			}
+		}
+
+		.nav-link[href='/settings']:focus-visible .nav-icon {
+			transform: rotate(45deg);
+		}
+
+		.nav-link[href='/settings']:active .nav-icon {
+			transform: rotate(90deg);
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+			.nav-link:active,
+			.nav-link[href='/settings']:hover .nav-icon,
+			.nav-link[href='/settings']:focus-visible .nav-icon,
+			.nav-link[href='/settings']:active .nav-icon {
+				transform: none;
+			}
 		}
 
 		.install-btn {
@@ -1042,9 +1111,27 @@
 			color: var(--color-on-surface);
 		}
 
+		.nav-link {
+			position: relative;
+			border: 1px solid transparent;
+		}
+
 		.nav-link.active {
-			background-color: color-mix(in srgb, var(--color-primary) 13%, transparent);
-			color: var(--color-on-surface);
+			background-color: color-mix(in srgb, var(--color-primary) 16%, transparent);
+			border-color: color-mix(in srgb, var(--color-primary) 24%, transparent);
+			color: var(--color-primary);
+			font-weight: 600;
+		}
+
+		.nav-link.active::before {
+			content: '';
+			position: absolute;
+			left: -1px;
+			top: 7px;
+			bottom: 7px;
+			width: 3px;
+			border-radius: var(--radius-full);
+			background-color: var(--color-primary);
 		}
 
 		.nav-link.active .nav-icon {
@@ -1141,10 +1228,67 @@
 
 		.topbar {
 			padding: 0 var(--space-lg);
+			min-height: 60px;
 		}
 
-		.banner {
-			margin: var(--space-lg) var(--space-lg) 0;
+		.topbar-pinned {
+			border-bottom-color: color-mix(in srgb, var(--color-primary) 28%, var(--color-outline-variant));
+			box-shadow: var(--shadow-floating);
+		}
+
+		@media (prefers-reduced-motion: no-preference) {
+			.topbar {
+				transition:
+					border-bottom-color var(--duration-enter, 200ms) var(--ease-enter, ease-out),
+					box-shadow var(--duration-enter, 200ms) var(--ease-enter, ease-out);
+			}
+		}
+
+		.pinned-grade {
+			display: inline-flex;
+			flex-shrink: 0;
+			align-items: center;
+			gap: var(--space-sm);
+			padding: var(--space-xs) var(--space-md);
+			font-family: var(--font-display, var(--font-sans));
+			font-size: 18px;
+			font-weight: 700;
+			color: var(--color-on-surface);
+			background-color: var(--color-surface-container, var(--color-background));
+			border: 1px solid var(--color-outline-variant);
+			border-radius: var(--radius-full);
+			animation: pinned-grade-jump 280ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+		}
+
+		.pinned-dot {
+			width: 10px;
+			height: 10px;
+			border-radius: var(--radius-full);
+		}
+
+		.pinned-delta {
+			padding: 2px var(--space-sm);
+			font-family: var(--font-sans);
+			font-size: 13px;
+			font-weight: 700;
+			border-radius: var(--radius-full);
+			color: var(--color-on-surface-variant);
+		}
+
+		.pinned-delta.up {
+			color: var(--color-delta-up);
+			background-color: var(--color-delta-up-bg);
+		}
+
+		.pinned-delta.down {
+			color: var(--color-delta-down);
+			background-color: var(--color-delta-down-bg);
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+			.pinned-grade {
+				animation: none;
+			}
 		}
 
 		.content {
@@ -1153,29 +1297,6 @@
 
 		.notify-prompt-slot:not(:empty) {
 			margin-bottom: var(--space-lg);
-		}
-
-		.app-footer {
-			display: flex;
-			justify-content: flex-end;
-			padding: 8px var(--space-lg);
-			border-top: 1px solid var(--color-outline-variant);
-			color: var(--color-on-surface-variant);
-		}
-
-		.app-footer.has-note {
-			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			gap: var(--space-md);
-			padding: 8px var(--space-lg);
-		}
-
-		.app-footer .sync-btn,
-		.app-footer.has-note .sync-btn {
-			display: inline-block;
-			font-size: 12px;
-			padding: 2px 0;
 		}
 	}
 </style>

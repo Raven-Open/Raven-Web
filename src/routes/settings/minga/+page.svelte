@@ -3,8 +3,10 @@
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { disconnectMinga, getMingaStatus, type MingaStatus } from '$lib/api/minga';
 	import { errorMessage, goToLogin, redirectIfUnauthorized } from '$lib/auth/guard';
+	import { clearAllFlexCaches } from '$lib/flextime/cache';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import ManageCard from '$lib/components/ManageCard.svelte';
+	import MingaSignIn from '$lib/components/flextime/MingaSignIn.svelte';
 	import '$lib/styles/app.css';
 
 	// Like the Classroom and StudentVUE pages: a full page outside the app sidebar.
@@ -41,6 +43,7 @@
 		disconnectError = null;
 		try {
 			await disconnectMinga();
+			clearAllFlexCaches();
 			status = { connected: false, email: null, needs_relogin: false, inactive_off: false };
 			confirming = false;
 		} catch (err) {
@@ -68,8 +71,22 @@
 	{:else if loadError}
 		<div class="alert-error" role="alert">{loadError}</div>
 		<button type="button" class="btn btn-primary" onclick={load}>Try again</button>
+	{:else if status?.connected && status.needs_relogin}
+		<div class="alert-error" role="status">
+			Minga didn’t accept your saved password, so FlexTime auto-signup is paused. Enter your current Minga password below to turn it back on.
+		</div>
+		<MingaSignIn
+			initialEmail={status.email ?? authStore.user?.email ?? ''}
+			relogin
+			inactiveOff={status.inactive_off}
+			onConnected={load}
+		/>
 	{:else if status?.connected}
 		<ManageCard title="Connected" detail={status.email}>
+			<p class="type-body-sm muted">
+				Your Minga password is saved encrypted and used only to sign you up for FlexTime. Disconnect
+				Minga, or delete your account in Settings, to remove it.
+			</p>
 			<div class="actions">
 				<a href="/flextime" class="btn btn-primary">Go to FlexTime</a>
 				{#if !confirming}
@@ -88,7 +105,7 @@
 					{/if}
 					<div class="actions">
 						<button type="button" class="btn btn-danger" onclick={disconnect} disabled={disconnecting}>
-							{disconnecting ? 'Disconnecting…' : 'Yes, disconnect'}
+							{disconnecting ? 'Disconnecting…' : 'Disconnect Minga'}
 						</button>
 						<button
 							type="button"

@@ -262,7 +262,7 @@
 
 	.mail-badge {
 		width: 48px;
-		height: 48px;
+		min-height: 48px;
 		border-radius: var(--radius-full);
 		background-color: color-mix(in srgb, var(--color-primary) 12%, transparent);
 		color: var(--color-primary);
@@ -313,7 +313,6 @@
 
 	.otp-input {
 		width: 40px;
-		height: 44px;
 		min-height: 44px;
 		padding: 0;
 		text-align: center;
@@ -322,7 +321,7 @@
 	@media (min-width: 480px) {
 		.otp-input {
 			width: 44px;
-			height: 48px;
+			min-height: 48px;
 		}
 	}
 

@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
+	import { replaceState } from '$app/navigation';
 	import { ApiError } from '$lib/api/client';
 	import {
 		assignmentPair,
@@ -15,34 +16,68 @@
 	} from '$lib/api/matching';
 	import SuggestionsButton from '$lib/components/matching/SuggestionsButton.svelte';
 	import { lastTab, rememberTab, type ClassTab } from '$lib/classes/lastTab';
+	import { restoreScrollOnBack, saveClassTab } from '$lib/navigation/restore';
+	import Skeleton from '$lib/components/Skeleton.svelte';
 	import {
 		getCourseGrades,
 		type CourseGradesResponse,
 		type CourseListItem,
+		type GradeTestSignal,
 		type SvAssignment
 	} from '$lib/api/studentvue';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
+	import { todayStore } from '$lib/stores/today.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
-	import { runDevManualAudit } from '$lib/api/classroom';
+	import { privacyStore } from '$lib/stores/privacy.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
+	import { voteTestItem } from '$lib/api/today';
+	import { runDevManualAudit, type AnnouncementsResponse } from '$lib/api/classroom';
+	import { announcementsKey } from '$lib/classroom/cache';
 	import AnnouncementsPanel from '$lib/components/classroom/AnnouncementsPanel.svelte';
+	import ContextualPrompt from '$lib/components/ContextualPrompt.svelte';
+	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import ClassroomUnlinked from '$lib/components/classroom/ClassroomUnlinked.svelte';
 	import ClassworkPanel from '$lib/components/classroom/ClassworkPanel.svelte';
 	import FilterMenu from '$lib/components/FilterMenu.svelte';
+	import GradeValue from '$lib/components/GradeValue.svelte';
+	import GradesTable from '$lib/components/grades/GradesTable.svelte';
+	import GradeTrend from '$lib/components/grades/GradeTrend.svelte';
+	import { buildGradeTrend } from '$lib/components/grades/trend';
+	import ClassInfoPanel from '$lib/components/grades/ClassInfoPanel.svelte';
+	import { extractClassInfo } from '$lib/components/grades/classInfo';
+	import TargetGradeSolver from '$lib/components/grades/TargetGradeSolver.svelte';
+	import WhatIfBar from '$lib/components/grades/WhatIfBar.svelte';
+	import {
+		crossedLetterBoundary,
+		deltaText,
+		gradeText,
+		mergeEdit,
+		mismatchNotice,
+		officialDisplay,
+		officialPercentOf,
+		removeAddition,
+		removeEdit,
+		resetWhatIf,
+		restoreAddition,
+		whatIfLabel,
+		withEdit,
+		type GradeFilter,
+		type TryTarget
+	} from '$lib/components/grades/helpers';
 	import { isClassroomCourse } from '$lib/components/classroom/helpers';
 	import {
 		applyHypothetical,
-		calculateGrade,
+		evaluateWhatIf,
 		toCalcAssignment,
-		type AssignmentStatus,
 		type CalcAssignment,
 		type HypotheticalAddition,
 		type HypotheticalEdit
 	} from '$lib/grades/calcs';
-	import { accentVar } from '$lib/classes/accent';
+	import { classTitleTransitionName, resolveClassColorVar } from '$lib/styles/classColors';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
-	import { assignmentTitle, formatDate, formatDelta, formatPercent, formatPoints } from '$lib/format';
+	import { assignmentTitle, formatPercent } from '$lib/format';
 
-	type Filter = 'all' | 'missing' | 'graded' | 'ungraded';
+	type Filter = GradeFilter;
 	type TabId = ClassTab;
 
 	const svTabs: { id: TabId; label: string }[] = [
@@ -66,6 +101,9 @@
 	let loadError = $state<string | null>(null);
 	let notFound = $state(false);
 	let periodChoice = $state<string | null>(null);
+	/** A grading-period switch in flight, or the note left when one failed (the old period stays shown). */
+	let periodSwitching = $state(false);
+	let periodError = $state<string | null>(null);
 
 	let tab = $state<TabId>('grades');
 	/** Set when this class comes from Google Classroom only (no grades to load). */
@@ -80,6 +118,8 @@
 	});
 	const svCourseRow = $derived(studentVueStore.courses.find((c) => c.id === courseId) ?? null);
 	let filter = $state<Filter>('all');
+	let searchQuery = $state('');
+	let categoryFilter = $state('all');
 
 	/** Assignment matching is an extra on top of grades and classwork; `null` hides all of it. */
 	let matching = $state<AssignmentMatchingResponse | null>(null);
@@ -89,18 +129,20 @@
 	let devBusy = $state(false);
 	let devStatus = $state('');
 
+	// What-if (#27): edits to real assignments and added hypothetical ones, local to this page.
+	/** The one global Hypothetical switch. Off shows the real grades; edits are kept for when it's turned back on. */
 	let hypoOn = $state(false);
 	let edits = $state<Record<string, HypotheticalEdit>>({});
 	let additions = $state<HypotheticalAddition[]>([]);
+	/** What the page calculates and shows: nothing is applied while the switch is off. */
+	const activeEdits = $derived(hypoOn ? edits : {});
+	const activeAdditions = $derived(hypoOn ? additions : []);
 	let announcement = $state('');
 	let nextAddedId = 1;
-
-	let newName = $state('');
-	let newCategory = $state('');
-	let newEarned = $state('');
-	let newPossible = $state('');
-	let newExtra = $state(false);
-	let addError = $state<string | null>(null);
+	/** Bumped when an edit moves the hypothetical grade into another letter. */
+	let pulseKey = $state(0);
+	/** Changes with the class and grading period, so an old Undo can't land on new grades. */
+	let whatIfScope = 0;
 
 	// ---- Loading ----
 
@@ -108,47 +150,101 @@
 
 	async function load(id: string, period: string | null) {
 		const token = ++loadToken;
-		loading = true;
+		// Read before the request: a reply that lands after an account switch isn't cached for the new student.
+		const cacheEpoch = studentVueStore.cacheEpoch();
+		const hadData = data !== null;
+		loading = !hadData;
 		loadError = null;
 		notFound = false;
+		periodError = null;
+		periodSwitching = hadData && period !== null && period !== data?.active_period_gu;
 		try {
 			const res = await getCourseGrades(id, period);
 			if (token !== loadToken) return;
 			data = res;
 			periodChoice = res.active_period_gu;
-			newCategory = res.categories[0]?.id ?? '';
+			if (!period) studentVueStore.cacheDetail(id, res, cacheEpoch);
 		} catch (err) {
 			if (token !== loadToken) return;
 			if (await redirectIfUnauthorized(err)) return;
+			// Keep cached data visible if a background refresh fails (DESIGN.md §8).
+			if (hadData) {
+				// The shown grades belong to the old period: put the selector back on it and say so.
+				if (data && periodChoice !== data.active_period_gu) {
+					periodChoice = data.active_period_gu;
+					periodError = 'Couldn’t switch grading period. Showing the previous one.';
+				} else {
+					uiStore.showStaleToast("Couldn't refresh grades — showing saved copy.");
+				}
+				return;
+			}
 			data = null;
 			if (err instanceof ApiError && err.status === 404) notFound = true;
 			else loadError = errorMessage(err, 'Could not load this class.');
 		} finally {
-			if (token === loadToken) loading = false;
+			if (token === loadToken) {
+				loading = false;
+				periodSwitching = false;
+			}
 		}
 	}
 
 	$effect(() => {
 		const id = courseId;
 		if (!id) return;
-		resetHypothetical(false);
+		clearWhatIf();
 		hypoOn = false;
-		tab = lastTab(id) ?? 'grades';
+		const initialTab = lastTab() ?? 'grades';
+		tab = initialTab;
 		filter = 'all';
-		data = null;
+		searchQuery = '';
+		categoryFilter = 'all';
+		testSignalOverrides = {};
+		const cached = studentVueStore.getCachedDetail(id);
+		data = cached;
+		if (cached) {
+			periodChoice = cached.active_period_gu;
+			loading = false;
+		} else {
+			periodChoice = null;
+		}
 		gcCourse = null;
-		classworkSeen = false;
-		announcementsSeen = false;
+		// Set with the tab (not left to the effect above): switching classes while already on
+		// Classwork/Announcements doesn't change `tab`, so that effect would never re-run.
+		classworkSeen = initialTab === 'classwork';
+		announcementsSeen = initialTab === 'announcements';
 		matching = null;
 		gcPick = null;
 		devStatus = '';
 		untrack(() => void start(id));
 	});
 
+	/** `?tab=` deep link (e.g. from a Classes card's upcoming strip): switch, remember, then strip it. */
+	$effect(() => {
+		const param = page.url.searchParams.get('tab');
+		if (param !== 'grades' && param !== 'classwork' && param !== 'announcements') return;
+		if (!courseId) return;
+		tab = param;
+		if (param === 'classwork') classworkSeen = true;
+		else if (param === 'announcements') announcementsSeen = true;
+		rememberTab(param);
+		saveClassTab(courseId, param);
+		const url = new URL(page.url);
+		url.searchParams.delete('tab');
+		try {
+			replaceState(url, page.state);
+		} catch {
+			// Router not ready yet; the stray param is harmless.
+		}
+	});
+
 	/** Works out whether this is a Classroom-only class before asking for StudentVUE grades. */
 	async function start(id: string) {
-		if (!studentVueStore.loaded) {
-			loading = true;
+		// The cached course list is enough to tell a Classroom class from a StudentVUE one; the
+		// layout refreshes it in the background. Only wait when this class isn't in it.
+		const known = studentVueStore.hasCachedData && studentVueStore.courses.some((c) => c.id === id);
+		if (!studentVueStore.loaded && !known) {
+			if (!data) loading = true;
 			try {
 				await studentVueStore.refresh();
 			} catch (err) {
@@ -161,8 +257,11 @@
 		if (isClassroomCourse(course)) {
 			++loadToken;
 			gcCourse = course ?? null;
-			const saved = lastTab(id);
+			// Falls back locally; the remembered Grades preference isn't overwritten.
+			const saved = lastTab();
 			tab = saved && saved !== 'grades' ? saved : 'classwork';
+			if (tab === 'announcements') announcementsSeen = true;
+			else classworkSeen = true;
 			loading = false;
 			loadError = null;
 			notFound = false;
@@ -170,6 +269,11 @@
 		}
 		await load(id, null);
 	}
+
+	$effect(() => {
+		if (!courseId || (!data && !gcCourse)) return;
+		restoreScrollOnBack(page.url.pathname + page.url.search);
+	});
 
 	let lastSyncVersion = studentVueStore.syncVersion;
 	$effect(() => {
@@ -184,8 +288,9 @@
 
 	function changePeriod(value: string) {
 		periodChoice = value;
+		categoryFilter = 'all';
 		matching = null;
-		resetHypothetical(false);
+		clearWhatIf();
 		void load(courseId, value);
 	}
 
@@ -326,7 +431,7 @@
 
 	const syncSv = () => runDev('Sync SV', async () => `${await studentVueStore.sync()} classes`);
 
-	// ---- Calculations ----
+	// ---- Grades and what-if ----
 
 	const calcCategories = $derived(
 		data?.categories.map((c) => ({ id: c.id, name: c.name, weight: c.weight, dropScores: c.drop_scores })) ?? []
@@ -340,254 +445,164 @@
 		roundingPlaces: data?.percentage_rounding_places ?? 0
 	});
 
-	const real = $derived(calculateGrade(calcCategories, baseAssignments, calcOptions));
-	const hypoAssignments = $derived(applyHypothetical(baseAssignments, edits, additions));
-	const hypo = $derived(hypoOn ? calculateGrade(calcCategories, hypoAssignments, calcOptions) : null);
-	const changed = $derived(Object.keys(edits).length > 0 || additions.length > 0);
-	const showHypo = $derived(hypoOn && changed && hypo !== null);
-	const delta = $derived(
-		showHypo && hypo && hypo.percent !== null && real.percent !== null ? hypo.percent - real.percent : null
+	/** StudentVUE's grade, shown as the real grade. Never Raven's own fallback (#1). */
+	const official = $derived(data ? officialDisplay(data) : { percent: null, mark: null });
+	const whatIf = $derived(
+		evaluateWhatIf({
+			categories: calcCategories,
+			assignments: baseAssignments,
+			edits: activeEdits,
+			additions: activeAdditions,
+			options: calcOptions,
+			// Only StudentVUE's own percent; a missing one reads as "can't check", never as agreement.
+			officialPercent: data ? officialPercentOf(data) : null
+		})
 	);
-	const canHypo = $derived((data?.assignments.length ?? 0) > 0 || (data?.categories.length ?? 0) > 0);
+	const currentAssignments = $derived(applyHypothetical(baseAssignments, activeEdits, activeAdditions));
+	const addedIds = $derived(new Set(activeAdditions.map((a) => a.id)));
+	const notice = $derived(mismatchNotice(whatIf.check, whatIf.uncertain));
+	const hypothetical = $derived(
+		whatIf.changed ? { percent: whatIf.hypothetical.percent, letter: whatIf.hypothetical.letter } : null
+	);
+	const canWhatIf = $derived((data?.assignments.length ?? 0) > 0 || (data?.categories.length ?? 0) > 0);
 
-	interface CategoryRow {
-		id: string;
-		name: string;
-		weight: number | null;
-		dropScores: number;
-		percent: number | null;
-		earned: number | null;
-		possible: number | null;
-		hypoPercent: number | null;
-		hypoEarned: number;
-		hypoPossible: number;
-		differs: boolean;
-	}
-
-	const categoryRows = $derived.by<CategoryRow[]>(() => {
-		if (!data) return [];
-		const live = hypo ?? real;
-		const rows: CategoryRow[] = [];
-		for (const lc of live.categories) {
-			const sv = data.categories.find((c) => c.id === lc.id);
-			const rc = real.categories.find((c) => c.id === lc.id);
-			if (!sv && lc.counted === 0 && lc.droppedIds.length === 0) continue;
-			const differs =
-				showHypo &&
-				rc !== undefined &&
-				((lc.percent === null) !== (rc.percent === null) ||
-					(lc.percent !== null && rc.percent !== null && Math.abs(lc.percent - rc.percent) > 0.005));
-			rows.push({
-				id: lc.id,
-				name: lc.name,
-				weight: sv ? sv.weight : null,
-				dropScores: lc.dropScores,
-				percent: sv ? sv.percent : (rc?.percent ?? null),
-				earned: sv ? sv.points_earned : (rc?.earned ?? null),
-				possible: sv ? sv.points_possible : (rc?.possible ?? null),
-				hypoPercent: lc.percent,
-				hypoEarned: lc.earned,
-				hypoPossible: lc.possible,
-				differs
-			});
-		}
-		return rows;
+	// One quiet pulse when an edit crosses a letter boundary (never for a reset or a reload).
+	let lastLetter: string | null = null;
+	$effect(() => {
+		const letter = whatIf.hypothetical.letter;
+		if (whatIf.changed && crossedLetterBoundary(lastLetter, letter)) pulseKey = untrack(() => pulseKey) + 1;
+		lastLetter = letter;
 	});
-
-	interface Row {
-		id: string;
-		name: string;
-		category: string | null;
-		due: string | null;
-		sv: SvAssignment | null;
-		calc: CalcAssignment;
-		status: AssignmentStatus;
-		added: boolean;
-		edited: boolean;
-	}
-
-	const rows = $derived.by<Row[]>(() => {
-		if (!data) return [];
-		const source = hypoOn ? hypoAssignments : baseAssignments;
-		const results = (hypo ?? real).assignments;
-		const addedIds = new Set(additions.map((a) => a.id));
-		const categoryName = new Map(data.categories.map((c) => [c.id, c.name]));
-		const list: Row[] = source.map((calc) => {
-			const sv = svById.get(calc.id) ?? null;
-			return {
-				id: calc.id,
-				name: calc.name,
-				category: sv?.category ?? (calc.categoryId ? (categoryName.get(calc.categoryId) ?? null) : null),
-				due: sv?.due_date ?? null,
-				sv,
-				calc,
-				status: results[calc.id]?.status ?? 'ungraded',
-				added: hypoOn && addedIds.has(calc.id),
-				edited: hypoOn && edits[calc.id] !== undefined
-			};
-		});
-		const added = list.filter((r) => r.added);
-		const rest = list
-			.filter((r) => !r.added)
-			.sort((a, b) => {
-				if (a.due && b.due) return b.due.localeCompare(a.due);
-				if (a.due) return -1;
-				if (b.due) return 1;
-				return 0;
-			});
-		return [...added.reverse(), ...rest];
-	});
-
-	function matchesFilter(r: Row, f: Filter): boolean {
-		switch (f) {
-			case 'missing':
-				return r.calc.isMissing;
-			case 'graded':
-				return !r.calc.isMissing && (r.status === 'counted' || r.status === 'dropped');
-			case 'ungraded':
-				return r.status === 'ungraded' && !r.calc.isMissing;
-			default:
-				return true;
-		}
-	}
-
-	const visibleRows = $derived(rows.filter((r) => matchesFilter(r, filter)));
-
-	function isDropped(r: Row): boolean {
-		return hypoOn ? r.status === 'dropped' : (r.sv?.is_dropped ?? false);
-	}
-
-	// ---- Hypothetical edits ----
-
-	function parseNum(raw: string): number | null | undefined {
-		const t = raw.trim();
-		if (t === '') return null;
-		const n = Number(t);
-		return Number.isFinite(n) && n >= 0 ? n : undefined;
-	}
-
-	function patchEdit(id: string, patch: HypotheticalEdit) {
-		const base = baseById.get(id);
-		if (!base) return;
-		const next: HypotheticalEdit = { ...edits[id], ...patch };
-		if (next.earned !== undefined && next.earned === base.pointsEarned) delete next.earned;
-		if (next.possible !== undefined && next.possible === base.pointsPossible) delete next.possible;
-		if (next.excused !== undefined && next.excused === base.isExcused) delete next.excused;
-		if (next.missing !== undefined && next.missing === base.isMissing) delete next.missing;
-		if (Object.keys(next).length === 0) {
-			const { [id]: _removed, ...rest } = edits;
-			edits = rest;
-		} else {
-			edits = { ...edits, [id]: next };
-		}
-	}
-
-	function onEarned(r: Row, raw: string) {
-		const value = parseNum(raw);
-		if (value === undefined) return;
-		if (r.added) {
-			const item = additions.find((a) => a.id === r.id);
-			if (item) item.earned = value ?? 0;
-		} else {
-			patchEdit(r.id, { earned: value });
-		}
-	}
-
-	function onPossible(r: Row, raw: string) {
-		const value = parseNum(raw);
-		if (value === undefined) return;
-		if (r.added) {
-			const item = additions.find((a) => a.id === r.id);
-			if (item) item.possible = value ?? 0;
-		} else {
-			patchEdit(r.id, { possible: value });
-		}
-	}
-
-	function toggleExcused(r: Row) {
-		patchEdit(r.id, { excused: !r.calc.isExcused });
-		announceResult(`${assignmentTitle(r.name)} ${!r.calc.isExcused ? 'excused' : 'no longer excused'}.`);
-	}
-
-	function toggleMissing(r: Row) {
-		patchEdit(r.id, { missing: !r.calc.isMissing });
-		announceResult(`${assignmentTitle(r.name)} ${!r.calc.isMissing ? 'marked missing' : 'no longer missing'}.`);
-	}
-
-	function deleteAdded(r: Row) {
-		additions = additions.filter((a) => a.id !== r.id);
-		announceResult(`Removed ${assignmentTitle(r.name)}.`);
-	}
 
 	function resultSentence(): string {
-		if (!hypo || hypo.percent === null) return 'No hypothetical grade yet.';
-		const d = delta === null ? '' : `, ${formatDelta(delta)} points from your real grade`;
-		return `Hypothetical grade ${formatPercent(hypo.percent)}${d}.`;
+		if (!whatIf.changed) return 'Showing your StudentVUE grades.';
+		// With blurring on, screen readers get grades only once revealed (DESIGN.md §9).
+		if (privacyStore.blurGrades) return `${whatIfLabel(whatIf.uncertain)} updated.`;
+		const h = whatIf.hypothetical;
+		if (h.percent === null) return 'No what-if grade yet.';
+		const change = deltaText(whatIf.delta);
+		return `${whatIfLabel(whatIf.uncertain)} ${gradeText(h.percent, h.letter)}${change ? `, ${change}` : ''}.`;
 	}
 
 	function announceResult(prefix = '') {
 		announcement = `${prefix} ${resultSentence()}`.trim();
 	}
 
-	function resetHypothetical(announce = true) {
+	/** Clears the what-if without Undo (class or grading period changed). */
+	function clearWhatIf() {
+		whatIfScope++;
 		edits = {};
 		additions = [];
-		addError = null;
-		newName = '';
-		newEarned = '';
-		newPossible = '';
-		newExtra = false;
-		if (announce) announcement = 'Hypothetical changes reset to your real StudentVUE grades.';
+	}
+
+	function patchWhatIf(id: string, patch: HypotheticalEdit) {
+		const added = additions.find((a) => a.id === id);
+		if (added) {
+			const next: HypotheticalAddition = { ...added };
+			if (patch.earned !== undefined) next.earned = patch.earned ?? 0;
+			if (patch.possible !== undefined) next.possible = patch.possible ?? 0;
+			additions = additions.map((a) => (a.id === id ? next : a));
+			return;
+		}
+		const base = baseById.get(id);
+		if (!base) return;
+		edits = withEdit(edits, id, mergeEdit(base, edits[id], patch));
+	}
+
+	function nameOf(id: string): string {
+		return assignmentTitle(additions.find((a) => a.id === id)?.name ?? baseById.get(id)?.name);
+	}
+
+	/** Removes an edit or an added assignment at once, with Undo (#10). */
+	function removeWhatIf(id: string) {
+		const scope = whatIfScope;
+		const name = nameOf(id);
+		const added = removeAddition(additions, id);
+		if (added.removed) {
+			const item = added.removed;
+			additions = added.additions;
+			announceResult(`Removed ${name}.`);
+			uiStore.showToast({
+				message: 'Removed.',
+				undoLabel: 'Undo',
+				onUndo: () => {
+					if (scope !== whatIfScope) return;
+					additions = restoreAddition(additions, item, added.index);
+					announceResult(`Restored ${name}.`);
+				}
+			});
+			return;
+		}
+		const edit = removeEdit(edits, id);
+		if (!edit.removed) return;
+		const saved = edit.removed;
+		edits = edit.edits;
+		announceResult(`Edit to ${name} removed.`);
+		uiStore.showToast({
+			message: 'Edit removed.',
+			undoLabel: 'Undo',
+			onUndo: () => {
+				if (scope !== whatIfScope) return;
+				edits = withEdit(edits, id, saved);
+				announceResult(`Edit to ${name} restored.`);
+			}
+		});
+	}
+
+	function resetAll() {
+		const scope = whatIfScope;
+		const { next, saved } = resetWhatIf({ edits, additions });
+		edits = next.edits;
+		additions = next.additions;
+		announcement = 'What-if reset. Showing your StudentVUE grades.';
+		if (!saved) return;
+		uiStore.showToast({
+			message: 'Reset.',
+			undoLabel: 'Undo',
+			onUndo: () => {
+				if (scope !== whatIfScope) return;
+				edits = saved.edits;
+				additions = saved.additions;
+				announceResult('What-if restored.');
+			}
+		});
 	}
 
 	function toggleHypo() {
 		hypoOn = !hypoOn;
 		announcement = hypoOn
 			? 'Hypothetical mode on. Your real grades are not changed.'
-			: 'Hypothetical mode off. Showing your real grades.';
+			: 'Hypothetical mode off. Showing your StudentVUE grades.';
 	}
 
-	function addHypothetical(event: SubmitEvent) {
-		event.preventDefault();
-		const earned = parseNum(newEarned);
-		const possible = parseNum(newPossible);
-		if (earned === undefined || earned === null) {
-			addError = 'Enter the points earned as a number, 0 or more.';
-			return;
+	function addWhatIf(a: Omit<HypotheticalAddition, 'id'>): string {
+		const id = `hypothetical-${nextAddedId++}`;
+		additions = [...additions, { ...a, id }];
+		announceResult(`Added ${a.name}.`);
+		return id;
+	}
+
+	function tryTarget(t: TryTarget) {
+		if (t.kind === 'existing') {
+			patchWhatIf(t.id, { earned: t.earned, possible: t.possible, excused: false, missing: false });
+			announceResult(`Tried ${nameOf(t.id)}.`);
+		} else {
+			addWhatIf({
+				name: 'Hypothetical assignment',
+				categoryId: t.categoryId,
+				earned: t.earned,
+				possible: t.possible,
+				isExtraCredit: false
+			});
 		}
-		if (possible === undefined || possible === null || (possible === 0 && !newExtra)) {
-			addError = 'Enter the points possible as a number above 0.';
-			return;
-		}
-		if (data && data.categories.length > 0 && !newCategory) {
-			addError = 'Choose a category.';
-			return;
-		}
-		addError = null;
-		const name = newName.trim() || 'Hypothetical assignment';
-		additions = [
-			...additions,
-			{
-				id: `hypothetical-${nextAddedId++}`,
-				name,
-				categoryId: newCategory || null,
-				earned,
-				possible,
-				isExtraCredit: newExtra
-			}
-		];
-		newName = '';
-		newEarned = '';
-		newPossible = '';
-		newExtra = false;
-		announceResult(`Added ${name}.`);
 	}
 
 	// ---- Tabs (arrow-key roving focus) ----
 
 	function selectTab(id: TabId) {
 		tab = id;
-		rememberTab(courseId, id);
+		saveClassTab(courseId, id);
+		rememberTab(id);
 	}
 
 	function onTabKey(event: KeyboardEvent, index: number) {
@@ -602,22 +617,6 @@
 		document.getElementById(`tab-${tabs[next].id}`)?.focus();
 	}
 
-	function scoreText(r: Row): string {
-		const sv = r.sv;
-		const earned = r.calc.pointsEarned;
-		const possible = r.calc.pointsPossible;
-		if (r.calc.isMissing && !r.edited) return `0 / ${formatPoints(possible)}`;
-		if (earned === null && sv?.score && !r.edited) return sv.score;
-		return `${formatPoints(earned)} / ${formatPoints(possible)}`;
-	}
-
-	function rowPercent(r: Row): string | null {
-		if (r.status !== 'counted' && r.status !== 'dropped') return null;
-		const result = (hypo ?? real).assignments[r.id];
-		if (!result || result.possible <= 0) return null;
-		return formatPercent((result.earned / result.possible) * 100, 1);
-	}
-
 	const periodGroups = $derived.by(() => {
 		const groups = new Map<string, NonNullable<typeof data>['periods']>();
 		for (const p of data?.periods ?? []) {
@@ -626,6 +625,151 @@
 		}
 		return [...groups.entries()];
 	});
+
+	const cachedAnnouncements = $derived.by(() => {
+		void classroomStore.syncVersion;
+		if (!classroomId) return [];
+		return classroomStore.cached<AnnouncementsResponse>(announcementsKey(classroomId))?.value?.announcements ?? [];
+	});
+
+	const classInfo = $derived(
+		extractClassInfo({
+			detail: data,
+			course: gcCourse ?? svCourseRow,
+			announcements: cachedAnnouncements
+		})
+	);
+
+	const categoryOptions = $derived([
+		{ value: 'all', label: 'All categories' },
+		...(data?.categories ?? []).map((c) => ({ value: c.id, label: c.name }))
+	]);
+
+	// ---- Test votes (optimistic) ----
+	let testSignalOverrides = $state<Record<string, GradeTestSignal>>({});
+	const mergedTestSignals = $derived({ ...(data?.test_signals ?? {}), ...testSignalOverrides });
+
+	async function handleVoteTest(itemId: string, vote: -1 | 1) {
+		const previous = mergedTestSignals[itemId];
+		const base: GradeTestSignal = previous ?? {
+			is_test: false,
+			base_is_test: false,
+			modal_mode: 'ask_is_test',
+			user_vote: null,
+			category_match: false
+		};
+		testSignalOverrides = { ...testSignalOverrides, [itemId]: { ...base, is_test: vote === 1, user_vote: vote } };
+		try {
+			await voteTestItem(itemId, vote);
+			void todayStore.load(true);
+		} catch (err) {
+			if (await redirectIfUnauthorized(err)) return;
+			const next = { ...testSignalOverrides };
+			if (previous) next[itemId] = previous;
+			else delete next[itemId];
+			testSignalOverrides = next;
+			uiStore.showToast({ message: errorMessage(err, "Couldn't save your answer. Try again.") });
+		}
+	}
+
+	// ---- Desktop top bar grade: shown once the class header scrolls under the top bar ----
+	let heroEl = $state<HTMLElement | null>(null);
+	let heroVisible = $state(true);
+
+	$effect(() => {
+		const el = heroEl;
+		if (!el || tab !== 'grades' || !data || typeof window === 'undefined') {
+			heroVisible = true;
+			return;
+		}
+		const desktop = window.matchMedia('(min-width: 768px)');
+		const topbar = Math.round(document.querySelector('.topbar')?.getBoundingClientRect().height || 60);
+		let io: IntersectionObserver | null = null;
+
+		const syncObserver = () => {
+			if (io) {
+				io.disconnect();
+				io = null;
+			}
+			if (!desktop.matches) {
+				heroVisible = true;
+				return;
+			}
+			io = new IntersectionObserver(
+				([entry]) => {
+					heroVisible = entry.isIntersecting;
+				},
+				{ rootMargin: `-${topbar}px 0px 0px 0px` }
+			);
+			io.observe(el);
+		};
+
+		syncObserver();
+		desktop.addEventListener('change', syncObserver);
+		return () => {
+			desktop.removeEventListener('change', syncObserver);
+			io?.disconnect();
+		};
+	});
+
+	$effect(() => {
+		if (heroVisible || !data || tab !== 'grades') {
+			uiStore.pinnedGrade = null;
+			return;
+		}
+		const hypo = hypoOn && whatIf.changed;
+		const delta = hypo && whatIf.delta !== null ? whatIf.delta : null;
+		uiStore.pinnedGrade = {
+			letter: (hypo ? whatIf.hypothetical.letter : official.mark) ?? '',
+			percent: formatPercent(hypo ? whatIf.hypothetical.percent : official.percent, 1),
+			delta: delta !== null ? deltaText(delta) : null,
+			deltaSign: delta !== null && delta > 0.005 ? 'up' : delta !== null && delta < -0.005 ? 'down' : 'flat',
+			hypothetical: hypo,
+			accent: resolveClassColorVar(courseId, data.class_name, privacyStore.classColors)
+		};
+	});
+
+	onMount(() => () => {
+		uiStore.pinnedGrade = null;
+	});
+
+	/** Same dated series, with the student's what-if edits applied; only when something changed. */
+	const hypoSeries = $derived.by(() => {
+		if (!data || !hypoOn || !whatIf.changed) return null;
+		const edited = data.assignments.map((a) => {
+			const e = edits[a.gradebook_id];
+			if (!e) return a;
+			return {
+				...a,
+				points_earned: e.earned !== undefined ? e.earned : a.points_earned,
+				points_possible: e.possible !== undefined ? e.possible : a.points_possible,
+				is_excused: e.excused ?? a.is_excused,
+				is_missing: e.missing ?? a.is_missing
+			};
+		});
+		const series = buildGradeTrend({
+			categories: data.categories,
+			assignments: edited,
+			isWeightingOn: data.is_weighting_on,
+			percentageRoundingOn: data.percentage_rounding_on,
+			percentageRoundingPlaces: data.percentage_rounding_places,
+			uncertain: whatIf.uncertain
+		});
+		return series.points.length >= 2 ? series : null;
+	});
+
+	const trendSeries = $derived(
+		data
+			? buildGradeTrend({
+					categories: data.categories,
+					assignments: data.assignments,
+					isWeightingOn: data.is_weighting_on,
+					percentageRoundingOn: data.percentage_rounding_on,
+					percentageRoundingPlaces: data.percentage_rounding_places,
+					uncertain: whatIf.uncertain
+				})
+			: null
+	);
 </script>
 
 <svelte:head>
@@ -655,7 +799,7 @@
 {/snippet}
 
 {#snippet devBar()}
-	{#if authStore.user?.is_dev === true}
+	{#if authStore.user?.is_dev === true && !uiStore.hideDevButtons}
 		<div class="dev-tools">
 			<div class="dev-row" role="group" aria-label="Dev tools">
 				<button type="button" class="btn btn-dev btn-sm" disabled={devBusy} onclick={runAssignmentMatch}>
@@ -740,7 +884,7 @@
 
 
 {#if loading && !data && !gcCourse}
-	<p class="type-body muted" role="status">Loading your class…</p>
+	<Skeleton variant="detail" count={6} label="Loading class" />
 {:else if notFound}
 	<section class="card empty">
 		<h1 class="type-headline">Class not found</h1>
@@ -760,11 +904,14 @@
 	</section>
 {:else if gcCourse}
 	{@const meta = [gcCourse.teacher, gcCourse.room ? `Room ${gcCourse.room}` : null].filter(Boolean).join(' · ')}
-	<div class="class-head" style:--accent={accentVar(gcCourse.name)}>
+	{@const accent = resolveClassColorVar(gcCourse.id, gcCourse.name, privacyStore.classColors)}
+	<div class="class-head" style:--accent={accent}>
 		<div class="title-block">
 			<div class="title-line">
 				<span class="title-dot" aria-hidden="true"></span>
-				<h1 class="type-headline">{gcCourse.name}</h1>
+				<h1 class="type-headline" style="view-transition-name: {classTitleTransitionName(gcCourse.id)}">
+					{gcCourse.name}
+				</h1>
 			</div>
 		</div>
 	</div>
@@ -772,40 +919,50 @@
 		<p class="type-body-sm muted meta-line">{meta}</p>
 	{/if}
 
+	<ClassInfoPanel info={classInfo} />
+
 	{@render devBar()}
-	{@render tabList(accentVar(gcCourse.name))}
+	{@render tabList(accent)}
 	{@render classroomPanels()}
 {:else if data}
-	{@const meta = [data.teacher, data.room ? `Room ${data.room}` : null].filter(Boolean).join(' · ')}
-	<div class="class-head" class:hypo-active={showHypo} style:--accent={accentVar(data.class_name)}>
+	{@const meta = [
+		svCourseRow?.period ? `Period ${svCourseRow.period}` : null,
+		data.teacher,
+		data.room ? `Room ${data.room}` : null
+	]
+		.filter(Boolean)
+		.join(' · ')}
+	{@const accent = resolveClassColorVar(courseId, data.class_name, privacyStore.classColors)}
+	{@const officialText = gradeText(official.percent, official.mark)}
+	{@const headDelta = whatIf.changed ? deltaText(whatIf.delta) : null}
+	{@const hypoHero = hypoOn && whatIf.changed && whatIf.hypothetical.percent !== null}
+	{@const heroText = hypoHero ? gradeText(whatIf.hypothetical.percent, whatIf.hypothetical.letter) : officialText}
+	{@const headSign =
+		whatIf.delta === null || Math.abs(whatIf.delta) < 0.005 ? 'flat' : whatIf.delta > 0 ? 'up' : 'down'}
+	<!-- Class header: name, the authoritative StudentVUE grade, and the live what-if change. -->
+	<div bind:this={heroEl} class="class-head" class:hypo-active={whatIf.changed} style:--accent={accent}>
 		<div class="title-block">
 			<div class="title-line">
 				<span class="title-dot" aria-hidden="true"></span>
-				<h1 class="type-headline">{data.class_name}</h1>
+				<h1 class="type-headline" style="view-transition-name: {classTitleTransitionName(courseId)}">
+					{data.class_name}
+				</h1>
 			</div>
 		</div>
 
-		<div class="overall-inline">
-			{#if showHypo && hypo}
-				<span class="overall-label">Hypothetical</span>
-				<span class="overall-val tabular-nums">
-					{formatPercent(hypo.percent, 1)}{hypo.letter ? ` · ${hypo.letter}` : ''}
-				</span>
-				{#if delta !== null}
-					<span class={['delta-pill tabular-nums', delta < 0 ? 'delta-neg' : 'delta-pos']}>
-						{formatDelta(delta)}
+		<div class="overall-block">
+			<div class="overall-inline">
+				<GradeValue value={heroText} ariaLabel="Reveal grade" class="overall-val tabular-nums" />
+				{#if headDelta}
+					<span class="head-delta tabular-nums {headSign}">
+						<span class="sr-only">{whatIfLabel(whatIf.uncertain)} change</span>
+						<GradeValue value={headDelta} ariaLabel="Reveal what-if change" />
 					</span>
 				{/if}
-			{:else}
-				<span class="overall-label">Overall</span>
-				<span class="overall-val tabular-nums">
-					{#if data.percent !== null}
-						{formatPercent(data.percent, 1)}{data.mark ? ` · ${data.mark}` : ''}
-					{:else if data.mark}
-						{data.mark}
-					{:else}
-						—
-					{/if}
+			</div>
+			{#if hypoHero}
+				<span class="real-note tabular-nums">
+					Real: <GradeValue value={officialText} ariaLabel="Reveal real grade" />
 				</span>
 			{/if}
 		</div>
@@ -814,337 +971,179 @@
 		<p class="type-body-sm muted meta-line">{meta}</p>
 	{/if}
 
+	<ClassInfoPanel info={classInfo} />
+
 	{@render devBar()}
-	{@render tabList(accentVar(data.class_name))}
+	{@render tabList(accent)}
 
 	{@render classroomPanels()}
 
-	<div role="tabpanel" id="panel-grades" aria-labelledby="tab-grades" hidden={tab !== 'grades'} class="panel stack" style:--accent={accentVar(data.class_name)}>
-		<!-- Compact Stitch toolbar: term, filter, and Hypothetical switch -->
-		<div class="grades-toolbar">
-			<div class="toolbar-left">
-				{#if data.periods.length > 1}
-					<select
-						id="period"
-						aria-label="Grading period"
-						class="select period-select"
-						value={periodChoice ?? data.active_period_gu}
-						disabled={loading}
-						onchange={(e) => changePeriod(e.currentTarget.value)}
-					>
-						{#each periodGroups as [group, periods] (group)}
-							{#if group && periodGroups.length > 1}
-								<optgroup label={group}>
-									{#each periods as p (p.period_gu)}
-										<option value={p.period_gu}>{p.name}</option>
-									{/each}
-								</optgroup>
-							{:else}
-								{#each periods as p (p.period_gu)}
-									<option value={p.period_gu}>{p.name}</option>
-								{/each}
-							{/if}
-						{/each}
-					</select>
-				{/if}
+	<div
+		role="tabpanel"
+		id="panel-grades"
+		aria-labelledby="tab-grades"
+		hidden={tab !== 'grades'}
+		class="panel stack"
+		style:--accent={accent}
+	>
+		<!-- Classroom offer beside missing work (#46); desktop only, and only while Classroom isn't connected. -->
+		<ContextualPrompt
+			only="classroom"
+			facts={{
+				mingaConnected: null,
+				flextime: null,
+				classroomConnected: classroomStore.connected ? true : classroomStore.notConnected ? false : null,
+				studentVueClasses: studentVueStore.courses.filter((c) => c.source === 'sv').length,
+				missingCount: data.assignments.filter((a) => a.is_missing).length
+			}}
+		/>
 
-				<FilterMenu label="Filter assignments" group="Status" options={filters} bind:value={filter} />
-
-				{#if matching}
-					<SuggestionsButton
-						focusAfter="asg-h"
-						suggestions={matching.suggestions}
-						onConfirm={(s) => resolveSuggestion(s, 'confirm')}
-						onReject={(s) => resolveSuggestion(s, 'reject')}
-					/>
-				{/if}
-			</div>
-
-			{#if canHypo}
-				<div class="hypo-switch-wrap">
-					{#if hypoOn && changed}
-						<button type="button" class="btn btn-secondary btn-sm reset-btn" onclick={() => resetHypothetical()}>
-							Reset
-						</button>
-					{/if}
-					<button
-						id="hypothetical-toggle"
-						type="button"
-						role="switch"
-						aria-checked={hypoOn}
-						aria-label="Hypothetical mode"
-						class="switch"
-						class:on={hypoOn}
-						onclick={toggleHypo}
-					>
-						<span class="switch-knob" aria-hidden="true"></span>
-					</button>
-					<label for="hypothetical-toggle" class="switch-label">Hypothetical</label>
-				</div>
-			{/if}
-		</div>
-
-		{#if hypoOn}
-			<p class="type-body-sm muted hypo-hint">
-				What-if only. Your real grade stays {formatPercent(data.percent, 1)}.
-			</p>
+		{#if trendSeries}
+			<GradeTrend
+				series={trendSeries}
+				{courseId}
+				className={data.class_name}
+				categories={data.categories}
+				assignments={data.assignments}
+				isWeightingOn={data.is_weighting_on}
+				{hypoSeries}
+				percentageRoundingOn={data.percentage_rounding_on}
+				percentageRoundingPlaces={data.percentage_rounding_places}
+			/>
 		{/if}
 
-		<!-- Categories -->
-		{#if categoryRows.length > 0}
-			<section class="card list-section" aria-labelledby="cats-h">
-				<header class="list-section-head">
-					<h2 id="cats-h" class="type-subtitle">Categories</h2>
-				</header>
-				<div class="cats-wrap">
-					<table class="cats">
-					<thead>
-						<tr>
-							<th scope="col">Category</th>
-							{#if data.is_weighting_on}<th scope="col" class="num wide">Weight</th>{/if}
-							<th scope="col" class="num wide">Points</th>
-							<th scope="col" class="num">Percent</th>
-							{#if showHypo}<th scope="col" class="num">What-if</th>{/if}
-						</tr>
-					</thead>
-					<tbody>
-						{#each categoryRows as c (c.id)}
-							{@const weight = data.is_weighting_on && c.weight !== null ? formatPercent(c.weight, 1) : null}
-							{@const points = `${formatPoints(c.earned)} / ${formatPoints(c.possible)}`}
-							<tr>
-								<th scope="row">
-									{c.name}
-									<!-- Phones fold the Weight and Points columns in here. -->
-									<span class="sub narrow muted tabular-nums">
-										{weight ? `${weight} of grade · ` : ''}{points}
-									</span>
-									{#if c.dropScores > 0}
-										<span class="sub muted">Drops lowest {c.dropScores}</span>
+		<GradesTable
+			{data}
+			{whatIf}
+			edits={activeEdits}
+			additions={activeAdditions}
+			{hypoOn}
+			{filter}
+			{courseId}
+			{searchQuery}
+			{categoryFilter}
+			testSignals={mergedTestSignals}
+			onVoteTest={handleVoteTest}
+			onClearFilters={() => {
+				filter = 'all';
+				searchQuery = '';
+				categoryFilter = 'all';
+			}}
+			{classroomLinks}
+			onPatch={patchWhatIf}
+			onRemove={removeWhatIf}
+			onAdd={addWhatIf}
+			onCommit={() => announceResult()}
+		>
+			{#snippet between()}
+				{#if data}
+					<!-- Grading period, filter and suggestions. -->
+					<div class="grades-toolbar">
+						{#if data.periods.length > 1}
+							<select
+								id="period"
+								aria-label="Grading period"
+								class="select period-select"
+								value={periodChoice ?? data.active_period_gu}
+								disabled={loading || periodSwitching}
+								aria-busy={periodSwitching}
+								onchange={(e) => changePeriod(e.currentTarget.value)}
+							>
+								{#each periodGroups as [group, periods] (group)}
+									{#if group && periodGroups.length > 1}
+										<optgroup label={group}>
+											{#each periods as p (p.period_gu)}
+												<option value={p.period_gu}>{p.name}</option>
+											{/each}
+										</optgroup>
+									{:else}
+										{#each periods as p (p.period_gu)}
+											<option value={p.period_gu}>{p.name}</option>
+										{/each}
 									{/if}
-								</th>
-								{#if data.is_weighting_on}
-									<td class="num wide tabular-nums">{weight ?? '—'}</td>
-								{/if}
-								<td class="num wide tabular-nums">{points}</td>
-								<td class="num">
-									<span class="pct-cell">
-										{#if c.percent !== null}
-											<span class="bar" aria-hidden="true">
-												<span class="fill" style:width={`${Math.max(0, Math.min(100, c.percent))}%`}></span>
-											</span>
-										{/if}
-										<span class="pct-value tabular-nums">{formatPercent(c.percent)}</span>
-									</span>
-								</td>
-								{#if showHypo}
-									<td class="num" class:changed={c.differs}>
-										<span class="tabular-nums">{formatPercent(c.hypoPercent)}</span>
-										<span class="sub tabular-nums muted">
-											{formatPoints(c.hypoEarned)} / {formatPoints(c.hypoPossible)}
-										</span>
-									</td>
-								{/if}
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-				</div>
-			</section>
-		{/if}
-
-		<!-- Add hypothetical assignment -->
-		{#if hypoOn}
-			<form class="card add-form" onsubmit={addHypothetical} aria-labelledby="add-h" novalidate>
-				<h2 id="add-h" class="type-subtitle">Add a what-if assignment</h2>
-				<div class="add-grid">
-					<div class="field full">
-						<label class="field-label" for="new-name">Name</label>
-						<input id="new-name" class="input" type="text" placeholder="Final exam" bind:value={newName} />
-					</div>
-					{#if data.categories.length > 0}
-						<div class="field full">
-							<label class="field-label" for="new-cat">Category</label>
-							<select id="new-cat" class="select" bind:value={newCategory}>
-								{#each data.categories as c (c.id)}
-									<option value={c.id}>{c.name}</option>
 								{/each}
 							</select>
-						</div>
-					{/if}
-					<div class="field">
-						<label class="field-label" for="new-earned">Points earned</label>
-						<input
-							id="new-earned"
-							class="input"
-							type="number"
-							inputmode="decimal"
-							min="0"
-							step="any"
-							aria-invalid={addError ? 'true' : undefined}
-							aria-describedby={addError ? 'add-error' : undefined}
-							bind:value={newEarned}
-						/>
-					</div>
-					<div class="field">
-						<label class="field-label" for="new-possible">Points possible</label>
-						<input
-							id="new-possible"
-							class="input"
-							type="number"
-							inputmode="decimal"
-							min="0"
-							step="any"
-							aria-invalid={addError ? 'true' : undefined}
-							aria-describedby={addError ? 'add-error' : undefined}
-							bind:value={newPossible}
-						/>
-					</div>
-				</div>
-				<label class="check-row">
-					<input type="checkbox" bind:checked={newExtra} />
-					<span>Extra credit</span>
-				</label>
-				{#if addError}
-					<div id="add-error" class="alert-error" role="alert">{addError}</div>
-				{/if}
-				<div><button type="submit" class="btn btn-primary">Add assignment</button></div>
-			</form>
-		{/if}
-
-		<!-- Assignments -->
-		<section class="card list-section" aria-labelledby="asg-h">
-			<header class="list-section-head">
-				<h2 id="asg-h" class="type-subtitle" tabindex="-1">Assignments</h2>
-				{#if filter !== 'all'}
-					<span class="type-label-md muted tabular-nums" role="status">
-						{visibleRows.length} of {rows.length}
-					</span>
-				{/if}
-			</header>
-
-			{#if rows.length === 0}
-				<div class="empty">
-					<p class="type-body muted">No assignments this grading period yet.</p>
-				</div>
-			{:else if visibleRows.length === 0}
-				<p class="type-body muted">No {filter} assignments.</p>
-			{:else}
-				<ul class="asg-list">
-					{#each visibleRows as r (r.id)}
-						<li class="asg" class:is-added={r.added} class:is-edited={r.edited}>
-							<div class="asg-main">
-								<p class="asg-name">{assignmentTitle(r.name)}</p>
-								{#if r.category || r.due}
-									<p class="asg-meta type-body-sm muted">
-										{[r.category, r.due ? `Due ${formatDate(r.due)}` : null].filter(Boolean).join(' · ')}
-									</p>
-								{/if}
-								<div class="badges">
-									{#if r.added}<span class="badge badge-primary">Hypothetical</span>{/if}
-									{#if r.edited}<span class="badge badge-primary">Edited</span>{/if}
-									{#if r.calc.isMissing}<span class="badge badge-error">Missing</span>{/if}
-									{#if r.sv?.is_late}<span class="badge">Late{r.sv.penalty_pct ? ` −${formatPoints(r.sv.penalty_pct)}%` : ''}</span>{/if}
-									{#if r.calc.isExcused}<span class="badge">Excused</span>{/if}
-									{#if isDropped(r)}<span class="badge">Dropped</span>{/if}
-									{#if r.calc.isExtraCredit}<span class="badge">Extra credit</span>{/if}
-									{#if !r.calc.isForGrading}<span class="badge">Not for grading</span>{/if}
-								</div>
-								{#each classroomLinks.get(r.id) ?? [] as link (`${link.gc_course_id}/${link.gc_coursework_id}`)}
-									<a
-										class="classroom-link"
-										href={`/classes/${encodeURIComponent(link.gc_course_id)}/assignments/${encodeURIComponent(link.gc_coursework_id)}`}
-									>
-										<span class="badge">Classroom<span class="sr-only">: {assignmentTitle(r.name)}</span></span>
-									</a>
-								{/each}
-								{#if r.sv?.notes}
-									<p class="note type-body-sm"><span class="muted">Teacher note:</span> {r.sv.notes}</p>
-								{/if}
-							</div>
-
-							{#if hypoOn}
-								<div class="edit">
-									<div class="pair">
-										<div class="field">
-											<label class="field-label" for={`e-${r.id}`}>Earned<span class="sr-only"> for {assignmentTitle(r.name)}</span></label>
-											<input
-												id={`e-${r.id}`}
-												class="input num-input"
-												type="number"
-												inputmode="decimal"
-												min="0"
-												step="any"
-												value={r.calc.pointsEarned ?? ''}
-												oninput={(e) => onEarned(r, e.currentTarget.value)}
-												onchange={() => announceResult()}
-											/>
-										</div>
-										<span class="slash" aria-hidden="true">/</span>
-										<div class="field">
-											<label class="field-label" for={`p-${r.id}`}>Possible<span class="sr-only"> for {assignmentTitle(r.name)}</span></label>
-											<input
-												id={`p-${r.id}`}
-												class="input num-input"
-												type="number"
-												inputmode="decimal"
-												min="0"
-												step="any"
-												value={r.calc.pointsPossible ?? ''}
-												oninput={(e) => onPossible(r, e.currentTarget.value)}
-												onchange={() => announceResult()}
-											/>
-										</div>
-									</div>
-									<div class="toggles">
-										{#if r.added}
-											<button type="button" class="btn btn-danger btn-sm" onclick={() => deleteAdded(r)}>
-												Delete<span class="sr-only"> {assignmentTitle(r.name)}</span>
-											</button>
-										{:else}
-											<button
-												type="button"
-												class="chip"
-												aria-pressed={r.calc.isExcused}
-												onclick={() => toggleExcused(r)}
-											>
-												Excused<span class="sr-only">: {assignmentTitle(r.name)}</span>
-											</button>
-											<button
-												type="button"
-												class="chip"
-												aria-pressed={r.calc.isMissing}
-												onclick={() => toggleMissing(r)}
-											>
-												Missing<span class="sr-only">: {assignmentTitle(r.name)}</span>
-											</button>
-										{/if}
-									</div>
-								</div>
-							{:else}
-								<div class="score">
-									<span
-										class="score-main tabular-nums"
-										class:missing={r.calc.isMissing}
-										class:dropped={isDropped(r)}
-									>
-										{scoreText(r)}
-									</span>
-									{#if rowPercent(r)}
-										<span class="score-pct tabular-nums muted">{rowPercent(r)}</span>
-									{/if}
-								</div>
+							{#if periodSwitching}
+								<span class="type-body-sm muted" role="status">Loading grading period…</span>
+							{:else if periodError}
+								<span class="type-body-sm" style="color: var(--color-error)" role="alert">{periodError}</span>
 							{/if}
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</section>
+						{/if}
+
+						<input
+							type="search"
+							class="input search-input"
+							placeholder="Search assignments"
+							aria-label="Search assignments"
+							bind:value={searchQuery}
+						/>
+
+						<FilterMenu
+							label="Filter assignments"
+							sections={[
+								{ group: 'Status', options: filters, value: filter, onSelect: (v) => (filter = v as Filter) },
+								...(data.categories.length > 1
+									? [{ group: 'Category', options: categoryOptions, value: categoryFilter, onSelect: (v: string) => (categoryFilter = v) }]
+									: [])
+							]}
+						/>
+
+						{#if matching}
+							<SuggestionsButton
+								focusAfter="asg-h"
+								suggestions={matching.suggestions}
+								onConfirm={(s) => resolveSuggestion(s, 'confirm')}
+								onReject={(s) => resolveSuggestion(s, 'reject')}
+							/>
+						{/if}
+
+						{#if canWhatIf}
+							<div class="hypo-switch-wrap">
+								<button
+									id="hypothetical-toggle"
+									type="button"
+									role="switch"
+									aria-checked={hypoOn}
+									aria-label="Hypothetical mode"
+									class="switch"
+									class:on={hypoOn}
+									onclick={toggleHypo}
+								>
+									<span class="switch-knob" aria-hidden="true"></span>
+								</button>
+								<label for="hypothetical-toggle" class="switch-label">Hypothetical</label>
+							</div>
+						{/if}
+					</div>
+				{/if}
+
+				{#if canWhatIf && hypoOn}
+					<WhatIfBar
+						{official}
+						{hypothetical}
+						delta={whatIf.delta}
+						uncertain={whatIf.uncertain}
+						{notice}
+						{pulseKey}
+						onReset={resetAll}
+					/>
+					<TargetGradeSolver
+						categories={calcCategories}
+						assignments={currentAssignments}
+						options={calcOptions}
+						check={whatIf.check}
+						{addedIds}
+						onTry={tryTarget}
+					/>
+				{/if}
+			{/snippet}
+		</GradesTable>
 	</div>
 {/if}
 
 <style>
-	/* Mobile & tablet: pin title + live grade directly beneath the sticky topbar
-	   so hypothetical edits stay visible without scrolling back up. */
+	/* Phones and tablets: the title and live grade pin under the top bar, so what-if edits stay
+	   visible without scrolling back up. */
 	.class-head {
 		position: sticky;
 		top: var(--topbar-h);
@@ -1174,7 +1173,7 @@
 	.title-line {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: var(--space-sm);
 		min-width: 0;
 	}
 
@@ -1209,31 +1208,57 @@
 	.overall-inline {
 		display: flex;
 		align-items: baseline;
-		gap: 6px;
+		gap: var(--space-sm);
 		flex-shrink: 0;
 	}
 
-	.overall-label {
-		font-size: 11px;
-		font-weight: 500;
-		color: var(--color-on-surface-variant);
-	}
-
-	.overall-val {
+	.overall-inline :global(.overall-val) {
 		font-family: var(--font-display);
 		font-size: 17px;
 		font-weight: 700;
 		line-height: 22px;
 		letter-spacing: -0.2px;
+		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 	}
 
-	@media (min-width: 768px) {
-		.overall-label {
-			font-size: 12px;
-		}
+	.overall-block {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 0;
+		flex-shrink: 0;
+	}
 
-		.overall-val {
+	.real-note {
+		font-size: 12px;
+		line-height: 16px;
+		color: var(--color-on-surface-variant);
+		white-space: nowrap;
+	}
+
+	.head-delta {
+		padding: 0 var(--space-xs);
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--color-primary);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+		border-radius: var(--radius-full);
+	}
+
+	.head-delta.up {
+		color: var(--color-delta-up);
+		background-color: var(--color-delta-up-bg);
+	}
+
+	.head-delta.down {
+		color: var(--color-delta-down);
+		background-color: var(--color-delta-down-bg);
+	}
+
+	@media (min-width: 768px) {
+		.overall-inline :global(.overall-val) {
 			font-size: 22px;
 			line-height: 28px;
 		}
@@ -1245,7 +1270,7 @@
 			flex-wrap: wrap;
 			align-items: baseline;
 			gap: var(--space-sm) var(--space-md);
-			margin: 0 0 4px;
+			margin: 0 0 var(--space-xs);
 			padding: 0;
 			background-color: transparent;
 			border-bottom: none;
@@ -1261,6 +1286,7 @@
 			white-space: normal;
 			overflow: visible;
 			overflow-wrap: anywhere;
+			text-wrap: balance;
 		}
 
 		.title-dot {
@@ -1273,31 +1299,10 @@
 			margin: 0 0 var(--space-md);
 		}
 
-		.overall-inline {
-			gap: 8px;
-		}
-
-		.overall-val {
+		.overall-inline :global(.overall-val) {
 			font-size: 24px;
 			line-height: 32px;
 		}
-	}
-
-	.delta-pill {
-		padding: 1px 7px;
-		border-radius: var(--radius-full);
-		font-size: 12px;
-		font-weight: 600;
-	}
-
-	.delta-pos {
-		background-color: color-mix(in srgb, var(--color-primary) 15%, transparent);
-		color: var(--color-primary);
-	}
-
-	.delta-neg {
-		background-color: var(--color-error-container);
-		color: var(--color-on-error-container);
 	}
 
 	.actions {
@@ -1308,18 +1313,22 @@
 
 	.tablist {
 		display: flex;
+		overflow-x: auto;
+		scrollbar-width: none;
 		gap: var(--space-lg);
-		border-bottom: 1px solid var(--color-outline-variant);
-		margin-bottom: var(--space-md);
+		/* Hairline is an inset shadow so the active underline and focus ring sit
+		   fully inside the scroll box and are never clipped. */
+		box-shadow: inset 0 -1px 0 var(--color-outline-variant);
+		padding: 4px 4px 0;
+		margin: -4px -4px var(--space-md);
 	}
 
 	.tab {
-		min-height: 40px;
+		min-height: 44px;
 		min-width: 0;
-		padding: 0 2px 8px;
+		padding: 0 2px var(--space-sm);
 		border: none;
 		border-bottom: 2px solid transparent;
-		margin-bottom: -1px;
 		background: transparent;
 		color: var(--color-on-surface-variant);
 		font-family: var(--font-sans);
@@ -1330,8 +1339,15 @@
 		text-align: center;
 	}
 
-	.tab:hover {
-		color: var(--color-on-surface);
+	@media (hover: hover) and (pointer: fine) {
+		.tab:hover {
+			color: var(--color-on-surface);
+		}
+	}
+
+	.tab:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: -2px;
 	}
 
 	.tab[aria-selected='true'] {
@@ -1354,43 +1370,7 @@
 		margin-bottom: var(--space-md);
 	}
 
-	/* A small pill with a full-height tap area; the negative margin keeps the row compact. */
-	.classroom-link {
-		display: inline-flex;
-		align-items: center;
-		min-width: 44px;
-		min-height: 44px;
-		margin-block: -8px;
-		margin-right: var(--space-sm);
-		text-decoration: none;
-	}
-
-	.classroom-link .badge {
-		background-color: var(--color-secondary-container);
-		border-color: transparent;
-		color: var(--color-on-secondary-container);
-	}
-
-	.classroom-link:hover .badge {
-		opacity: 0.9;
-	}
-
-	@media (min-width: 768px) {
-		.classroom-link {
-			min-height: 32px;
-			margin-block: 0 -6px;
-		}
-	}
-
 	.grades-toolbar {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-sm) var(--space-md);
-	}
-
-	.toolbar-left {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -1398,27 +1378,12 @@
 		min-width: 0;
 	}
 
-	.period-select {
-		width: auto;
-		max-width: 13rem;
-		--select-height: 40px;
-		min-height: 40px;
-		padding: 4px 28px 4px 10px;
-		font-size: 13px;
-	}
-
 	.hypo-switch-wrap {
 		display: inline-flex;
 		align-items: center;
-		gap: 8px;
-		min-height: 40px;
+		gap: var(--space-sm);
+		min-height: 44px;
 		margin-left: auto;
-	}
-
-	.reset-btn {
-		min-height: 30px;
-		padding: 4px 10px;
-		font-size: 12px;
 	}
 
 	.switch-label {
@@ -1428,331 +1393,24 @@
 		cursor: pointer;
 	}
 
-	.hypo-hint {
-		margin: -8px 0 0;
-	}
-
-	.list-section {
-		padding: 0;
-		overflow: hidden;
-	}
-
-	.list-section-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-sm);
-		padding: 12px 16px;
-		border-bottom: 1px solid var(--color-outline-variant);
-	}
-
-	@media (min-width: 768px) {
-		.list-section-head {
-			padding: 14px 20px;
-		}
-	}
-
-	.list-section .empty,
-	.list-section > p {
-		padding: 16px 20px;
-		margin: 0;
-	}
-
-	.list-section .asg {
-		padding: 12px 16px;
-	}
-
-	@media (min-width: 768px) {
-		.list-section .asg {
-			padding: 14px 20px;
-		}
-	}
-
-	.list-section .asg:first-child {
-		border-top: none;
-	}
-
-	.list-section .asg.is-added,
-	.list-section .asg.is-edited {
-		margin-inline: 0;
-		padding-inline: 16px;
-	}
-
-	.badges {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		margin-top: 6px;
-	}
-
-	.badges:empty {
-		display: none;
-	}
-
-	.cats-wrap {
-		overflow-x: auto;
-	}
-
-	.cats {
-		width: 100%;
-		border-collapse: collapse;
-		font-size: 14px;
-	}
-
-	.cats th,
-	.cats td {
-		padding: 10px 16px;
-		text-align: left;
-		vertical-align: middle;
-		border-bottom: 1px solid var(--color-outline-variant);
-	}
-
-	.cats th:first-child {
-		overflow-wrap: anywhere;
-	}
-
-	@media (min-width: 768px) {
-		.cats th,
-		.cats td {
-			padding: 10px 20px;
-		}
-	}
-
-	.cats .wide {
-		display: none;
-	}
-
-	@media (min-width: 640px) {
-		.cats .wide {
-			display: table-cell;
-		}
-
-		.cats .narrow {
-			display: none;
-		}
-	}
-
-	.cats thead tr {
-		background-color: var(--color-surface-container-low);
-	}
-
-	.cats thead th {
-		font-size: 12px;
-		font-weight: 600;
-		color: var(--color-on-surface-variant);
-	}
-
-	.cats tbody th {
-		font-weight: 600;
-	}
-
-	.cats tbody tr:last-child th,
-	.cats tbody tr:last-child td {
-		border-bottom: none;
-	}
-
-	.cats .num {
-		text-align: right;
-		white-space: nowrap;
-	}
-
-	.sub {
-		display: block;
-		font-size: 12px;
-		font-weight: 400;
-	}
-
-	/* Bar, then the number, on one line; the fixed width keeps bars lined up across rows. */
-	.pct-cell {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 10px;
-	}
-
-	.pct-value {
-		min-width: 6ch;
-		text-align: right;
-	}
-
-	.bar {
-		display: block;
-		flex: 0 1 96px;
-		height: 4px;
-		min-width: 48px;
-		border-radius: var(--radius-full);
-		background-color: var(--color-surface-container-high);
-		overflow: hidden;
-	}
-
-	.fill {
-		display: block;
-		height: 100%;
-		background-color: var(--accent, var(--color-primary));
-	}
-
-	td.changed {
-		font-weight: 700;
-		color: var(--color-primary);
-	}
-
-	.add-form {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-md);
-	}
-
-	.add-grid {
-		display: grid;
-		gap: var(--space-md);
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-
-	.add-grid .full {
-		grid-column: 1 / -1;
-	}
-
-	@media (min-width: 768px) {
-		.add-grid {
-			grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) repeat(2, minmax(0, 1fr));
-		}
-
-		.add-grid .full {
-			grid-column: auto;
-		}
-	}
-
-	.asg-list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
-
-	.asg {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-items: start;
-		gap: var(--space-sm) var(--space-md);
-		padding: var(--space-md) 0;
-		border-top: 1px solid var(--color-outline-variant);
-	}
-
-	.asg.is-added,
-	.asg.is-edited {
-		padding-inline: var(--space-sm);
-		margin-inline: calc(var(--space-sm) * -1);
-		background-color: var(--color-surface-container-low);
-		border-left: 2px solid var(--color-primary);
-	}
-
-	.asg-main {
+	.search-input {
+		flex: 1 1 12rem;
 		min-width: 0;
+		max-width: 20rem;
 	}
 
-	.asg-name {
-		margin: 0;
-		font-weight: 600;
-		overflow-wrap: anywhere;
-	}
-
-	.asg-meta {
-		margin: 2px 0 0;
-	}
-
-	.note {
-		margin: var(--space-sm) 0 0;
-		padding: var(--space-sm) var(--space-md);
-		border-left: 2px solid var(--color-outline-variant);
-		overflow-wrap: anywhere;
-	}
-
-	.score {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-end;
-	}
-
-	.score-main {
-		font-size: 13px;
-		font-weight: 600;
-		white-space: nowrap;
-	}
-
-	.score-main.missing {
-		color: var(--color-error);
-	}
-
-	.score-main.dropped {
-		color: var(--color-on-surface-variant);
-		text-decoration: line-through;
-	}
-
-	.score-pct {
-		font-size: 12px;
-	}
-
-	.edit {
-		grid-column: 1 / -1;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-end;
-		gap: var(--space-sm) var(--space-md);
-	}
-
-	.pair {
-		display: flex;
-		align-items: flex-end;
-		gap: var(--space-sm);
-	}
-
-	.slash {
+	.period-select {
+		width: auto;
+		max-width: 13rem;
+		--select-height: 44px;
 		min-height: 44px;
-		display: inline-flex;
-		align-items: center;
-		color: var(--color-on-surface-variant);
-	}
-
-	.num-input {
-		width: 92px;
-	}
-
-	.toggles {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-sm);
-	}
-
-	.chip {
-		min-height: 44px;
-		padding: 0 14px;
-		border-radius: var(--radius-full);
-		border: 1px solid var(--color-outline);
-		background-color: transparent;
-		color: var(--color-on-surface);
-		font-family: var(--font-sans);
+		padding: 4px 28px 4px 10px;
 		font-size: 13px;
-		font-weight: 600;
-		cursor: pointer;
 	}
 
-	.chip:hover {
-		background-color: var(--color-surface-container);
-	}
-
-	.chip[aria-pressed='true'] {
-		background-color: var(--color-primary);
-		border-color: var(--color-primary);
-		color: var(--color-on-primary);
-	}
-
-	@media (min-width: 768px) {
-		.chip {
-			min-height: 36px;
-		}
-
-		.edit {
-			grid-column: auto;
-			justify-content: flex-end;
+	@media (max-width: 639px) {
+		.period-select {
+			font-size: 16px;
 		}
 	}
 </style>

@@ -9,7 +9,8 @@
 	import { getMingaStatus } from '$lib/api/minga';
 	import { getStudentVueCredentials } from '$lib/api/studentvue';
 	import { doneRows, type IntegrationState } from '$lib/onboarding/helpers';
-	import { requireStudent, unreachableMessage } from '$lib/onboarding/session';
+	import { requireStudent, startFirstGrades, unreachableMessage } from '$lib/onboarding/session';
+	import { authStore } from '$lib/stores/auth.svelte';
 	import { loadPush } from '$lib/push/subscription';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import OnboardingSteps from '$lib/components/onboarding/OnboardingSteps.svelte';
@@ -28,11 +29,14 @@
 		loading = true;
 		loadError = null;
 		try {
-			if (!(await requireStudent())) return;
+			const user = await requireStudent();
+			if (!user) return;
 			if (!completedSent) {
 				completedSent = true;
 				completing = completeOnboarding().catch(() => {});
 				clearRestart();
+				// The grades load while the summary is read.
+				startFirstGrades(user.id, authStore.persistent);
 			}
 			// Each one is checked alone, so one that can't be asked about shows as not set up.
 			const check = (ask: Promise<boolean>) =>
@@ -65,11 +69,11 @@
 </script>
 
 <svelte:head>
-	<title>You’re all set — Raven</title>
+	<title>You’re set up — Raven</title>
 </svelte:head>
 
-<AuthShell maxWidth="medium" footer="Done" footerStep="Step 5 of 5">
-	<OnboardingSteps current={5} />
+<AuthShell maxWidth="medium" footer="Done">
+	<OnboardingSteps current="done" />
 
 	{#if loading}
 		<p class="type-body muted" role="status">Loading…</p>
@@ -82,11 +86,12 @@
 		<section class="card panel" aria-labelledby="done-h">
 			<header class="head">
 				<span class="check" aria-hidden="true">
-					<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+					<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
 						<path d="m5 12 5 5 9-10" />
 					</svg>
 				</span>
-				<h1 id="done-h" class="type-headline">You’re all set</h1>
+				<h1 id="done-h" class="type-headline">You’re set up.</h1>
+				<p class="type-body-sm muted">Anything skipped can be connected in Settings.</p>
 			</header>
 
 			<ul class="rows">
@@ -97,7 +102,7 @@
 							<p class="field-hint">{row.text}</p>
 						</div>
 						<span class={['mark', row.ok ? 'ok' : 'no']} role="img" aria-label={`${row.name}: ${row.ok ? 'done' : 'not done'}`}>
-							<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 								{#if row.ok}
 									<path d="m5 12 5 5 9-10" />
 								{:else}
@@ -144,7 +149,7 @@
 		display: grid;
 		place-items: center;
 		width: 48px;
-		height: 48px;
+		min-height: 48px;
 		border-radius: var(--radius-full);
 		background-color: var(--color-surface-container-high);
 		color: var(--color-primary);

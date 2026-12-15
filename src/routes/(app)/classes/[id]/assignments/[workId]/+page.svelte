@@ -15,7 +15,7 @@
 	import LinkedScoreBadge from '$lib/components/matching/LinkedScoreBadge.svelte';
 	import ManualAssignmentLink from '$lib/components/matching/ManualAssignmentLink.svelte';
 	import SuggestionsButton from '$lib/components/matching/SuggestionsButton.svelte';
-	import { assignmentPairKey, pointsLabel } from '$lib/components/matching/helpers';
+	import { assignmentPairKey, pointsLabel, rankAssignmentCandidates } from '$lib/components/matching/helpers';
 	import {
 		deletePartial,
 		getAssignment,
@@ -24,7 +24,8 @@
 		type PartialDto
 	} from '$lib/api/classroom';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
-	import { accentVar } from '$lib/classes/accent';
+	import { itemTitleTransitionName, resolveClassColorVar } from '$lib/styles/classColors';
+	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { assignmentKey } from '$lib/classroom/cache';
 	import MaterialsList from '$lib/components/classroom/MaterialsList.svelte';
 	import {
@@ -42,7 +43,9 @@
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
+	import { clearDraft, readDraft, saveDraft } from '$lib/navigation/restore';
 	import InfoTip from '$lib/components/InfoTip.svelte';
+	import Skeleton from '$lib/components/Skeleton.svelte';
 
 	interface LinkRow {
 		key: number;
@@ -115,6 +118,18 @@
 
 	let token = 0;
 
+	/** Unsaved edits survive Back, resize, rotation and app resume until Cancel or a confirmed Save. */
+	interface AssignmentDraft {
+		title: string;
+		due: string;
+		description: string;
+		links: { title: string; url: string }[];
+		shared: boolean;
+	}
+	const draftKeyFor = (course: string, work: string) => `assignment-draft:${course}/${work}`;
+	/** The assignment whose draft was last looked for, so it's restored once per load. */
+	let draftChecked = '';
+
 	async function load(course: string, work: string) {
 		const mine = ++token;
 		loading = true;
@@ -124,6 +139,7 @@
 		data = null;
 		partial = null;
 		editing = false;
+		draftChecked = '';
 		status = '';
 		++matchToken;
 		matching = null;
@@ -131,7 +147,10 @@
 		unlinkError = null;
 		matchStatus = '';
 		try {
-			if (!studentVueStore.loaded) {
+			// The cached course list is enough; the layout refreshes it in the background.
+			const known =
+				studentVueStore.hasCachedData && studentVueStore.courses.some((c) => c.id === course);
+			if (!studentVueStore.loaded && !known) {
 				try {
 					await studentVueStore.refresh();
 				} catch (err) {
@@ -183,6 +202,25 @@
 		}
 	}
 
+	// iOS/iPadOS ignore interactive-widget, so lift the sticky Save bar above the keyboard ourselves.
+	$effect(() => {
+		const vv = window.visualViewport;
+		if (!vv) return;
+		const root = document.documentElement;
+		const update = () => {
+			const inset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+			root.style.setProperty('--keyboard-inset', `${Math.round(inset)}px`);
+		};
+		update();
+		vv.addEventListener('resize', update);
+		vv.addEventListener('scroll', update);
+		return () => {
+			vv.removeEventListener('resize', update);
+			vv.removeEventListener('scroll', update);
+			root.style.removeProperty('--keyboard-inset');
+		};
+	});
+
 	$effect(() => {
 		const c = courseId;
 		const w = workId;
@@ -224,7 +262,7 @@
 	const candidates = $derived.by(() => {
 		if (!matching || matching.linked_courses.length === 0) return [];
 		const taken = new Set(matching.links.map((l) => JSON.stringify([l.sv_course_id, l.sv_assignment_id])));
-		return (matching.sv_candidates ?? []).flatMap((c) => {
+		const list = (matching.sv_candidates ?? []).flatMap((c) => {
 			const id = JSON.stringify([c.sv_course_id, c.sv_assignment_id]);
 			if (taken.has(id)) return [];
 			const details = [pointsLabel(c.points_possible), c.due_date ? `Due ${formatDate(c.due_date)}` : '']
@@ -232,6 +270,7 @@
 				.join(' · ');
 			return [{ id, label: assignmentTitle(c.name), meta: details }];
 		});
+		return rankAssignmentCandidates(workId, list, matching);
 	});
 	const hasGradeCard = $derived(workLinks.length > 0 || workSuggestions.length > 0 || candidates.length > 0);
 
@@ -308,6 +347,7 @@
 	}
 
 	async function startEdit() {
+		if (saving) return;
 		fillForm(partial);
 		shared = partial?.shared ?? true;
 		status = '';
@@ -322,9 +362,52 @@
 		document.getElementById('edit-open')?.focus();
 	}
 
-	function onKeydown(event: KeyboardEvent) {
-		if (editing && !saving && event.key === 'Escape' && !event.defaultPrevented) void stopEdit();
+	/** Cancel throws the draft away; a Save keeps it until the server confirms. */
+	async function cancelEdit() {
+		clearDraft(draftKeyFor(courseId, workId));
+		await stopEdit();
 	}
+
+	function onKeydown(event: KeyboardEvent) {
+		if (editing && !saving && event.key === 'Escape' && !event.defaultPrevented) void cancelEdit();
+	}
+
+	// Puts an unsaved draft back once the assignment is on screen.
+	$effect(() => {
+		if (loading || !assignment) return;
+		const key = draftKeyFor(courseId, workId);
+		if (draftChecked === key) return;
+		draftChecked = key;
+		untrack(() => {
+			const draft = readDraft<AssignmentDraft>(key);
+			if (!draft || typeof draft.title !== 'string') return;
+			titleDraft = draft.title;
+			dueDraft = typeof draft.due === 'string' ? draft.due : '';
+			descDraft = typeof draft.description === 'string' ? draft.description : '';
+			rows = (Array.isArray(draft.links) ? draft.links : []).map((l) => ({
+				key: nextKey++,
+				title: String(l?.title ?? ''),
+				url: String(l?.url ?? '')
+			}));
+			shared = draft.shared !== false;
+			linkErrors = [];
+			formError = null;
+			editing = true;
+		});
+	});
+
+	// Keeps the draft current while the form is open.
+	$effect(() => {
+		if (!editing || saving) return;
+		const draft: AssignmentDraft = {
+			title: titleDraft,
+			due: dueDraft,
+			description: descDraft,
+			links: rows.map((r) => ({ title: r.title, url: r.url })),
+			shared
+		};
+		saveDraft(draftKeyFor(courseId, workId), draft);
+	});
 
 	async function addRow() {
 		if (rows.length >= MAX_LINKS) return;
@@ -370,29 +453,45 @@
 			}
 		}
 		const unchanged = titleOverride === null && newDescription === null && due === null && check.links.length === 0;
+
+		// The student's changes show now. They're saved in the background and put back if that fails.
+		const previous = partial;
+		const input = {
+			title_override: titleOverride,
+			description: newDescription,
+			added_links: check.links,
+			due_at_override: due,
+			shared
+		};
+		const course = courseId;
+		const work = workId;
 		saving = true;
+		partial = unchanged
+			? null
+			: { ...input, description_diff_stale: false, updated_at: new Date().toISOString() };
+		// A reload still on its way has the old edit.
+		++token;
+		void stopEdit();
 		try {
 			if (!unchanged) {
-				const res = await savePartial(courseId, workId, {
-					title_override: titleOverride,
-					description: newDescription,
-					added_links: check.links,
-					due_at_override: due,
-					shared
-				});
-				partial = res.partial;
-			} else if (partial) {
+				const res = await savePartial(course, work, input);
+				if (course === courseId && work === workId) partial = res.partial;
+			} else if (previous) {
 				// Everything is back to Classroom's version, so there's nothing to keep.
-				await deletePartial(courseId, workId);
-				partial = null;
+				await deletePartial(course, work);
 			}
-			// A reload still on its way has the old edit.
 			++token;
-			status = 'Saved.';
-			await stopEdit();
+			clearDraft(draftKeyFor(course, work));
+			if (course === courseId && work === workId) status = 'Saved.';
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
+			if (course !== courseId || work !== workId) return;
+			// Back to what was saved, with the form open and the student's text still in it.
+			partial = previous;
 			formError = errorMessage(err, 'Could not save your changes.');
+			editing = true;
+			await tick();
+			document.getElementById('edit-title')?.focus();
 		} finally {
 			saving = false;
 		}
@@ -412,7 +511,7 @@
 <svelte:window onkeydown={onKeydown} />
 
 {#if loading}
-	<p class="type-body muted" role="status">Loading assignment…</p>
+	<Skeleton variant="detail" label="Loading assignment" />
 {:else if notFound}
 	<section class="card empty">
 		<h1 class="type-headline">Assignment not found</h1>
@@ -471,20 +570,20 @@
 				</div>
 			</div>
 			<div class="head-actions">
-				<button type="button" class="btn btn-secondary" onclick={stopEdit} disabled={saving}>Cancel</button>
+				<button type="button" class="btn btn-secondary" onclick={cancelEdit} disabled={saving}>Cancel</button>
 				<button type="submit" class="btn btn-primary" form="edit-form" disabled={saving}>
 					{saving ? 'Saving…' : 'Save'}
 				</button>
 			</div>
 		{:else}
 			<div class="head-main">
-				<h1 class="type-headline">{title}</h1>
+				<h1 class="type-headline" style:view-transition-name={itemTitleTransitionName('gc', workId)}>{title}</h1>
 				<p class="meta tabular-nums">
-					<span class="dot" style:background-color={accentVar(home?.name ?? '')} aria-hidden="true"></span>
+					<span class="dot" style:background-color={resolveClassColorVar(home?.id ?? '', home?.name ?? '', privacyStore.classColors)} aria-hidden="true"></span>
 					<span>{meta}</span>
 				</p>
 			</div>
-			<button type="button" id="edit-open" class="pencil" aria-label="Edit assignment info" title="Edit assignment info" onclick={startEdit}>
+			<button type="button" id="edit-open" class="pencil" disabled={saving} aria-label="Edit assignment info" title="Edit assignment info" onclick={startEdit}>
 				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.500l4 4" />
 				</svg>
@@ -602,6 +701,13 @@
 							</button>
 						{/if}
 					</div>
+					<!-- Touch devices and narrow screens: only Cancel and Save ride above the keyboard. -->
+					<div class="foot-actions">
+						<button type="button" class="btn btn-secondary" onclick={cancelEdit} disabled={saving}>Cancel</button>
+						<button type="submit" class="btn btn-primary" form="edit-form" disabled={saving}>
+							{saving ? 'Saving…' : 'Save'}
+						</button>
+					</div>
 				{/if}
 			</section>
 		</div>
@@ -717,7 +823,7 @@
 		align-items: center;
 		justify-content: center;
 		width: 36px;
-		height: 36px;
+		min-height: 36px;
 		border: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-md);
 		background-color: var(--color-card);
@@ -733,7 +839,7 @@
 	@media (max-width: 767px) {
 		.pencil {
 			width: 44px;
-			height: 44px;
+			min-height: 44px;
 		}
 	}
 
@@ -867,6 +973,41 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-sm);
+	}
+
+	.foot-actions {
+		display: none;
+		justify-content: flex-end;
+		gap: var(--space-sm);
+	}
+
+	/* On phones, tablets and any touch device (iPad landscape included) the top Save is
+	   replaced by a sticky one, kept above the bottom nav and the on-screen keyboard. */
+	[form='edit-form']:is(input, textarea) {
+		scroll-margin-bottom: 160px;
+	}
+
+	@media (max-width: 1023px), (pointer: coarse) {
+		.head-actions {
+			display: none;
+		}
+
+		.foot-actions {
+			display: flex;
+			position: sticky;
+			bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + var(--keyboard-inset, 0px));
+			z-index: 5;
+			padding: var(--space-sm) 0;
+			border-top: 1px solid var(--color-outline-variant);
+			background-color: var(--color-card);
+		}
+	}
+
+	/* Wide touch screens (iPad landscape) have no bottom nav. */
+	@media (min-width: 1024px) and (pointer: coarse) {
+		.foot-actions {
+			bottom: calc(env(safe-area-inset-bottom) + var(--keyboard-inset, 0px));
+		}
 	}
 
 	.share {

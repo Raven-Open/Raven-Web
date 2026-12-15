@@ -90,12 +90,16 @@ export interface GcTopic {
 export interface GcClassworkItemWithPartial {
 	id: string;
 	title: string;
+	description?: string | null;
 	item_type: string;
 	topic_id: string | null;
 	due_at: string | null;
 	max_points: number | null;
 	submission_state: string | null;
 	alternate_link: string | null;
+	materials?: GcMaterial[];
+	created_at?: string | null;
+	updated_at?: string | null;
 	has_partial: boolean;
 	partial: PartialDto | null;
 }
@@ -110,6 +114,7 @@ export interface GcMaterial {
 	title: string;
 	url: string | null;
 	material_type: string;
+	thumbnail_url?: string | null;
 }
 
 export interface GcAnnouncement {

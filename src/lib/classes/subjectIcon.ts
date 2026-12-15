@@ -1,0 +1,45 @@
+/**
+ * Pure helpers for the Classes cards: subject icon choice and the "due soon" strip.
+ * No Svelte, no `$lib` imports, so `node --test --experimental-strip-types` runs them directly.
+ */
+
+export type ClassIcon = 'bio' | 'history' | 'math' | 'art' | 'english' | 'school';
+
+const KEYWORDS: [RegExp, ClassIcon][] = [
+	[/\b(physical\s+ed\w*|pe)\b/i, 'school'],
+	[/\b(computer\s+science|comp\s*sci|compsci|coding|engineer)/i, 'math'],
+	[/\b(political\s+science|histor|social|gov|econ|geograph|civics|psych)/i, 'history'],
+	[/\b(bio|chem|physic|science|environment|anatomy|geolog)/i, 'bio'],
+	[/\b(math|algebra|geometr|calc|stat|trig)/i, 'math'],
+	[/\b(art|music|band|choir|orchestra|drama|theat|dance|photo|design)/i, 'art'],
+	[/\b(english|lit|writing|compos|journal|speech|language|spanish|french|latin|mandarin)/i, 'english']
+];
+
+/** Subject icon for a class: keyword match, or a generic school icon when no subject matches. */
+export function classIcon(name: string): ClassIcon {
+	for (const [pattern, icon] of KEYWORDS) {
+		if (pattern.test(name)) return icon;
+	}
+	return 'school';
+}
+
+export interface DueItemForCourse {
+	id: string;
+	course_id: string;
+	title: string;
+	bucket: string;
+	due_at?: string | null;
+}
+
+/** Items due today or tomorrow for a class (or any class paired with it): today first, then tomorrow. */
+export function upcomingDueForCourse<T extends DueItemForCourse>(
+	course: { id: string; linked_course_ids?: string[] },
+	dueItems: readonly T[]
+): T[] {
+	const ids = new Set([course.id, ...(course.linked_course_ids ?? [])]);
+	const mine = dueItems.filter((i) => ids.has(i.course_id));
+	return [
+		...mine.filter((i) => i.bucket === 'today'),
+		...mine.filter((i) => i.bucket === 'tomorrow')
+	];
+}

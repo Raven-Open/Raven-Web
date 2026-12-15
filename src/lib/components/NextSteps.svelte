@@ -1,23 +1,39 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { slide } from 'svelte/transition';
 	import { dismissNextSteps } from '$lib/api/auth';
+	import { recordFunnelEvent } from '$lib/api/funnel';
 	import { getMingaStatus } from '$lib/api/minga';
 	import { loadPush } from '$lib/push/subscription';
+	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { shouldShowNextSteps, type NextStepsState } from '$lib/classes/nextSteps';
+	import ClassroomSetupCard from './classroom/ClassroomSetupCard.svelte';
+	import InstallHelp from './InstallHelp.svelte';
 	import Modal from './Modal.svelte';
+
+	/** Collapse time for a dismissed card; instant under reduced motion. */
+	const collapse = {
+		get duration() {
+			return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180;
+		}
+	};
 
 	/** Omits the Connect Google Classroom row (the page shows its own setup card). */
 	let { hideClassroom = false }: { hideClassroom?: boolean } = $props();
 
 	/** Hidden at once on dismiss; the server remembers it for every device. */
 	let dismissedHere = $state(false);
+	/** Shown in the card when the server didn't save the dismissal and the card came back. */
+	let dismissError = $state<string | null>(null);
 	const dismissed = $derived(dismissedHere || authStore.user?.next_steps_dismissed === true);
 	let mingaConnected = $state<boolean | null>(null);
 	let pushSubscribed = $state<boolean | null>(null);
 	let installHelp = $state(false);
+	/** Phones can't set up Classroom, so the row opens the "send me this link" help instead. */
+	let classroomHandoff = $state(false);
 
 	onMount(() => {
 		if (dismissed) return;
@@ -46,17 +62,52 @@
 			classroom: hideClassroom || classroomStore.connected,
 			minga: mingaConnected,
 			notifications: pushSubscribed,
-			installed: uiStore.installed
+			// Standalone ticks it by itself; older iOS Home Screen apps only set `navigator.standalone`.
+			installed:
+				uiStore.installed ||
+				(typeof navigator !== 'undefined' && (navigator as Navigator & { standalone?: boolean }).standalone === true)
 		};
 	});
 
-	const visible = $derived(shouldShowNextSteps(dismissed, stepState));
+	// Not before `/auth/me` confirms the student: a hint-only boot would flash a card they already dismissed.
+	const visible = $derived(authStore.user !== null && shouldShowNextSteps(dismissed, stepState));
 
+	$effect(() => {
+		const shown = visible && stepState !== null;
+		uiStore.nextStepsShown = shown;
+		return () => {
+			uiStore.nextStepsShown = false;
+		};
+	});
+
+	/**
+	 * Dismissing is permanent on the server (only dev accounts can bring the card back), so nothing is
+	 * sent until the "Dismissed." toast ends without Undo: Undo then really undoes it. The toast calls
+	 * `commitDismiss` when it times out, is dismissed or replaced, or the page is leaving.
+	 */
 	function dismiss() {
+		dismissError = null;
 		dismissedHere = true;
-		void dismissNextSteps().catch(() => {
-			// Not remembered on the server; it shows again on the next visit.
+		uiStore.showToast({
+			message: 'Dismissed.',
+			undoLabel: 'Undo',
+			onUndo: () => {
+				dismissedHere = false;
+			},
+			onExpire: commitDismiss
 		});
+	}
+
+	async function commitDismiss() {
+		try {
+			await dismissNextSteps();
+			recordFunnelEvent('next_steps_dismissed');
+		} catch (err) {
+			if (await redirectIfUnauthorized(err)) return;
+			// Not saved: the card comes back with a note, and the next dismissal tries again.
+			dismissedHere = false;
+			dismissError = `Couldn’t dismiss Next steps. ${errorMessage(err, 'Try again.')}`;
+		}
 	}
 
 	async function install() {
@@ -87,7 +138,7 @@
 {/snippet}
 
 {#if visible && stepState}
-	<section class="next-steps" aria-labelledby="next-steps-title">
+	<section class="next-steps" aria-labelledby="next-steps-title" out:slide={collapse}>
 		<div class="head">
 			<h2 id="next-steps-title" class="type-subtitle">Next steps</h2>
 			<button type="button" class="dismiss-btn" aria-label="Dismiss next steps" onclick={dismiss}>
@@ -96,6 +147,10 @@
 				</svg>
 			</button>
 		</div>
+
+		{#if dismissError}
+			<div class="alert-error" role="alert">{dismissError}</div>
+		{/if}
 
 		<ul class="list">
 			{#if !hideClassroom}
@@ -116,12 +171,13 @@
 							</span>
 							{@render chevronRight()}
 						</a>
-						<div class="step-row disabled mobile-only" aria-disabled="true">
+						<button type="button" class="step-row mobile-only" aria-haspopup="dialog" onclick={() => (classroomHandoff = true)}>
 							<span class="step-left">
 								{@render checkbox(false)}
-								<span class="step-label">Connect Google Classroom (on a computer)</span>
+								<span class="step-label">Connect Google Classroom</span>
 							</span>
-						</div>
+							{@render chevronRight()}
+						</button>
 					{/if}
 				</li>
 			{/if}
@@ -155,7 +211,7 @@
 						</span>
 					</div>
 				{:else}
-					<button type="button" class="step-row" onclick={install}>
+					<button type="button" class="step-row" aria-haspopup={uiStore.installPrompt ? undefined : 'dialog'} onclick={install}>
 						<span class="step-left">
 							{@render checkbox(false)}
 							<span class="step-label">Install Raven</span>
@@ -170,11 +226,13 @@
 
 {#if installHelp}
 	<Modal title="Install Raven" width="narrow" onClose={() => (installHelp = false)}>
-		<ul class="install-steps">
-			<li><strong>iPhone or iPad:</strong> tap Share, then <strong>Add to Home Screen</strong>.</li>
-			<li><strong>Chrome or Edge:</strong> open the browser menu and choose <strong>Install Raven</strong>.</li>
-			<li><strong>Safari on a Mac:</strong> choose <strong>File → Add to Dock</strong>.</li>
-		</ul>
+		<InstallHelp onInstalled={() => (installHelp = false)} />
+	</Modal>
+{/if}
+
+{#if classroomHandoff}
+	<Modal title="Connect Google Classroom" width="narrow" onClose={() => (classroomHandoff = false)}>
+		<ClassroomSetupCard bare />
 	</Modal>
 {/if}
 
@@ -199,7 +257,7 @@
 		align-items: center;
 		justify-content: center;
 		width: 44px;
-		height: 44px;
+		min-height: 44px;
 		margin: -10px -10px -10px 0;
 		border: none;
 		border-radius: var(--radius-md);
@@ -214,6 +272,10 @@
 	.dismiss-btn:hover {
 		background-color: var(--color-surface-container-high);
 		color: var(--color-on-surface);
+	}
+
+	.alert-error {
+		margin-bottom: var(--space-xs);
 	}
 
 	.list {
@@ -255,13 +317,8 @@
 		color: var(--color-primary);
 	}
 
-	.step-row.done,
-	.step-row.disabled {
+	.step-row.done {
 		color: var(--color-on-surface-variant);
-	}
-
-	.step-row.disabled {
-		cursor: default;
 	}
 
 	div.step-row.done {
@@ -311,15 +368,6 @@
 
 	.mobile-only {
 		display: flex;
-	}
-
-	.install-steps {
-		margin: 0;
-		padding-left: 1.2em;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-sm);
-		font-size: 14px;
 	}
 
 	@media (min-width: 640px) {

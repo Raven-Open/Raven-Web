@@ -8,7 +8,8 @@
 		badge?: string;
 		onClose: () => void;
 		children: Snippet;
-		footer?: Snippet;
+		/** Receives the animated close, so footer buttons play the exit animation too. */
+		footer?: Snippet<[() => void]>;
 		width?: 'narrow' | 'wide';
 	}
 
@@ -16,31 +17,59 @@
 
 	const uid = $props.id();
 	let dialog: HTMLDialogElement;
+	let closing = $state(false);
+	let closeTimer: ReturnType<typeof setTimeout> | undefined;
 
 	onMount(() => {
 		const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		dialog.showModal();
 		return () => {
+			clearTimeout(closeTimer);
 			dialog.close();
 			if (opener?.isConnected) opener.focus();
 		};
 	});
 
+	/** Plays the exit animation, then hands off to the caller. The timer is a backstop so it can never hang. */
+	function requestClose() {
+		if (closing) return;
+		closing = true;
+		closeTimer = setTimeout(finishClose, 180);
+	}
+
+	/** Lets a caller's own Cancel button play the exit animation. */
+	export function close() {
+		requestClose();
+	}
+
+	function finishClose() {
+		if (!closing) return;
+		clearTimeout(closeTimer);
+		onClose();
+	}
+
+	function onAnimationEnd(event: AnimationEvent) {
+		if (closing && event.target === dialog && event.animationName.startsWith('modal-out')) finishClose();
+	}
+
 	/** A click that lands on the dialog element itself is on the backdrop. */
 	function onClick(event: MouseEvent) {
-		if (event.target === dialog) onClose();
+		if (event.target === dialog) requestClose();
 	}
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Escape is the keyboard way out) -->
 <dialog
 	bind:this={dialog}
-	class={['modal', width]}
+	class={['modal', width, closing && 'closing']}
 	aria-labelledby={`${uid}-title`}
 	onclick={onClick}
+	onanimationend={onAnimationEnd}
 	oncancel={(e) => {
 		e.preventDefault();
-		onClose();
+		// Escape is for an open tooltip first.
+		if (dialog?.querySelector('[role="tooltip"]')) return;
+		requestClose();
 	}}
 >
 	<div class="box">
@@ -52,8 +81,8 @@
 				</div>
 				{#if subtitle}<p class="type-body-sm muted modal-sub">{subtitle}</p>{/if}
 			</div>
-			<button type="button" class="close" aria-label="Close" onclick={onClose}>
-				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+			<button type="button" class="close" aria-label="Close" onclick={requestClose}>
+				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
 					<path d="M6 6l12 12M18 6 6 18" />
 				</svg>
 			</button>
@@ -62,7 +91,7 @@
 			{@render children()}
 		</div>
 		{#if footer}
-			<footer class="foot">{@render footer()}</footer>
+			<footer class="foot">{@render footer(requestClose)}</footer>
 		{/if}
 	</div>
 </dialog>
@@ -73,18 +102,20 @@
 	}
 
 	.modal {
-		width: min(720px, calc(100vw - 24px));
-		max-height: min(86dvh, 900px);
+		width: min(720px, calc(100% - 24px));
+		max-height: min(calc(100dvh - 2 * var(--space-md)), 900px);
 		padding: 0;
 		border: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-lg);
 		background-color: var(--color-card);
 		color: var(--color-on-surface);
+		box-shadow: var(--shadow-dialog);
+		overscroll-behavior: contain;
 		overflow: hidden;
 	}
 
 	.modal.narrow {
-		width: min(440px, calc(100vw - 24px));
+		width: min(440px, calc(100% - 24px));
 	}
 
 	.modal[open] {
@@ -102,6 +133,56 @@
 
 		.modal[open]::backdrop {
 			animation: backdrop-in var(--duration-enter) var(--ease-enter);
+		}
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.modal.closing[open] {
+			pointer-events: none;
+			animation: modal-out var(--duration-exit) var(--ease-state) forwards;
+		}
+
+		.modal.closing[open]::backdrop {
+			animation: backdrop-out var(--duration-exit) var(--ease-state) forwards;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.modal[open],
+		.modal[open]::backdrop {
+			animation: backdrop-in var(--duration-enter) var(--ease-enter);
+		}
+
+		.modal.closing[open] {
+			pointer-events: none;
+			animation: modal-out-fade var(--duration-exit) var(--ease-state) forwards;
+		}
+
+		.modal.closing[open]::backdrop {
+			animation: backdrop-out var(--duration-exit) var(--ease-state) forwards;
+		}
+	}
+
+	@keyframes modal-out {
+		from {
+			opacity: 1;
+			transform: translateY(0) scale(1);
+		}
+		to {
+			opacity: 0;
+			transform: translateY(8px) scale(0.97);
+		}
+	}
+
+	@keyframes modal-out-fade {
+		to {
+			opacity: 0;
+		}
+	}
+
+	@keyframes backdrop-out {
+		to {
+			opacity: 0;
 		}
 	}
 
@@ -123,7 +204,7 @@
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		max-height: min(86dvh, 900px);
+		max-height: min(calc(100dvh - 2 * var(--space-md)), 900px);
 	}
 
 	.head,
@@ -183,7 +264,7 @@
 		align-items: center;
 		justify-content: center;
 		width: 44px;
-		height: 44px;
+		min-height: 44px;
 		margin: -6px -8px -6px 0;
 		border: none;
 		border-radius: var(--radius-md);
@@ -201,6 +282,7 @@
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
+		overscroll-behavior: contain;
 		padding: var(--space-md);
 	}
 </style>

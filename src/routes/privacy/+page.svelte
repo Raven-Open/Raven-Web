@@ -18,7 +18,7 @@
 		'We never sell your data or show ads.',
 		"Raven only reads Google Classroom. It can't turn in work, email teachers or change anything.",
 		'Raven signs you up for FlexTime only with the choices you set, and never replaces a class you picked yourself.',
-		'Edits you make to an assignment can help classmates in the same assignment. Turn sharing off per assignment. Grades are never shared.',
+		'Edits you make to an assignment can help classmates in the same assignment (classmate suggestions are planned, not live yet). Turn sharing off per assignment. Grades are never shared.',
 		"Delete your account in Settings any time. It's gone right away."
 	] as const;
 
@@ -45,7 +45,7 @@
 		},
 		{
 			name: 'Push services (Apple, Google, Mozilla)',
-			why: 'Deliver assignment and grade alerts',
+			why: 'Deliver assignment alerts (grade-change alerts are planned)',
 			gets: 'Notification message and device push token'
 		},
 		{
@@ -121,7 +121,8 @@
 						Raven only stores what it needs to show your classes, grades, attendance and FlexTime schedule in one place.
 					</p>
 					<ul class="doc-list">
-						<li>Your account email (such as maya.lin@pleasantonusd.net), hashed password and backup codes.</li>
+						<li>Your account email (such as student@example.edu), hashed password and backup codes.</li>
+						<li>Sign-in sessions, push subscriptions (when you turn notifications on), and basic account milestones such as finishing signup or installing the app. Raven uses no third-party analytics.</li>
 						<li>StudentVUE grades, assignment scores and attendance records.</li>
 						<li>Your Google Classroom class list and the edits you make to assignments. Coursework itself stays on Google's servers.</li>
 						<li>Minga FlexTime classes, room capacities and your auto-signup preferences.</li>
@@ -136,13 +137,16 @@
 					<p class="type-body muted">
 						Your Raven account password is never stored in plain text, and your backup codes are stored as one-way hashes.
 					</p>
+					<p class="type-body muted">
+						Your browser caches Classroom work so pages open quickly. If you check Keep me logged in, it also keeps a copy of your grades and class list on this device for up to 7 days; otherwise they stay only until you close the tab. Logging out or switching accounts clears them.
+					</p>
 				</section>
 
 				<section id="standard-and-strict-mode" class="doc-section">
 					<div class="section-intro">
 						<h2 class="type-headline">Standard and strict mode</h2>
 						<p class="type-body muted">
-							You can choose how much of your planner structure the server can read.
+							Standard mode is active today. Strict mode is planned, so you can't choose it yet.
 						</p>
 					</div>
 					<div class="mode-grid">
@@ -152,7 +156,7 @@
 								<span class="mode-pill mode-pill-primary">Default</span>
 							</div>
 							<p class="type-body-sm muted">
-								The server can read class lists, Classroom structure and your assignment edits so reminders and classmate suggestions work.
+								The server can read class lists, Classroom structure and your assignment edits so reminders work. Classmate suggestions are planned.
 							</p>
 							<p class="type-body-sm">
 								Grades, attendance and other school records stay encrypted at rest.
@@ -177,7 +181,7 @@
 				<section id="what-other-students-see" class="doc-section">
 					<h2 class="type-headline">What other students see</h2>
 					<p class="type-body muted">
-						If you fix a missing due date or add a helpful note to an assignment, that edit and suggestions built from it can help classmates in the same assignment. You can turn sharing off per assignment any time.
+						If you fix a missing due date or add a helpful note to an assignment, that edit can help classmates in the same assignment. Classmate edit suggestions are planned and aren't live yet. You can turn sharing off per assignment any time.
 					</p>
 					<p class="type-body muted">
 						Your grades and attendance are never shared. Who picked which FlexTime class never leaves Raven's server; only class info (name, room, capacity) is shared.
@@ -237,7 +241,7 @@
 					<ul class="doc-list">
 						<li>Delete your account any time in Settings.</li>
 						<li>Disconnect Google Classroom or remove your Apps Script.</li>
-						<li>Update or remove your StudentVUE and Minga logins.</li>
+						<li>Update your StudentVUE password in Settings, or delete your account in Settings to remove everything. Disconnect Minga in Settings.</li>
 						<li>Turn notifications off in Settings or on your device.</li>
 						<li>Turn assignment edit sharing off per assignment.</li>
 					</ul>
@@ -293,7 +297,7 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-md);
 	}
 
@@ -317,7 +321,7 @@
 
 	.privacy-body {
 		display: grid;
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-xl);
 		align-items: start;
 	}
@@ -446,7 +450,7 @@
 
 	.mode-grid {
 		display: grid;
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-md);
 	}
 

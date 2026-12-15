@@ -1,10 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { redirectIfUnauthorized } from '$lib/auth/guard';
 	import { getDistricts } from '$lib/api/auth';
 	import { getStudentVueCredentials, type StudentVueCredentialInfo } from '$lib/api/studentvue';
 	import { requireStudent, unreachableMessage } from '$lib/onboarding/session';
-	import { leaveIfOnboarded } from '$lib/onboarding/guard';
+	import { leaveIfOnboarded, restarting } from '$lib/onboarding/guard';
+	import { finishIfConnected } from '$lib/onboarding/resume';
+	import { stepLabel } from '$lib/onboarding/helpers';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import OnboardingSteps from '$lib/components/onboarding/OnboardingSteps.svelte';
@@ -29,6 +32,15 @@
 				studentVueStore.refresh().catch(() => {})
 			]);
 			info = credentials;
+			// Nothing else is mandatory: with StudentVUE connected the student goes to their grades.
+			// Only a dev `?restart` stays to walk the optional steps.
+			if (!restarting()) {
+				const next = await finishIfConnected(credentials.connected);
+				if (next) {
+					await goto(next, { replaceState: true });
+					return;
+				}
+			}
 			districtName = districts?.districts.find((d) => d.id === credentials.district_id)?.name ?? null;
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
@@ -45,8 +57,8 @@
 	<title>StudentVUE — Raven</title>
 </svelte:head>
 
-<AuthShell maxWidth="wide" footer="StudentVUE" footerStep="Step 1 of 5">
-	<OnboardingSteps current={1} />
+<AuthShell maxWidth="wide" footer="StudentVUE" footerStep={stepLabel('studentvue')}>
+	<OnboardingSteps current="studentvue" studentvueConnected={info?.connected === true} />
 
 	{#if loading}
 		<p class="type-body muted" role="status">Loading…</p>
@@ -113,7 +125,8 @@
 				<ul>
 					<li>Saved encrypted, separate from your Raven password.</li>
 					<li>Only unlocked in memory while syncing.</li>
-					<li>Change it any time in Settings.</li>
+					<li>Used only to sync your grades and attendance, which are encrypted too.</li>
+					<li>Update the password or delete your account in Settings any time.</li>
 				</ul>
 			</aside>
 		</div>
@@ -164,7 +177,7 @@
 		display: grid;
 		place-items: center;
 		width: 48px;
-		height: 48px;
+		min-height: 48px;
 		border-radius: var(--radius-full);
 		background-color: var(--color-surface-container-high);
 		color: var(--color-primary);

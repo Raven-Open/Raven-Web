@@ -5,6 +5,15 @@ import {
 	applyHypothetical,
 	calculateClassGrade,
 	calculateGrade,
+	checkOfficialGrade,
+	evaluateWhatIf,
+	MISMATCH_TOLERANCE_PCT,
+	scoreIsRecognized,
+	solveClassTarget,
+	solveTargetScore,
+	type ClassTargetAssignment,
+	type GradeCheck,
+	type TargetStatus,
 	jsRoundPlaces,
 	jsTruncatePlaces,
 	letterGrade,
@@ -68,7 +77,15 @@ interface VectorFile {
 	vectors: {
 		name: string;
 		input: ClassGradeInput;
+		official_percentage?: number | null;
+		target?: { assignment: ClassTargetAssignment; percent: number };
 		expected: {
+			raw_percentage?: number | null;
+			assignment_points?: Record<string, number>;
+			calc_values?: Record<string, number | null>;
+			mismatch?: boolean;
+			mismatch_delta?: number | null;
+			target?: { status: TargetStatus; required_points: number | null };
 			percentage?: number | null;
 			mark?: string | null;
 			points_earned?: number;
@@ -82,13 +99,49 @@ interface VectorFile {
 	}[];
 }
 
-test('shared Synergy gb-calcs vectors: all 17 match', () => {
-	const raw = readFileSync(
-		new URL('./calcs_vectors.json', import.meta.url),
-		'utf8'
-	);
-	const doc = JSON.parse(raw) as VectorFile;
-	assert.equal(doc.vectors.length, 17);
+function loadVectors(): VectorFile {
+	return JSON.parse(readFileSync(new URL('./calcs_vectors.json', import.meta.url), 'utf8'));
+}
+
+/**
+ * Brute force for the solver: the lowest k (hundredths of a point) from which every
+ * score up to full points reaches the target, scanning every step with the engine.
+ */
+function bruteForceTarget(
+	input: ClassGradeInput,
+	target: ClassTargetAssignment,
+	percent: number
+): number | null {
+	const work: ClassGradeInput = { ...input, assignments: input.assignments.map((a) => ({ ...a })) };
+	let index = work.assignments.findIndex((a) => target.kind === 'existing' && a.id === target.id);
+	if (target.kind === 'new') {
+		work.assignments.push({
+			id: target.id,
+			category_id: target.category_id,
+			score: null,
+			max_value: target.points_possible,
+			points_possible: target.points_possible,
+			weight: target.points_possible
+		});
+		index = work.assignments.length - 1;
+	}
+	const a = work.assignments[index];
+	const basis = a.is_extra_credit && (a.weight ?? 0) > 0 ? (a.weight as number) : a.points_possible;
+	Object.assign(a, { score_type_id: 2, max_value: basis, is_excused: false, is_missing: false, penalty_pct: 0 });
+	const last = Math.ceil(basis * 100 - 1e-9);
+	let answer: number | null = null;
+	for (let k = last; k >= 0; k--) {
+		a.score = String(Math.min(k / 100, basis));
+		const p = calculateClassGrade(work).percentage;
+		if (p === null || p < percent - 1e-9) break;
+		answer = k;
+	}
+	return answer === null ? null : Math.min(answer / 100, basis);
+}
+
+test('shared Synergy gb-calcs vectors: all 53 match (same file as the Rust suite)', () => {
+	const doc = loadVectors();
+	assert.equal(doc.vectors.length, 53);
 
 	for (const v of doc.vectors) {
 		const got = calculateClassGrade(v.input);
@@ -129,8 +182,60 @@ test('shared Synergy gb-calcs vectors: all 17 match', () => {
 			assert.ok(asgRow, `${v.name}: missing assignment ${id}`);
 			assert.equal(asgRow.status, want, `${v.name}: assignment ${id} status`);
 		}
+		if ('raw_percentage' in e) {
+			closeOpt(got.raw_percentage, e.raw_percentage ?? null, `${v.name}: raw_percentage`);
+		}
+		const asgById = (idStr: string) => {
+			const found = got.assignments.find((a) => a.id === Number(idStr));
+			assert.ok(found, `${v.name}: missing assignment ${idStr}`);
+			return found;
+		};
+		for (const [id, want] of Object.entries(e.assignment_points ?? {})) {
+			closeOpt(asgById(id).points_earned, want, `${v.name}: assignment ${id} points`);
+		}
+		for (const [id, want] of Object.entries(e.calc_values ?? {})) {
+			closeOpt(asgById(id).calc_value, want, `${v.name}: assignment ${id} calc_value`);
+		}
+
+		const hasOfficial = 'official_percentage' in v;
+		if ('mismatch' in e || 'mismatch_delta' in e || v.target) {
+			assert.ok(hasOfficial, `${v.name}: needs official_percentage`);
+		}
+		const check = hasOfficial ? checkOfficialGrade(v.official_percentage ?? null, got) : null;
+		if (check && 'mismatch' in e) assert.equal(check.mismatch, e.mismatch, `${v.name}: mismatch`);
+		if (check && 'mismatch_delta' in e) {
+			closeOpt(check.mismatchDelta, e.mismatch_delta ?? null, `${v.name}: mismatch_delta`);
+		}
+		assert.equal(!!v.target, !!e.target, `${v.name}: target and expected.target go together`);
+		if (v.target && e.target && check) {
+			const solved = solveClassTarget(v.input, v.target.assignment, v.target.percent, check);
+			assert.equal(solved.status, e.target.status, `${v.name}: target status`);
+			closeOpt(solved.required_points, e.target.required_points, `${v.name}: required_points`);
+		}
 	}
 });
+
+test('target solver agrees with a brute-force scan of every score on the shared vectors', () => {
+	const agree: GradeCheck = {
+		officialPercent: null,
+		calculatedPercent: null,
+		mismatch: false,
+		mismatchDelta: null
+	};
+	for (const v of loadVectors().vectors) {
+		if (!v.target || !isSolvable(v.target.assignment, v.input)) continue;
+		const solved = solveClassTarget(v.input, v.target.assignment, v.target.percent, agree);
+		const brute = bruteForceTarget(v.input, v.target.assignment, v.target.percent);
+		closeOpt(solved.required_points, brute, `${v.name}: solver vs brute force`);
+	}
+});
+
+/** Targets the brute force can scan (it skips the unavailable ones). */
+function isSolvable(t: ClassTargetAssignment, input: ClassGradeInput): boolean {
+	if (t.kind === 'new') return true;
+	const a = input.assignments.find((x) => x.id === t.id);
+	return !!a && (a.is_for_grading ?? true);
+}
 
 test('weighted: category percents combine by weight', () => {
 	const cats = [cat('hw', 40), cat('tests', 60)];
@@ -443,4 +548,197 @@ test('toCalcAssignment maps the StudentVUE shape without double-applying penalty
 	assert.equal(a.weight, 10);
 	assert.equal(a.penaltyPct, null);
 	assert.equal(a.dueDate, '2026-09-10');
+});
+
+// ---------------------------------------------------------------------------
+// Official grade, uncertain what-if, target solver (UI shapes)
+// ---------------------------------------------------------------------------
+
+test('score recognition: numbers and rubric details count, display words do not', () => {
+	const rubric = [{ id: 5, max: 4, details: [{ score: 'M', value: 3 }] }];
+	for (const s of ['85', '85%', '17 / 20', '8.5 out of 10', '0', '.5']) {
+		assert.equal(scoreIsRecognized(s, 2, []), true, s);
+	}
+	for (const s of ['Not Graded', 'Exempt', 'Excused', 'N/A', 'Missing', '', '  ']) {
+		assert.equal(scoreIsRecognized(s, 2, []), false, s);
+	}
+	assert.equal(scoreIsRecognized('M', 5, rubric), true);
+	assert.equal(scoreIsRecognized('M', 2, rubric), false);
+	assert.equal(scoreIsRecognized('Exempt', 5, rubric), false);
+});
+
+test('mismatch: inside vs outside the tolerance, and one side missing', () => {
+	const grade = (percentage: number | null, raw: number | null = percentage) => ({
+		percentage,
+		raw_percentage: raw
+	});
+	assert.equal(MISMATCH_TOLERANCE_PCT, 0.05);
+	assert.equal(checkOfficialGrade(86, grade(86)).mismatch, false);
+	assert.equal(checkOfficialGrade(86.05, grade(86)).mismatch, false);
+	assert.equal(checkOfficialGrade(85.95, grade(86)).mismatch, false);
+	assert.equal(checkOfficialGrade(86.06, grade(86)).mismatch, true);
+	assert.equal(checkOfficialGrade(85.94, grade(86)).mismatch, true);
+	// The unrounded calculation matches an official value shown at other places.
+	assert.equal(checkOfficialGrade(66.6667, grade(67, 66.666666)).mismatch, false);
+	close(checkOfficialGrade(91, grade(86)).mismatchDelta, -5);
+	assert.deepEqual(checkOfficialGrade(null, grade(86)), {
+		officialPercent: null,
+		calculatedPercent: 86,
+		mismatch: true,
+		mismatchDelta: null
+	});
+	assert.equal(checkOfficialGrade(90, grade(null)).mismatch, true);
+	assert.equal(checkOfficialGrade(null, grade(null)).mismatch, false);
+	assert.equal(checkOfficialGrade(undefined, grade(null)).mismatch, false);
+	assert.equal(checkOfficialGrade(Number.NaN, grade(86)).officialPercent, null);
+});
+
+test('calculateGrade carries the check only when an official percent is given', () => {
+	const cats = [cat('hw', 100)];
+	const list = [asg('a', 'hw', 2, 3)];
+	const opts: CalcOptions = { isWeightingOn: false, roundingOn: true, roundingPlaces: 2 };
+	const plain = calculateGrade(cats, list, opts);
+	assert.equal(plain.check, null);
+	close(plain.rawPercent, (2 / 3) * 100);
+	const ok = calculateGrade(cats, list, { ...opts, officialPercent: 66.67 });
+	assert.equal(ok.check?.mismatch, false);
+	const off = calculateGrade(cats, list, { ...opts, officialPercent: 70 });
+	assert.equal(off.check?.mismatch, true);
+	const none = calculateGrade(cats, list, { ...opts, officialPercent: null });
+	assert.equal(none.check?.mismatch, true);
+});
+
+test('what-if: uncertain follows the baseline mismatch, edits never clear it', () => {
+	const categories = [cat('hw', 100)];
+	const assignments = [asg('a', 'hw', 5, 10), asg('b', 'hw', 10, 10)];
+	const base = {
+		categories,
+		assignments,
+		edits: { a: { earned: 10 } },
+		additions: [],
+		options: UNWEIGHTED
+	};
+	const agree = evaluateWhatIf({ ...base, officialPercent: 75 });
+	assert.equal(agree.uncertain, false);
+	assert.equal(agree.changed, true);
+	close(agree.real.percent, 75);
+	close(agree.hypothetical.percent, 100);
+	close(agree.delta, 25);
+	// Teacher adjustment: StudentVUE shows 80 while Raven computes 75.
+	const off = evaluateWhatIf({ ...base, officialPercent: 80 });
+	assert.equal(off.uncertain, true);
+	assert.equal(off.check.mismatch, true);
+	close(off.check.mismatchDelta, -5);
+	// The hypothetical number still computes, but is flagged uncertain.
+	close(off.hypothetical.percent, 100);
+	const unchanged = evaluateWhatIf({ ...base, edits: {}, officialPercent: 80 });
+	assert.equal(unchanged.changed, false);
+	assert.equal(unchanged.uncertain, true);
+	assert.equal(evaluateWhatIf({ ...base, officialPercent: null }).uncertain, true);
+});
+
+const AGREE: GradeCheck = { officialPercent: 0, calculatedPercent: 0, mismatch: false, mismatchDelta: 0 };
+const DISAGREE: GradeCheck = { ...AGREE, mismatch: true };
+
+test('target solver (weighted): new final in Tests', () => {
+	const cats = [cat('hw', 40), cat('tests', 60)];
+	const list = [asg('h1', 'hw', 9, 10), asg('t1', 'tests', 80, 100)];
+	const opts: CalcOptions = { isWeightingOn: true, roundingOn: true, roundingPlaces: 2 };
+	const r = solveTargetScore({
+		categories: cats,
+		assignments: list,
+		options: opts,
+		check: AGREE,
+		target: { categoryId: 'tests', possible: 100 },
+		targetPercent: 85
+	});
+	assert.equal(r.status, 'needed');
+	close(r.requiredPoints, 83.32);
+	close(r.requiredPercent, 83.32);
+	assert.equal(r.maxPoints, 100);
+	// The answer is the lowest 0.01 step that shows the target.
+	const at = (earned: number) =>
+		calculateGrade(cats, [...list, asg('f', 'tests', earned, 100)], opts).percent as number;
+	assert.ok(at(83.32) >= 85);
+	assert.ok(at(83.31) < 85);
+});
+
+test('target solver (points): existing ungraded final, reached and impossible', () => {
+	const cats = [cat('hw', 0)];
+	const list = [asg('mid', 'hw', 170, 200), asg('final', 'hw', null, 100)];
+	const opts: CalcOptions = { isWeightingOn: false, roundingOn: false, roundingPlaces: 2 };
+	const solve = (targetPercent: number, check = AGREE) =>
+		solveTargetScore({
+			categories: cats,
+			assignments: list,
+			options: opts,
+			check,
+			target: { assignmentId: 'final' },
+			targetPercent
+		});
+	const need = solve(88);
+	assert.equal(need.status, 'needed');
+	close(need.requiredPoints, 94);
+	const easy = solve(50);
+	assert.equal(easy.status, 'reached');
+	assert.equal(easy.requiredPoints, 0);
+	// Over 100% on the final would be needed.
+	const tooHigh = solve(99);
+	assert.equal(tooHigh.status, 'impossible');
+	assert.equal(tooHigh.requiredPoints, null);
+	assert.equal(tooHigh.maxPoints, 100);
+	// A target below 0% is always reached.
+	assert.equal(solve(-5).status, 'reached');
+});
+
+test('target solver refuses a number when the baseline disagrees with StudentVUE', () => {
+	const cats = [cat('hw', 0)];
+	const list = [asg('mid', 'hw', 170, 200), asg('final', 'hw', null, 100)];
+	const opts: CalcOptions = { isWeightingOn: false, roundingOn: false, roundingPlaces: 2 };
+	const real = calculateGrade(cats, list, { ...opts, officialPercent: 90 });
+	assert.equal(real.check?.mismatch, true);
+	for (const check of [real.check as GradeCheck, DISAGREE]) {
+		const r = solveTargetScore({
+			categories: cats,
+			assignments: list,
+			options: opts,
+			check,
+			target: { assignmentId: 'final' },
+			targetPercent: 88
+		});
+		assert.deepEqual(r, { status: 'uncertain', requiredPoints: null, requiredPercent: null, maxPoints: 100 });
+	}
+});
+
+test('target solver: unavailable targets and the input is not mutated', () => {
+	const cats = [cat('hw', 100)];
+	const list = [asg('a', 'hw', 8, 10), asg('ng', 'hw', null, 10, { isForGrading: false })];
+	const snapshot = JSON.stringify(list);
+	const solve = (target: { assignmentId: string } | { categoryId: string | null; possible: number }, pct = 90) =>
+		solveTargetScore({ categories: cats, assignments: list, options: UNWEIGHTED, check: AGREE, target, targetPercent: pct });
+	assert.equal(solve({ assignmentId: 'nope' }).status, 'unavailable');
+	assert.equal(solve({ assignmentId: 'ng' }).status, 'unavailable');
+	assert.equal(solve({ categoryId: 'hw', possible: 0 }).status, 'unavailable');
+	assert.equal(solve({ categoryId: 'hw', possible: 10 }, Number.NaN).status, 'unavailable');
+	const ok = solve({ categoryId: 'hw', possible: 10 });
+	assert.equal(ok.status, 'needed');
+	close(ok.requiredPoints, 10);
+	assert.equal(JSON.stringify(list), snapshot);
+});
+
+test('target solver with drops reports the score that guarantees the target', () => {
+	const cats = [cat('q', 100, 1)];
+	const list = [asg('a', 'q', 5, 10), asg('b', 'q', 100, 100)];
+	const opts: CalcOptions = { isWeightingOn: false, roundingOn: false, roundingPlaces: 2 };
+	const r = solveTargetScore({
+		categories: cats,
+		assignments: list,
+		options: opts,
+		check: AGREE,
+		target: { categoryId: 'q', possible: 1000 },
+		targetPercent: 90
+	});
+	// 0 alone reaches 90 (the new item is dropped), but 500..889.99 does not.
+	assert.equal(r.status, 'needed');
+	close(r.requiredPoints, 890);
 });

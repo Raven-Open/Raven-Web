@@ -4,6 +4,7 @@
  */
 import { assignmentTitle } from '../../format.ts';
 import type {
+	AssignmentMatchingResponse,
 	AssignmentSuggestionDto,
 	CourseMatchingResponse,
 	CourseSuggestionDto,
@@ -31,7 +32,7 @@ export function assignmentPairKey(p: {
 export interface SvCourseGroup {
 	course: MatchSvCourse;
 	linked: { course: MatchGcCourse; source: MatchSource }[];
-	/** Classroom courses not yet linked to this class (they may be linked to another one). */
+	/** Classroom courses not linked to any StudentVUE class yet. */
 	available: MatchGcCourse[];
 }
 
@@ -41,11 +42,68 @@ export interface GroupedCourses {
 	suggestions: { dto: CourseSuggestionDto; sv: MatchSvCourse; gc: MatchGcCourse }[];
 }
 
+function courseScore(svId: string, gcId: string, data: CourseMatchingResponse): number {
+	const key = `${svId}|${gcId}`;
+	const direct = data.pair_scores?.[key];
+	if (typeof direct === 'number' && Number.isFinite(direct)) return direct;
+	const sug = data.suggestions.find((s) => s.sv_course_id === svId && s.gc_course_id === gcId);
+	return sug && Number.isFinite(sug.score) ? sug.score : 0;
+}
+
+/** Sorts candidate StudentVUE courses for a Classroom class by descending match score, then name. */
+export function rankSvForGc(
+	gcId: string,
+	unlinkedSv: readonly MatchSvCourse[],
+	data: CourseMatchingResponse
+): MatchSvCourse[] {
+	return [...unlinkedSv].sort((a, b) => {
+		const diff = courseScore(b.id, gcId, data) - courseScore(a.id, gcId, data);
+		if (diff !== 0) return diff;
+		return a.name.localeCompare(b.name);
+	});
+}
+
+function assignmentScore(
+	candidateId: string,
+	gcWorkId: string,
+	matching: AssignmentMatchingResponse | null
+): number {
+	if (!matching) return 0;
+	const key = `${candidateId}|${gcWorkId}`;
+	const direct = matching.pair_scores?.[key];
+	if (typeof direct === 'number' && Number.isFinite(direct)) return direct;
+	const sug = matching.suggestions.find(
+		(s) =>
+			s.gc_coursework_id === gcWorkId &&
+			(s.sv_assignment_id === candidateId ||
+				JSON.stringify([s.sv_course_id, s.sv_assignment_id]) === candidateId)
+	);
+	return sug && Number.isFinite(sug.score) ? sug.score : 0;
+}
+
+/** Sorts assignment link candidates by descending match score, then label alphabetically. */
+export function rankAssignmentCandidates<T extends { id: string; label: string }>(
+	gcWorkId: string,
+	candidates: readonly T[],
+	matching: AssignmentMatchingResponse | null
+): T[] {
+	return [...candidates].sort((a, b) => {
+		const diff = assignmentScore(b.id, gcWorkId, matching) - assignmentScore(a.id, gcWorkId, matching);
+		if (diff !== 0) return diff;
+		return a.label.localeCompare(b.label);
+	});
+}
+
 /** Arranges the matching response by StudentVUE class. Pairs naming an unknown course are dropped. */
 export function groupCourses(data: CourseMatchingResponse): GroupedCourses {
 	const svById = new Map(data.sv_courses.map((c) => [c.id, c]));
 	const gcById = new Map(data.gc_courses.map((c) => [c.id, c]));
+	// A Classroom class linked to any StudentVUE class is never offered again as a link target.
 	const linkedGc = new Set<string>();
+	for (const link of data.links) {
+		if (svById.has(link.sv_course_id) && gcById.has(link.gc_course_id)) linkedGc.add(link.gc_course_id);
+	}
+	const available = data.gc_courses.filter((g) => !linkedGc.has(g.id));
 
 	const groups = data.sv_courses.map((course): SvCourseGroup => {
 		const linked: SvCourseGroup['linked'] = [];
@@ -54,10 +112,13 @@ export function groupCourses(data: CourseMatchingResponse): GroupedCourses {
 			const gc = gcById.get(link.gc_course_id);
 			if (!gc) continue;
 			linked.push({ course: gc, source: link.source });
-			linkedGc.add(gc.id);
 		}
-		const taken = new Set(linked.map((l) => l.course.id));
-		return { course, linked, available: data.gc_courses.filter((g) => !taken.has(g.id)) };
+		const rankedAvailable = [...available].sort((a, b) => {
+			const diff = courseScore(course.id, b.id, data) - courseScore(course.id, a.id, data);
+			if (diff !== 0) return diff;
+			return a.name.localeCompare(b.name);
+		});
+		return { course, linked, available: rankedAvailable };
 	});
 
 	const suggestions: GroupedCourses['suggestions'] = [];
@@ -67,7 +128,7 @@ export function groupCourses(data: CourseMatchingResponse): GroupedCourses {
 		if (sv && gc) suggestions.push({ dto, sv, gc });
 	}
 
-	return { groups, classroomOnly: data.gc_courses.filter((g) => !linkedGc.has(g.id)), suggestions };
+	return { groups, classroomOnly: available, suggestions };
 }
 
 /** "Period 3 · Ms. Lee"; empty when neither is known. */
