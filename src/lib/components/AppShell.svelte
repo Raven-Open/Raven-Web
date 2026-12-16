@@ -2,6 +2,8 @@
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+	import NumberFlow, { NumberFlowGroup } from '@number-flow/svelte';
+	import { GRADE_OPACITY_TIMING, GRADE_SPIN_TIMING, GRADE_TRANSFORM_TIMING } from '$lib/ui/numberFlow';
 	import { clearBackRestore, markBackRestore, saveScroll } from '$lib/navigation/restore';
 	import { resolveClassColorVar } from '$lib/styles/classColors';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
@@ -560,26 +562,49 @@
 					{@const pg = uiStore.pinnedGrade}
 					<div class="pinned-grade" role="group" aria-label="Class grade">
 						<span class="pinned-dot" style:background-color={pg.accent} aria-hidden="true"></span>
-						<span class="pinned-val tabular-nums">
-							<GradeValue value={`${pg.letter} ${pg.percent}`.trim()} ariaLabel="Reveal grade">
-								{#if pg.percentHead !== undefined}
-									<span class="pinned-precision">
-										{#if pg.letter}<span>{pg.letter}&nbsp;</span>{/if}<span>{pg.percentHead}</span><span
-											class="pinned-extra"
-											class:expanded={pg.percentExpanded}
-											aria-hidden={!pg.percentExpanded}
-										><span class="pinned-extra-inner">{pg.percentExtra ?? ''}</span></span><span>%</span>
-									</span>
-								{:else}
-									{`${pg.letter} ${pg.percent}`.trim()}
-								{/if}
-							</GradeValue>
-						</span>
-						{#if pg.delta}
-							<span class="pinned-delta tabular-nums {pg.deltaSign}">
-								<GradeValue value={pg.delta} ariaLabel="Reveal what-if change" />
+						<NumberFlowGroup>
+							<span class="pinned-val tabular-nums">
+								<GradeValue value={`${pg.letter} ${pg.percent}`.trim()} ariaLabel="Reveal grade">
+									{#if pg.percentValue !== null && pg.percentValue !== undefined && Number.isFinite(pg.percentValue)}
+										<NumberFlow
+											prefix={pg.letter ? `${pg.letter} ` : ''}
+											value={pg.percentValue / 100}
+											format={{
+												style: 'percent',
+												minimumFractionDigits: pg.hypoPrecision ? 3 : 0,
+												maximumFractionDigits: pg.hypoPrecision ? 3 : 1
+											}}
+											spinTiming={GRADE_SPIN_TIMING}
+											transformTiming={GRADE_TRANSFORM_TIMING}
+											opacityTiming={GRADE_OPACITY_TIMING}
+										/>
+									{:else}
+										{`${pg.letter} ${pg.percent}`.trim()}
+									{/if}
+								</GradeValue>
 							</span>
-						{/if}
+							{#if pg.delta}
+								<span class="pinned-delta tabular-nums {pg.deltaSign}">
+									<GradeValue value={pg.delta} ariaLabel="Reveal what-if change">
+										{#if pg.deltaValue !== null && pg.deltaValue !== undefined && Number.isFinite(pg.deltaValue)}
+											<NumberFlow
+												value={pg.deltaValue / 100}
+												format={{
+													style: 'percent',
+													signDisplay: 'exceptZero',
+													maximumFractionDigits: 3
+												}}
+												spinTiming={GRADE_SPIN_TIMING}
+												transformTiming={GRADE_TRANSFORM_TIMING}
+												opacityTiming={GRADE_OPACITY_TIMING}
+											/>
+										{:else}
+											{pg.delta}
+										{/if}
+									</GradeValue>
+								</span>
+							{/if}
+						</NumberFlowGroup>
 					</div>
 				{/if}
 			</div>
@@ -1293,33 +1318,6 @@
 			border-radius: var(--radius-full);
 		}
 
-		.pinned-precision {
-			display: inline-flex;
-			align-items: baseline;
-		}
-
-		.pinned-extra {
-			display: inline-grid;
-			grid-template-columns: minmax(0, 0fr);
-			opacity: 0;
-			transform: translateX(-2px);
-			transition:
-				grid-template-columns var(--duration-enter) var(--ease-enter),
-				opacity var(--duration-state) var(--ease-state),
-				transform var(--duration-enter) var(--ease-enter);
-		}
-
-		.pinned-extra.expanded {
-			grid-template-columns: minmax(0, 1fr);
-			opacity: 1;
-			transform: translateX(0);
-		}
-
-		.pinned-extra-inner {
-			overflow: hidden;
-			white-space: nowrap;
-		}
-
 		.pinned-delta {
 			padding: 2px var(--space-sm);
 			font-family: var(--font-sans);
@@ -1342,11 +1340,6 @@
 		@media (prefers-reduced-motion: reduce) {
 			.pinned-grade {
 				animation: none;
-			}
-
-			.pinned-extra {
-				transform: none;
-				transition: opacity var(--duration-state) var(--ease-state);
 			}
 		}
 

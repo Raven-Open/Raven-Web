@@ -10,39 +10,50 @@
 		compact?: boolean;
 		/** Omit the trailing percentage (e.g. show `10 / 10` instead of `10 / 10 · 100%`). */
 		hidePercent?: boolean;
+		/** Omit StudentVUE status pills (`Missing`, `Late`, `Excused`) when the caller renders a unified status badge. */
+		hideFlags?: boolean;
 		/** Detail view only: shows an Unlink button. */
 		onUnlink?: () => void;
 		unlinking?: boolean;
 	}
 
-	let { summary, compact = false, hidePercent = false, onUnlink, unlinking = false }: Props = $props();
+	let {
+		summary,
+		compact = false,
+		hidePercent = false,
+		hideFlags = false,
+		onUnlink,
+		unlinking = false
+	}: Props = $props();
 
 	const parts = $derived(scoreParts(summary));
-	const flags = $derived(scoreFlags(summary));
+	const flags = $derived(hideFlags ? [] : scoreFlags(summary));
 	const scoreText = $derived(
 		hidePercent && parts.points ? parts.points : [parts.points, parts.percent].filter(Boolean).join(' · ')
 	);
-	/** "Not graded" adds nothing next to "Missing" or "Excused". */
-	const showScore = $derived(parts.graded || flags.length === 0);
+	/** "Not graded" adds nothing next to "Missing" / "Excused" or a caller-owned status pill. */
+	const showScore = $derived(parts.graded || (!hideFlags && flags.length === 0));
 	const title = $derived(assignmentTitle(summary.name));
 </script>
 
 {#if compact}
-	<span class="compact">
-		<span class="sr-only">StudentVUE score: </span>
-		{#if showScore}
-			<span class={['score-inline tabular-nums', !parts.graded && 'ungraded']}>
-				{#if parts.graded}
-					<GradeValue value={scoreText} ariaLabel={`${title} score`} />
-				{:else}
-					{scoreText}
-				{/if}
-			</span>
-		{/if}
-		{#each flags as flag (flag.label)}
-			<span class="badge" class:badge-error={flag.error}>{flag.label}</span>
-		{/each}
-	</span>
+	{#if showScore || flags.length > 0}
+		<span class="compact">
+			<span class="sr-only">StudentVUE score: </span>
+			{#if showScore}
+				<span class={['score-inline tabular-nums', !parts.graded && 'ungraded']}>
+					{#if parts.graded}
+						<GradeValue value={scoreText} ariaLabel={`${title} score`} />
+					{:else}
+						{scoreText}
+					{/if}
+				</span>
+			{/if}
+			{#each flags as flag (flag.label)}
+				<span class="badge" class:badge-error={flag.error}>{flag.label}</span>
+			{/each}
+		</span>
+	{/if}
 {:else}
 	<section class="detail" aria-label="StudentVUE score">
 		<div class="text">

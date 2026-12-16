@@ -46,8 +46,11 @@
 	import ClassInfoPanel from '$lib/components/grades/ClassInfoPanel.svelte';
 	import { extractClassInfo } from '$lib/components/grades/classInfo';
 	import TargetGradeSolver from '$lib/components/grades/TargetGradeSolver.svelte';
-	import { fade } from 'svelte/transition';
-	import { fadeDuration } from '$lib/ui/motion';
+	import NumberFlow, { NumberFlowGroup } from '@number-flow/svelte';
+	import { cubicOut } from 'svelte/easing';
+	import { fade, slide } from 'svelte/transition';
+	import { fadeDuration, flipDuration } from '$lib/ui/motion';
+	import { GRADE_OPACITY_TIMING, GRADE_SPIN_TIMING, GRADE_TRANSFORM_TIMING } from '$lib/ui/numberFlow';
 	import {
 		crossedLetterBoundary,
 		deltaText,
@@ -751,15 +754,16 @@
 		const hypoTargetPct = hypoChanged ? hypoPercent : hypoRealPercent;
 		const hypoTargetMark = hypoChanged ? whatIf.hypothetical.letter : official.mark;
 		const parts = splitGradePrecision(official.percent, hypoTargetPct, official.mark, hypoTargetMark, hypoOn);
+		const displayPct = hypoOn ? (hypoTargetPct ?? official.percent) : official.percent;
 		const delta = hypoChanged && rawDelta !== null ? rawDelta : null;
 		const hasPercent = parts.suffix.startsWith('%');
 		uiStore.pinnedGrade = {
 			letter: (hypoChanged ? whatIf.hypothetical.letter : official.mark) ?? '',
 			percent: hasPercent ? `${parts.head}${parts.expanded ? parts.extra : ''}%` : '',
-			percentHead: hasPercent ? parts.head : undefined,
-			percentExtra: hasPercent ? parts.extra : undefined,
-			percentExpanded: hasPercent ? parts.expanded : undefined,
+			percentValue: hasPercent && typeof displayPct === 'number' && Number.isFinite(displayPct) ? displayPct : null,
+			hypoPrecision: hypoOn,
 			delta: delta !== null ? deltaText(delta, 3) : null,
+			deltaValue: delta,
 			deltaSign: delta !== null && delta > 0.0005 ? 'up' : delta !== null && delta < -0.0005 ? 'down' : 'flat',
 			hypothetical: hypoChanged,
 			accent: resolveClassColorVar(courseId, data.class_name, privacyStore.classColors)
@@ -973,6 +977,8 @@
 {:else if data}
 	{@const accent = resolveClassColorVar(courseId, data.class_name, privacyStore.classColors)}
 	{@const hypoChanged = hypoOn && whatIf.changed && hypoPercent !== null}
+	{@const heroTargetPct = hypoOn ? (hypoChanged ? hypoPercent : hypoRealPercent) : official.percent}
+	{@const heroLetter = ((hypoChanged ? whatIf.hypothetical.letter : official.mark) ?? '').trim()}
 	{@const heroParts = splitGradePrecision(
 		official.percent,
 		hypoChanged ? hypoPercent : hypoRealPercent,
@@ -999,21 +1005,51 @@
 				{#key pulseKey}
 					<span class="head-pulse" class:run={pulseKey > 0} aria-hidden="true"></span>
 				{/key}
-				<GradeValue value={heroParts.text} ariaLabel="Reveal grade" class="overall-val tabular-nums">
-					<span class="grade-precision">
-						<span>{heroParts.head}</span><span
-							class="extra-digits"
-							class:expanded={heroParts.expanded}
-							aria-hidden={!heroParts.expanded}
-						><span class="extra-digits-inner">{heroParts.extra}</span></span><span>{heroParts.suffix}</span>
-					</span>
-				</GradeValue>
-				{#if headDelta}
-					<span class="head-delta tabular-nums {headSign}">
-						<span class="sr-only">{whatIfLabel(whatIf.uncertain)} change</span>
-						<GradeValue value={headDelta} ariaLabel="Reveal what-if change" />
-					</span>
-				{/if}
+				<NumberFlowGroup>
+					<GradeValue value={heroParts.text} ariaLabel="Reveal grade" class="overall-val tabular-nums">
+						{#if typeof heroTargetPct === 'number' && Number.isFinite(heroTargetPct)}
+							<NumberFlow
+								value={heroTargetPct / 100}
+								format={{
+									style: 'percent',
+									minimumFractionDigits: hypoOn ? 3 : 0,
+									maximumFractionDigits: hypoOn ? 3 : 1
+								}}
+								suffix={heroLetter ? ` ${heroLetter}` : ''}
+								spinTiming={GRADE_SPIN_TIMING}
+								transformTiming={GRADE_TRANSFORM_TIMING}
+								opacityTiming={GRADE_OPACITY_TIMING}
+							/>
+						{:else}
+							{heroParts.text}
+						{/if}
+					</GradeValue>
+					{#if headDelta}
+						<span
+							class="head-delta tabular-nums {headSign}"
+							transition:fade={{ duration: fadeDuration(180) }}
+						>
+							<span class="sr-only">{whatIfLabel(whatIf.uncertain)} change</span>
+							<GradeValue value={headDelta} ariaLabel="Reveal what-if change">
+								{#if rawDelta !== null && Number.isFinite(rawDelta)}
+									<NumberFlow
+										value={rawDelta / 100}
+										format={{
+											style: 'percent',
+											signDisplay: 'exceptZero',
+											maximumFractionDigits: 3
+										}}
+										spinTiming={GRADE_SPIN_TIMING}
+										transformTiming={GRADE_TRANSFORM_TIMING}
+										opacityTiming={GRADE_OPACITY_TIMING}
+									/>
+								{:else}
+									{headDelta}
+								{/if}
+							</GradeValue>
+						</span>
+					{/if}
+				</NumberFlowGroup>
 			</div>
 		</div>
 	</div>
@@ -1175,23 +1211,25 @@
 				{/if}
 
 				{#if canWhatIf && hypoOn}
-					{#if notice}
-						<p class="hypo-notice type-body-sm">
-							<svg class="hypo-notice-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-								<circle cx="12" cy="12" r="9" />
-								<path d="M12 8v5M12 16.5v.01" />
-							</svg>
-							<span>{notice}</span>
-						</p>
-					{/if}
-					<TargetGradeSolver
-						categories={calcCategories}
-						assignments={currentAssignments}
-						options={calcOptions}
-						check={whatIf.check}
-						{addedIds}
-						onTry={tryTarget}
-					/>
+					<div class="hypo-tools" transition:slide={{ duration: flipDuration(340), easing: cubicOut }}>
+						{#if notice}
+							<p class="hypo-notice type-body-sm">
+								<svg class="hypo-notice-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<circle cx="12" cy="12" r="9" />
+									<path d="M12 8v5M12 16.5v.01" />
+								</svg>
+								<span>{notice}</span>
+							</p>
+						{/if}
+						<TargetGradeSolver
+							categories={calcCategories}
+							assignments={currentAssignments}
+							options={calcOptions}
+							check={whatIf.check}
+							{addedIds}
+							onTry={tryTarget}
+						/>
+					</div>
 				{/if}
 			{/snippet}
 		</GradesTable>
@@ -1315,38 +1353,10 @@
 		flex-shrink: 0;
 	}
 
-	.grade-precision {
-		display: inline-flex;
-		align-items: baseline;
-	}
-
-	.extra-digits {
-		display: inline-grid;
-		grid-template-columns: minmax(0, 0fr);
-		opacity: 0;
-		transform: translateX(-3px);
-		transition:
-			grid-template-columns var(--duration-enter) var(--ease-enter),
-			opacity var(--duration-state) var(--ease-state),
-			transform var(--duration-enter) var(--ease-enter);
-	}
-
-	.extra-digits.expanded {
-		grid-template-columns: minmax(0, 1fr);
-		opacity: 1;
-		transform: translateX(0);
-	}
-
-	.extra-digits-inner {
-		overflow: hidden;
-		white-space: nowrap;
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.extra-digits {
-			transform: none;
-			transition: opacity var(--duration-state) var(--ease-state);
-		}
+	.hypo-tools {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-sm);
 	}
 
 	.head-delta {

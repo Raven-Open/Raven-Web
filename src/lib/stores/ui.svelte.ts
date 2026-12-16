@@ -52,11 +52,13 @@ export interface PageFooter {
 export interface PinnedGrade {
 	letter: string;
 	percent: string;
-	/** Optional split parts so extra decimals animate in/out smoothly in hypothetical mode. */
-	percentHead?: string;
-	percentExtra?: string;
-	percentExpanded?: boolean;
+	/** Numeric percent (0–100+) for `@number-flow/svelte` digit spinning, or null if letter-only. */
+	percentValue?: number | null;
+	/** True while Hypothetical mode is active (expands to 3 decimals). */
+	hypoPrecision?: boolean;
 	delta: string | null;
+	/** Numeric delta in percentage points for live digit spinning, or null when unchanged. */
+	deltaValue?: number | null;
 	deltaSign: 'up' | 'down' | 'flat';
 	hypothetical: boolean;
 	accent: string;

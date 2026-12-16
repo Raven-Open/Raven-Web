@@ -10,7 +10,8 @@
 	import {
 		aggregateAttendanceByClass,
 		buildUnverifiedWatchList,
-		groupAttendanceByDay
+		groupAttendanceByDay,
+		summarizeTardyBreakdown
 	} from '$lib/attendance/helpers';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -87,6 +88,7 @@
 
 	const unverifiedMarks = $derived(data ? buildUnverifiedWatchList(data.records) : []);
 	const dayGroups = $derived(data ? groupAttendanceByDay(data.records) : []);
+	const tardyBreakdown = $derived(data ? summarizeTardyBreakdown(data.records) : { excused: 0, unexcused: 0 });
 	const byClassRows = $derived(
 		data
 			? aggregateAttendanceByClass(data.by_class, data.records, studentVueStore.courses)
@@ -161,13 +163,22 @@
 			<li class="card stat">
 				<span class="stat-label">Absences</span>
 				<span class="stat-value tabular-nums">{data.summary.absences}</span>
-				<span class="stat-sub tabular-nums">
-					{data.summary.excused_absences} excused · {data.summary.unexcused_absences} unexcused
+				<span class="stat-sub stat-split tabular-nums">
+					<span class="stat-part">{data.summary.excused_absences} excused</span>
+					<span class="stat-sep" aria-hidden="true">·</span>
+					<span class="stat-part">{data.summary.unexcused_absences} unexcused</span>
 				</span>
 			</li>
 			<li class="card stat">
 				<span class="stat-label">Tardies</span>
 				<span class="stat-value tabular-nums">{data.summary.tardies}</span>
+				{#if data.summary.tardies > 0 || tardyBreakdown.excused > 0 || tardyBreakdown.unexcused > 0}
+					<span class="stat-sub stat-split tabular-nums">
+						<span class="stat-part">{tardyBreakdown.excused} excused</span>
+						<span class="stat-sep" aria-hidden="true">·</span>
+						<span class="stat-part">{tardyBreakdown.unexcused} unexcused</span>
+					</span>
+				{/if}
 			</li>
 			{#if data.summary.attendance_rate !== null}
 				<li class="card stat">
@@ -195,55 +206,81 @@
 				{:else}
 					<ul class="records">
 						{#each dayGroups as day (day.date)}
-							{@const expanded = !!openDays[day.date]}
-							{@const panelId = `day-${day.date}`}
-							<li class="day">
-								<button
-									type="button"
-									class="day-toggle"
-									aria-expanded={expanded}
-									aria-controls={panelId}
-									onclick={() => (openDays[day.date] = !expanded)}
-								>
-									<span class="day-date tabular-nums">{formatDate(day.date, true)}</span>
-									{#if day.records.length > 1}
-										<span class="day-count type-label-md muted">{day.records.length} periods</span>
-									{/if}
-									<span class="day-codes">
-										{#each day.codeCounts as cc (cc.code)}
-											<span class={['att-pill', toneOf(cc.code) === 'absent' && 'att-pill-solid']}>{cc.count > 1 ? `${cc.count} ` : ''}{cc.code}</span>
-										{/each}
-									</span>
-									<svg class="day-chevron" class:open={expanded} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-										<path d="M6 9l6 6 6-6" />
-									</svg>
-								</button>
-								<div class="day-panel" class:open={expanded} id={panelId} inert={!expanded || undefined}>
-									<ul class="day-records">
-										{#each day.records as r (r.id)}
-											{@const tone = toneOf(r.code)}
-											<li class="day-record">
-												<div class="record-info">
-													<span class="record-course">
-														{#if r.course_name}
-															<span
-																class="class-dot"
-																style:background-color={resolveClassColorVarByName(r.course_name, studentVueStore.courses, privacyStore.classColors)}
-																aria-hidden="true"
-															></span>
+							{#if day.collapsible}
+								{@const expanded = !!openDays[day.date]}
+								{@const panelId = `day-${day.date}`}
+								<li class="day">
+									<button
+										type="button"
+										class="day-toggle"
+										aria-expanded={expanded}
+										aria-controls={panelId}
+										onclick={() => (openDays[day.date] = !expanded)}
+									>
+										<span class="day-date tabular-nums">{formatDate(day.date, true)}</span>
+										<span class="day-count type-label-md muted">
+											{day.hasAllPeriods ? 'All periods' : `${day.periodCount} periods`}
+										</span>
+										<span class="day-codes">
+											{#each day.codeCounts as cc (cc.code)}
+												<span class={['att-pill', toneOf(cc.code) === 'absent' && 'att-pill-solid']}>{cc.count > 1 ? `${cc.count} ` : ''}{cc.code}</span>
+											{/each}
+										</span>
+										<svg class="day-chevron" class:open={expanded} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+											<path d="M6 9l6 6 6-6" />
+										</svg>
+									</button>
+									<div class="day-panel" class:open={expanded} id={panelId} inert={!expanded || undefined}>
+										<ul class="day-records">
+											{#each day.records as r (r.id)}
+												{@const tone = toneOf(r.code)}
+												<li class="day-record">
+													<div class="record-info">
+														<span class="record-course">
+															{#if r.course_name}
+																<span
+																	class="class-dot"
+																	style:background-color={resolveClassColorVarByName(r.course_name, studentVueStore.courses, privacyStore.classColors)}
+																	aria-hidden="true"
+																></span>
+															{/if}
+															<span>{r.period ? `Period ${r.period} · ` : ''}{r.course_name ?? 'All periods'}</span>
+														</span>
+														{#if r.reason}
+															<span class="record-reason">{r.reason}</span>
 														{/if}
-														<span>{r.period ? `Period ${r.period} · ` : ''}{r.course_name ?? 'All periods'}</span>
-													</span>
-													{#if r.reason}
-														<span class="record-reason">{r.reason}</span>
-													{/if}
-												</div>
-												<span class={['att-pill', tone === 'absent' && 'att-pill-solid']}>{r.code}</span>
-											</li>
-										{/each}
-									</ul>
-								</div>
-							</li>
+													</div>
+													<span class={['att-pill', tone === 'absent' && 'att-pill-solid']}>{r.code}</span>
+												</li>
+											{/each}
+										</ul>
+									</div>
+								</li>
+							{:else}
+								{@const r = day.records[0]}
+								{@const tone = toneOf(r.code)}
+								<li class="day record">
+									<div class="record-body">
+										<span class="record-date tabular-nums">{formatDate(r.date, true)}</span>
+										<div class="record-info">
+											<span class="record-course">
+												{#if r.course_name}
+													<span
+														class="class-dot"
+														style:background-color={resolveClassColorVarByName(r.course_name, studentVueStore.courses, privacyStore.classColors)}
+														aria-hidden="true"
+													></span>
+												{/if}
+												<span>{r.period ? `Period ${r.period} · ` : ''}{r.course_name ?? 'All periods'}</span>
+											</span>
+											{#if r.reason}
+												<span class="record-reason">{r.reason}</span>
+											{/if}
+										</div>
+									</div>
+									<span class={['att-pill', tone === 'absent' && 'att-pill-solid']}>{r.code}</span>
+								</li>
+							{/if}
 						{/each}
 					</ul>
 				{/if}
@@ -374,6 +411,7 @@
 	}
 
 	.stat {
+		container-type: inline-size;
 		padding: 10px 12px;
 		display: flex;
 		flex-direction: column;
@@ -396,8 +434,35 @@
 	.stat-sub {
 		display: block;
 		font-size: 11px;
-		line-height: 1.25;
+		line-height: 1.3;
 		color: var(--color-on-surface-variant);
+	}
+
+	.stat-split {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+	}
+
+	.stat-part {
+		white-space: nowrap;
+	}
+
+	.stat-sep {
+		display: none;
+	}
+
+	@container (min-width: 175px) {
+		.stat-split {
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-items: baseline;
+			gap: 0 5px;
+		}
+
+		.stat-sep {
+			display: inline;
+		}
 	}
 
 	.columns {
@@ -469,15 +534,16 @@
 	}
 
 	.day-date {
-		width: 76px;
 		flex-shrink: 0;
-		font-size: 12px;
+		white-space: nowrap;
+		font-size: 13px;
 		font-weight: 500;
-		color: var(--color-on-surface-variant);
+		color: var(--color-on-surface);
 	}
 
 	.day-count {
 		flex-shrink: 0;
+		white-space: nowrap;
 		font-size: 12px;
 	}
 
@@ -487,7 +553,7 @@
 		justify-content: flex-end;
 		gap: 4px;
 		margin-left: auto;
-		min-width: 0;
+		flex-shrink: 0;
 	}
 
 	.day-chevron {
@@ -592,7 +658,7 @@
 		font-size: 11px;
 		font-weight: 600;
 		text-align: center;
-		max-width: 40%;
+		white-space: nowrap;
 		flex-shrink: 0;
 	}
 
