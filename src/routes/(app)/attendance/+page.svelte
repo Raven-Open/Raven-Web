@@ -71,9 +71,9 @@
 
 	function toneOf(code: string): Tone {
 		const c = code.trim().toLowerCase();
-		if (/tard|^t$/.test(c)) return 'tardy';
-		if (/excus|^e$/.test(c)) return 'excused';
-		if (/unex|absen|^a$|^u$/.test(c)) return 'absent';
+		if (/tard|^t$|^tdy$|^tar$|^te$|^tu$/.test(c)) return 'tardy';
+		if (/excus|^e$|^exc$/.test(c)) return 'excused';
+		if (/unex|unverif|absen|^a$|^u$|^une$|^unx$|^unv$/.test(c)) return 'absent';
 		return 'other';
 	}
 
@@ -250,7 +250,10 @@
 															<span class="record-reason">{r.reason}</span>
 														{/if}
 													</div>
-													<span class={['att-pill', tone === 'absent' && 'att-pill-solid']}>{r.code}</span>
+													<span class="day-record-end">
+														<span class={['att-pill', tone === 'absent' && 'att-pill-solid']}>{r.code}</span>
+														<span class="day-chevron-spacer" aria-hidden="true"></span>
+													</span>
 												</li>
 											{/each}
 										</ul>
@@ -278,7 +281,10 @@
 											{/if}
 										</div>
 									</div>
-									<span class={['att-pill', tone === 'absent' && 'att-pill-solid']}>{r.code}</span>
+									<span class="day-record-end">
+										<span class={['att-pill', tone === 'absent' && 'att-pill-solid']}>{r.code}</span>
+										<span class="day-chevron-spacer" aria-hidden="true"></span>
+									</span>
 								</li>
 							{/if}
 						{/each}
@@ -562,6 +568,18 @@
 		transition: transform var(--duration-state) var(--ease-state);
 	}
 
+	.day-chevron-spacer {
+		width: 18px;
+		flex-shrink: 0;
+	}
+
+	.day-record-end {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-sm);
+		flex-shrink: 0;
+	}
+
 	.day-chevron.open {
 		transform: rotate(180deg);
 	}
@@ -651,6 +669,7 @@
 	}
 
 	.att-pill {
+		min-width: 52px;
 		padding: 2px 9px;
 		border-radius: var(--radius-md);
 		border: 1px solid var(--color-outline-variant);

@@ -9,9 +9,9 @@ const KEYWORDS: [RegExp, ClassIcon][] = [
 	[/\b(physical\s+ed\w*|pe)\b/i, 'school'],
 	[/\b(computer\s+science|comp\s*sci|compsci|coding|engineer)/i, 'math'],
 	[/\b(political\s+science|histor|social|gov|econ|geograph|civics|psych)/i, 'history'],
-	[/\b(bio|chem|physic|science|environment|anatomy|geolog)/i, 'bio'],
+	[/\b(bio|chem|phys(?:ic)?|science|environment|anatomy|geolog)/i, 'bio'],
 	[/\b(math|algebra|geometr|calc|stat|trig)/i, 'math'],
-	[/\b(art|music|band|choir|orchestra|drama|theat|dance|photo|design)/i, 'art'],
+	[/\b(art|music|band|choir|orchestra|ensemble|drama|theat|dance|photo|design)/i, 'art'],
 	[/\b(english|lit|writing|compos|journal|speech|language|spanish|french|latin|mandarin)/i, 'english']
 ];
 
