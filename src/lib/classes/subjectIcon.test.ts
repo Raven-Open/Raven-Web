@@ -49,4 +49,16 @@ describe('upcomingDueForCourse', () => {
 		assert.deepEqual(upcomingDueForCourse({ id: 'zz' }, items), []);
 		assert.deepEqual(upcomingDueForCourse({ id: 'c1' }, []), []);
 	});
+	test('excludes today items whose timestamp already passed at nowMs', () => {
+		const nowMs = Date.parse('2026-12-16T04:57:00Z'); // 8:57 PM PST on Dec 15
+		const timed = [
+			{ id: 'morning', course_id: 'c1', title: 'Morning', bucket: 'today', due_at: '2026-12-15T16:00:00Z' },
+			{ id: 'night', course_id: 'c1', title: 'Night', bucket: 'today', due_at: '2026-12-16T07:59:00Z' },
+			{ id: 'sv_day', course_id: 'c1', title: 'SV', bucket: 'today', due_at: '2026-12-15' }
+		];
+		assert.deepEqual(
+			upcomingDueForCourse({ id: 'c1' }, timed, nowMs).map((i) => i.id),
+			['night', 'sv_day']
+		);
+	});
 });

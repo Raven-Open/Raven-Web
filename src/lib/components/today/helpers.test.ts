@@ -211,3 +211,29 @@ test('yesterday handles month and year boundaries', () => {
 test('selected other day reports no earlier overdue', () => {
 	assert.equal(projectTodayForDate([], '2026-12-17', '2026-12-14').earlierOverdueCount, 0);
 });
+
+test('Today overdue includes same-day past-time items and promotes stale today items at nowMs', () => {
+	// 2026-12-15 PST: 8:00 AM = 16:00Z, 8:57 PM = 2026-12-16T04:57Z, 11:59 PM = 2026-12-16T07:59Z
+	const nowMs = Date.parse('2026-12-16T04:57:00Z');
+	const items = [
+		item('y1', 'overdue', '2026-12-14'),
+		item('same_overdue', 'overdue', '2026-12-15T16:00:00Z'), // server already marked overdue
+		item('stale_morning', 'today', '2026-12-15T16:30:00Z'), // cached as today, now past 8:30 AM
+		item('night', 'today', '2026-12-16T07:59:00Z'), // still upcoming at 11:59 PM
+		item('sv_date_only', 'today', '2026-12-15'), // date-only stays today all day
+		item('older', 'overdue', '2026-12-10')
+	];
+	const r = projectTodayForDate(items, null, '2026-12-15', undefined, nowMs);
+	const overdue = r.groups.find((g) => g.bucket === 'overdue');
+	const todayGroup = r.groups.find((g) => g.bucket === 'today');
+	assert.deepEqual(
+		overdue?.items.map((i) => i.id),
+		['y1', 'same_overdue', 'stale_morning']
+	);
+	assert.deepEqual(
+		todayGroup?.items.map((i) => i.id),
+		['sv_date_only', 'night']
+	);
+	assert.equal(r.earlierOverdueCount, 1);
+	assert.equal(r.summary, '3 overdue · 2 due today');
+});

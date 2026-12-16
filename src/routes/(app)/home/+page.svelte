@@ -78,11 +78,13 @@
 				)
 			: []
 	);
-	const projected = $derived(projectTodayForDate(visibleDueItems, selectedDateKey, todayDateKey, notATestSet));
+	const projected = $derived(
+		projectTodayForDate(visibleDueItems, selectedDateKey, todayDateKey, notATestSet, nowMs)
+	);
 	const todayProjection = $derived(
 		projected.isToday
 			? projected
-			: projectTodayForDate(visibleDueItems, null, todayDateKey, notATestSet)
+			: projectTodayForDate(visibleDueItems, null, todayDateKey, notATestSet, nowMs)
 	);
 	const earlierMissingCount = $derived((data?.missing_items.length ?? 0) + todayProjection.earlierOverdueCount);
 	const missing = $derived(missingLabel(earlierMissingCount));

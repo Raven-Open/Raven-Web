@@ -78,6 +78,23 @@ describe('groupDueByBucket', () => {
 			['a1', 'a2', 'b', 'c']
 		);
 	});
+
+	test('promotes timestamped today items past nowMs into overdue while keeping date-only and later times in today', () => {
+		const nowMs = Date.parse('2026-12-16T04:57:00Z'); // 8:57 PM PST on Dec 15
+		const items = [
+			makeItem({ id: 'morning', bucket: 'today', title: 'Morning HW', due_at: '2026-12-15T16:00:00Z' }),
+			makeItem({ id: 'night', bucket: 'today', title: 'Night HW', due_at: '2026-12-16T07:59:00Z' }),
+			makeItem({ id: 'sv_day', bucket: 'today', title: 'SV Day', due_at: '2026-12-15' })
+		];
+		const groups = groupDueByBucket(items, nowMs);
+		assert.deepEqual(
+			groups.map((g) => ({ bucket: g.bucket, ids: g.items.map((i) => i.id) })),
+			[
+				{ bucket: 'overdue', ids: ['morning'] },
+				{ bucket: 'today', ids: ['sv_day', 'night'] }
+			]
+		);
+	});
 });
 
 describe('sortMissingItems', () => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { fade } from 'svelte/transition';
 	import type { MergedDueItem } from '$lib/api/today';
@@ -69,8 +70,25 @@
 	const multiSource = $derived(hasMultipleSources(items));
 	const showToolbar = $derived(showFilters && (classOptions.length > 1 || multiSource));
 
+	let nowMs = $state(Date.now());
+
+	onMount(() => {
+		const updateNow = () => {
+			nowMs = Date.now();
+		};
+		const intervalId = window.setInterval(updateNow, 60_000);
+		const onVisibilityChange = () => {
+			if (document.visibilityState === 'visible') updateNow();
+		};
+		document.addEventListener('visibilitychange', onVisibilityChange);
+		return () => {
+			window.clearInterval(intervalId);
+			document.removeEventListener('visibilitychange', onVisibilityChange);
+		};
+	});
+
 	const filtered = $derived(filterDueItems(items, activeClassFilter, sourceFilter));
-	const groups = $derived(groupDueByBucket(filtered));
+	const groups = $derived(groupDueByBucket(filtered, nowMs));
 	const hasActiveFilter = $derived(activeClassFilter !== 'all' || sourceFilter !== 'all');
 
 	function clearFilters() {
@@ -184,7 +202,7 @@
 							<div class="collapsible-inner" inert={collapsed || undefined}>
 								<ul class="due-list">
 									{#each group.items as item (item.id)}
-										{@const dueText = formatDueDate(item.due_at, item.bucket)}
+										{@const dueText = formatDueDate(item.due_at, group.bucket, new Date(nowMs))}
 										{@const srcText = sourceIndicator(item.sources, multiSource)}
 										{@const status = dueRowStatusLabel(item)}
 										{@const classroomHref = safeHttpUrl(item.classroom_url)}

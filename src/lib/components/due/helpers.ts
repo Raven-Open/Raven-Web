@@ -59,17 +59,41 @@ function compareDueDateThenTitle(a: Pick<DueItemLike, 'due_at' | 'title'>, b: Pi
 	return a.title.localeCompare(b.title);
 }
 
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Resolves the effective due bucket at `nowMs`. Promotes timestamped `'today'` items
+ * whose due time has already passed into `'overdue'` even on cached data.
+ */
+export function effectiveDueBucket(
+	item: Pick<DueItemLike, 'bucket' | 'due_at'>,
+	nowMs?: number
+): DueBucket {
+	if (nowMs === undefined || item.bucket !== 'today' || !item.due_at) {
+		return item.bucket;
+	}
+	const trimmed = item.due_at.trim();
+	if (DATE_ONLY_RE.test(trimmed)) return item.bucket;
+	const ms = Date.parse(trimmed);
+	return Number.isFinite(ms) && ms < nowMs ? 'overdue' : item.bucket;
+}
+
 /**
  * Groups items into strict bucket order (`overdue`, `today`, `tomorrow`, `later`).
  * Empty buckets are omitted. Within each bucket, items sort by due date ascending, then title.
  */
-export function groupDueByBucket<T extends DueItemLike>(items: readonly T[]): DueBucketGroup<T>[] {
+export function groupDueByBucket<T extends DueItemLike>(
+	items: readonly T[],
+	nowMs?: number
+): DueBucketGroup<T>[] {
 	const buckets = new Map<DueBucket, T[]>();
 	for (const bucket of DUE_BUCKETS) {
 		buckets.set(bucket, []);
 	}
-	for (const item of items) {
-		const list = buckets.get(item.bucket);
+	for (const raw of items) {
+		const bucket = effectiveDueBucket(raw, nowMs);
+		const item = bucket === raw.bucket ? raw : { ...raw, bucket };
+		const list = buckets.get(bucket);
 		if (list) list.push(item);
 	}
 	const groups: DueBucketGroup<T>[] = [];

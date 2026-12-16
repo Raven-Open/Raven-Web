@@ -101,28 +101,55 @@ export interface ProjectedToday<T extends DueItemLike = DueItemLike> {
 	earlierOverdueCount: number;
 }
 
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Resolves the effective due bucket at `nowMs`. When an item is in `'today'` with an
+ * explicit clock timestamp (`due_at` is not a date-only `YYYY-MM-DD`) that has already
+ * passed, it promotes to `'overdue'` even before the next server sync.
+ */
+export function effectiveTodayBucket(
+	item: Pick<DueItemLike, 'bucket' | 'due_at'>,
+	nowMs?: number
+): DueBucket {
+	if (nowMs === undefined || item.bucket !== 'today' || !item.due_at) {
+		return item.bucket;
+	}
+	const trimmed = item.due_at.trim();
+	if (DATE_ONLY_RE.test(trimmed)) return item.bucket;
+	const ms = Date.parse(trimmed);
+	return Number.isFinite(ms) && ms < nowMs ? 'overdue' : item.bucket;
+}
+
 /**
  * Projects Today's due list for real today or a clicked day from Week Ahead.
- * When `selectedDateKey` is null or matches `todayDateKey`, returns normal Overdue / Today / Tomorrow.
+ * When `selectedDateKey` is null or matches `todayDateKey`, returns normal Overdue / Today / Tomorrow
+ * (showing overdue items from earlier today and yesterday; older overdue items count in `earlierOverdueCount`).
  * When another day `D` is selected, shows items due on `D` and `D + 1` as if `D` were today.
  */
 export function projectTodayForDate<T extends DueItemLike>(
 	items: readonly T[],
 	selectedDateKey: string | null,
 	todayDateKey: string,
-	notATestIds?: ReadonlySet<string>
+	notATestIds?: ReadonlySet<string>,
+	nowMs?: number
 ): ProjectedToday<T> {
 	if (!selectedDateKey || selectedDateKey === todayDateKey) {
 		const yesterdayKey = addDays(todayDateKey, -1);
 		const shown: T[] = [];
 		let earlierOverdueCount = 0;
-		for (const i of items) {
+		for (const raw of items) {
+			const bucket = effectiveTodayBucket(raw, nowMs);
+			const i = bucket === raw.bucket ? raw : { ...raw, bucket };
 			if (i.bucket !== 'overdue') {
 				shown.push(i);
-			} else if (toSchoolDateKey(i.due_at) === yesterdayKey) {
-				shown.push(i);
 			} else {
-				earlierOverdueCount += 1;
+				const dueKey = toSchoolDateKey(i.due_at);
+				if (dueKey === todayDateKey || dueKey === yesterdayKey) {
+					shown.push(i);
+				} else {
+					earlierOverdueCount += 1;
+				}
 			}
 		}
 		const groups = groupDue(shown);

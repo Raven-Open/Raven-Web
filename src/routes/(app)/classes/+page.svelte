@@ -377,7 +377,7 @@
 				{@const label = mixedSources ? sourceLabel(course) : null}
 				{@const accent = resolveClassColorVar(course.id, course.name, privacyStore.classColors)}
 				{@const transitionName = classTitleTransitionName(course.id)}
-				{@const upcoming = upcomingDueForCourse(course, dueItems)}
+				{@const upcoming = upcomingDueForCourse(course, dueItems, Date.now())}
 				<li
 					class="grid-item class-card"
 					style:--accent={accent}
