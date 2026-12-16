@@ -2,14 +2,14 @@
  * Pure helper to build a cumulative grade-over-time trend strictly from
  * StudentVUE assignment dates (Stage 0 #37: no per-sync snapshots).
  *
- * Uses `calculateClassGrade` from `$lib/grades/calcs` at each distinct
+ * Uses `calculateGrade` from `$lib/grades/calcs` at each distinct
  * assignment date. No Svelte or `$lib` imports so `node --test` runs directly.
  */
 
 import {
-	calculateClassGrade,
-	type VectorAssignmentInput,
-	type VectorCategoryInput
+	calculateGrade,
+	type CalcAssignment,
+	type CalcCategory
 } from '../../grades/calcs.ts';
 
 export interface TrendCategoryInput {
@@ -103,24 +103,17 @@ export function normalizeTrendDate(raw: string | null | undefined): string | nul
 	return null;
 }
 
-function hasScore(a: TrendAssignmentInput): boolean {
-	if (a.is_excused || a.is_dropped || !a.is_for_grading) return false;
-	if (a.points_earned !== null && Number.isFinite(a.points_earned)) return true;
-	if (a.score !== null) {
-		const t = a.score.trim();
-		if (t.length > 0 && !/^(n\/?a|ex|excused|ng|-)$/i.test(t)) {
-			const parsed = Number.parseFloat(t);
-			return Number.isFinite(parsed);
-		}
-	}
-	return false;
+function finiteNumber(v: number | null | undefined): number | null {
+	return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
 
-function resolveScoreText(a: TrendAssignmentInput): string | null {
-	if (a.points_earned !== null && Number.isFinite(a.points_earned)) {
-		return String(a.points_earned);
+function compareGradebookIds(a: string, b: string): number {
+	const na = Number(a);
+	const nb = Number(b);
+	if (a.trim() !== '' && b.trim() !== '' && Number.isInteger(na) && Number.isInteger(nb)) {
+		return na - nb;
 	}
-	return a.score;
+	return a.localeCompare(b);
 }
 
 /**
@@ -131,61 +124,65 @@ function resolveScoreText(a: TrendAssignmentInput): string | null {
 export function buildGradeTrend(input: GradeTrendInput): GradeTrendSeries {
 	const uncertain = Boolean(input.uncertain);
 
-	// Map string category ids to numeric ids for `calculateClassGrade`.
-	const catIdMap = new Map<string, number>();
-	const vectorCategories: VectorCategoryInput[] = input.categories.map((c, idx) => {
-		const numId = idx + 1;
-		catIdMap.set(c.id, numId);
-		return {
-			id: numId,
-			name: c.name,
-			weight: c.weight,
-			drop_scores: c.drop_scores ?? 0
-		};
-	});
-
-	if (vectorCategories.length === 0) {
-		vectorCategories.push({ id: 0, name: 'All', weight: 100, drop_scores: 0 });
-	}
+	const calcCategories: CalcCategory[] = input.categories.map((c) => ({
+		id: c.id,
+		name: c.name ?? '',
+		weight: c.weight,
+		dropScores: c.drop_scores ?? 0
+	}));
 	const categoryNames = new Map(input.categories.map((c) => [c.id, c.name ?? null]));
-	const fallbackCatId = vectorCategories[0].id;
 
-	const dated: Array<{ date: string; assignment: VectorAssignmentInput; info: GradeTrendAssignment }> = [];
-	let nextAssignId = 1;
+	const dated: Array<{ date: string; assignment: CalcAssignment; info: GradeTrendAssignment }> = [];
 
 	for (const a of input.assignments) {
-		if (!hasScore(a)) continue;
+		if (!a.is_for_grading || a.is_excused) continue;
+
+		// Match `toCalcAssignment` exactly: only finite `points_earned` (or `is_missing` as 0).
+		const pointsEarned = finiteNumber(a.points_earned);
+		if (pointsEarned === null && !a.is_missing) continue;
+
 		const date = normalizeTrendDate(a.due_date) ?? normalizeTrendDate(a.assigned_date);
 		if (!date) continue;
 
-		const possible = a.points_possible ?? a.max_score ?? 0;
-		const maxVal = a.max_score ?? a.points_possible ?? 0;
-		const catId = (a.category_id !== null ? catIdMap.get(a.category_id) : undefined) ?? fallbackCatId;
+		const pointsPossible = finiteNumber(a.points_possible);
+		const possibleForDisplay = pointsPossible ?? 0;
+		const earnedForDisplay = pointsEarned ?? (a.is_missing ? 0 : null);
+		const scoreText =
+			pointsEarned !== null
+				? `${pointsEarned}${possibleForDisplay > 0 ? ` / ${possibleForDisplay}` : ''}`
+				: a.is_missing
+					? possibleForDisplay > 0
+						? `0 / ${possibleForDisplay}`
+						: 'Missing'
+					: `${a.score ?? '—'}${possibleForDisplay > 0 ? ` / ${possibleForDisplay}` : ''}`;
 
-		const earned = a.points_earned !== null && Number.isFinite(a.points_earned) ? a.points_earned : Number.parseFloat(a.score ?? '');
 		const info: GradeTrendAssignment = {
 			id: a.gradebook_id,
 			name: a.name?.trim() || 'Assignment',
 			category: a.category ?? categoryNames.get(a.category_id ?? '') ?? null,
-			scoreText: `${resolveScoreText(a) ?? '—'}${possible > 0 ? ` / ${possible}` : ''}`,
-			percent: Number.isFinite(earned) && possible > 0 ? (earned / possible) * 100 : null
+			scoreText,
+			percent:
+				earnedForDisplay !== null && possibleForDisplay > 0
+					? (earnedForDisplay / possibleForDisplay) * 100
+					: null
 		};
 		dated.push({
 			date,
 			info,
 			assignment: {
-				id: nextAssignId++,
-				category_id: catId,
-				score: resolveScoreText(a),
-				max_value: maxVal,
-				points_possible: possible,
-				weight: a.weight ?? 1,
-				is_extra_credit: a.is_extra_credit,
-				is_for_grading: a.is_for_grading,
-				is_excused: a.is_excused,
-				is_missing: a.is_missing,
-				penalty_pct: a.penalty_pct ?? 0,
-				due_date: date
+				id: a.gradebook_id,
+				name: a.name?.trim() || 'Assignment',
+				categoryId: a.category_id,
+				pointsEarned,
+				pointsPossible,
+				isMissing: a.is_missing,
+				isExcused: false,
+				isForGrading: true,
+				isExtraCredit: a.is_extra_credit,
+				weight: a.weight,
+				// `points_earned` from StudentVUE already includes any late penalty.
+				penaltyPct: null,
+				dueDate: date
 			}
 		});
 	}
@@ -194,7 +191,7 @@ export function buildGradeTrend(input: GradeTrendInput): GradeTrendSeries {
 		return { points: [], min: null, max: null, latest: null, uncertain };
 	}
 
-	dated.sort((a, b) => a.date.localeCompare(b.date) || a.assignment.id - b.assignment.id);
+	dated.sort((a, b) => a.date.localeCompare(b.date) || compareGradebookIds(a.assignment.id, b.assignment.id));
 
 	const uniqueDates: string[] = [];
 	for (const item of dated) {
@@ -207,7 +204,7 @@ export function buildGradeTrend(input: GradeTrendInput): GradeTrendSeries {
 		return { points: [], min: null, max: null, latest: null, uncertain };
 	}
 
-	const cumulative: VectorAssignmentInput[] = [];
+	const cumulative: CalcAssignment[] = [];
 	let cursor = 0;
 	const points: GradeTrendPoint[] = [];
 
@@ -216,19 +213,17 @@ export function buildGradeTrend(input: GradeTrendInput): GradeTrendSeries {
 			cumulative.push(dated[cursor].assignment);
 			cursor += 1;
 		}
-		const calc = calculateClassGrade({
-			is_weighting_on: input.isWeightingOn,
-			percentage_rounding_on: input.percentageRoundingOn ?? true,
-			percentage_rounding_places: input.percentageRoundingPlaces ?? 2,
-			categories: vectorCategories,
-			assignments: cumulative
+		const calc = calculateGrade(calcCategories, cumulative, {
+			isWeightingOn: input.isWeightingOn,
+			roundingOn: input.percentageRoundingOn ?? true,
+			roundingPlaces: input.percentageRoundingPlaces ?? 2
 		});
-		if (calc.percentage !== null && Number.isFinite(calc.percentage)) {
+		if (calc.percent !== null && Number.isFinite(calc.percent)) {
 			points.push({
 				date,
-				percent: calc.percentage,
+				percent: calc.percent,
 				count: cumulative.length,
-				delta: points.length ? calc.percentage - points[points.length - 1].percent : null,
+				delta: points.length ? calc.percent - points[points.length - 1].percent : null,
 				assignments: dated.filter((d) => d.date === date).map((d) => d.info)
 			});
 		}

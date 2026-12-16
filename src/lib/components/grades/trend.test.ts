@@ -107,7 +107,7 @@ test('buildGradeTrend hides series when fewer than 2 dated graded points exist',
 	assert.deepEqual(sameDay.points, []);
 });
 
-test('buildGradeTrend excludes excused, dropped, and not-for-grading assignments', () => {
+test('buildGradeTrend excludes excused and not-for-grading assignments without pre-excluding is_dropped', () => {
 	const series = buildGradeTrend({
 		categories: unweightedCats,
 		isWeightingOn: false,
@@ -120,9 +120,11 @@ test('buildGradeTrend excludes excused, dropped, and not-for-grading assignments
 		]
 	});
 
-	assert.equal(series.points.length, 2);
+	assert.equal(series.points.length, 3);
 	assert.equal(series.points[0].percent, 90);
-	assert.equal(series.points[1].percent, 95);
+	// a3 is no longer statically skipped up front because calculateGrade evaluates drop rules dynamically.
+	assert.equal(series.points[1].percent, 45);
+	assert.equal(series.points[2].percent, 63.33);
 });
 
 test('buildGradeTrend respects weighted categories and uncertain flag', () => {
@@ -159,4 +161,138 @@ test('buildGradeTrend carries assignment names and explicit categories per date'
 	assert.equal(series.points[0].assignments[0].percent, 80);
 	assert.equal(series.points[1].assignments[0].category, 'Homework');
 	assert.ok(Math.abs((series.points[1].delta ?? 0) - 10) < 1e-6);
+});
+
+test('buildGradeTrend does not double-scale scaled assignments (points_possible != max_score)', () => {
+	const series = buildGradeTrend({
+		categories: unweightedCats,
+		isWeightingOn: false,
+		assignments: [
+			assignment({ gradebook_id: '1', due_date: '2026-09-01', points_earned: 30, points_possible: 30, max_score: 20 }),
+			assignment({ gradebook_id: '2', due_date: '2026-09-05', points_earned: 27, points_possible: 30, max_score: 20 })
+		]
+	});
+
+	assert.equal(series.points.length, 2);
+	assert.equal(series.points[0].percent, 100);
+	assert.equal(series.points[1].percent, 95);
+	assert.equal(series.points[0].assignments[0].percent, 100);
+});
+
+test('buildGradeTrend handles Percentage score type without crushing points_earned', () => {
+	const series = buildGradeTrend({
+		categories: unweightedCats,
+		isWeightingOn: false,
+		assignments: [
+			assignment({ gradebook_id: '1', due_date: '2026-09-01', points_earned: 4.8, points_possible: 5, max_score: 100 }),
+			assignment({ gradebook_id: '2', due_date: '2026-09-05', points_earned: 5, points_possible: 5, max_score: 100 })
+		]
+	});
+
+	assert.equal(series.points.length, 2);
+	assert.equal(series.points[0].percent, 96);
+	assert.equal(series.points[1].percent, 98);
+	assert.equal(series.points[0].assignments[0].percent, 96);
+});
+
+test('buildGradeTrend counts extra credit using weight without inflating denominator', () => {
+	const series = buildGradeTrend({
+		categories: unweightedCats,
+		isWeightingOn: false,
+		assignments: [
+			assignment({ gradebook_id: '1', due_date: '2026-09-01', points_earned: 9, points_possible: 10, max_score: 10 }),
+			assignment({
+				gradebook_id: '2',
+				due_date: '2026-09-05',
+				points_earned: 1,
+				points_possible: 0,
+				max_score: 0,
+				is_extra_credit: true,
+				weight: 1
+			})
+		]
+	});
+
+	assert.equal(series.points.length, 2);
+	assert.equal(series.points[0].percent, 90);
+	assert.equal(series.points[1].percent, 100);
+});
+
+test('buildGradeTrend keeps undeclared/orphan categories at weight 0 in weighted mode', () => {
+	const series = buildGradeTrend({
+		categories: [
+			{ id: 'assessments', name: 'Assessments', weight: 65 },
+			{ id: 'hw', name: 'Homework', weight: 35 }
+		],
+		isWeightingOn: true,
+		assignments: [
+			assignment({ gradebook_id: '1', category_id: 'assessments', due_date: '2026-09-01', points_earned: 100, points_possible: 100 }),
+			assignment({ gradebook_id: '2', category_id: 'orphan-cat', due_date: '2026-09-05', points_earned: 0, points_possible: 100 })
+		]
+	});
+
+	assert.equal(series.points.length, 2);
+	assert.equal(series.points[0].percent, 100);
+	assert.equal(series.points[1].percent, 100);
+});
+
+test('buildGradeTrend does not double-apply penalty_pct already in points_earned', () => {
+	const series = buildGradeTrend({
+		categories: unweightedCats,
+		isWeightingOn: false,
+		assignments: [
+			assignment({ gradebook_id: '1', due_date: '2026-09-01', points_earned: 80, points_possible: 100, penalty_pct: 20 }),
+			assignment({ gradebook_id: '2', due_date: '2026-09-05', points_earned: 100, points_possible: 100, penalty_pct: 0 })
+		]
+	});
+
+	assert.equal(series.points.length, 2);
+	assert.equal(series.points[0].percent, 80);
+	assert.equal(series.points[1].percent, 90);
+});
+
+test('buildGradeTrend counts missing unscored assignments as 0 out of points_possible', () => {
+	const series = buildGradeTrend({
+		categories: unweightedCats,
+		isWeightingOn: false,
+		assignments: [
+			assignment({ gradebook_id: '1', due_date: '2026-09-01', points_earned: 10, points_possible: 10, max_score: 10 }),
+			assignment({
+				gradebook_id: '2',
+				due_date: '2026-09-05',
+				points_earned: null,
+				score: null,
+				points_possible: 10,
+				max_score: 10,
+				is_missing: true
+			})
+		]
+	});
+
+	assert.equal(series.points.length, 2);
+	assert.equal(series.points[0].percent, 100);
+	assert.equal(series.points[1].percent, 50);
+	assert.equal(series.points[1].assignments[0].scoreText, '0 / 10');
+	assert.equal(series.points[1].assignments[0].percent, 0);
+});
+
+test('buildGradeTrend applies category drop_scores dynamically as dates progress', () => {
+	const series = buildGradeTrend({
+		categories: [{ id: 'hw', name: 'Homework', weight: 100, drop_scores: 1 }],
+		isWeightingOn: false,
+		assignments: [
+			assignment({ gradebook_id: '1', due_date: '2026-09-01', points_earned: 100, points_possible: 100 }),
+			assignment({ gradebook_id: '2', due_date: '2026-09-05', points_earned: 50, points_possible: 100 }),
+			assignment({ gradebook_id: '3', due_date: '2026-09-10', points_earned: 80, points_possible: 100 })
+		]
+	});
+
+	// Day 1: only 1 assignment -> dropped, points_possible = 0 -> no plottable point.
+	// Day 2: [100, 50] -> drops 50 -> 100%.
+	// Day 3: [100, 50, 80] -> drops 50 -> (100 + 80) / 200 = 90%.
+	assert.equal(series.points.length, 2);
+	assert.equal(series.points[0].date, '2026-09-05');
+	assert.equal(series.points[0].percent, 100);
+	assert.equal(series.points[1].date, '2026-09-10');
+	assert.equal(series.points[1].percent, 90);
 });

@@ -733,26 +733,39 @@
 		uiStore.pinnedGrade = null;
 	});
 
-	/** Same dated series, with the student's what-if edits applied; only when something changed. */
+	/** Same dated series, with the student's what-if edits applied; only when a dated assignment changed. */
 	const hypoSeries = $derived.by(() => {
-		if (!data || !hypoOn || !whatIf.changed) return null;
+		if (!data || !hypoOn || Object.keys(activeEdits).length === 0) return null;
 		const edited = data.assignments.map((a) => {
-			const e = edits[a.gradebook_id];
+			const e = activeEdits[a.gradebook_id];
 			if (!e) return a;
+			const nextMissing = e.missing !== undefined ? e.missing : e.earned !== undefined ? false : a.is_missing;
+			const nextEarned =
+				e.earned !== undefined ? e.earned : e.missing === true ? null : a.points_earned;
+			const nextScore =
+				e.earned !== undefined
+					? e.earned === null
+						? null
+						: String(e.earned)
+					: e.missing === true
+						? null
+						: a.score;
 			return {
 				...a,
-				points_earned: e.earned !== undefined ? e.earned : a.points_earned,
+				score: nextScore,
+				points_earned: nextEarned,
 				points_possible: e.possible !== undefined ? e.possible : a.points_possible,
 				is_excused: e.excused ?? a.is_excused,
-				is_missing: e.missing ?? a.is_missing
+				is_missing: nextMissing,
+				penalty_pct: e.earned !== undefined || e.missing === true ? null : a.penalty_pct
 			};
 		});
 		const series = buildGradeTrend({
 			categories: data.categories,
 			assignments: edited,
 			isWeightingOn: data.is_weighting_on,
-			percentageRoundingOn: data.percentage_rounding_on,
-			percentageRoundingPlaces: data.percentage_rounding_places,
+			percentageRoundingOn: calcOptions.roundingOn,
+			percentageRoundingPlaces: calcOptions.roundingPlaces,
 			uncertain: whatIf.uncertain
 		});
 		return series.points.length >= 2 ? series : null;
@@ -764,8 +777,8 @@
 					categories: data.categories,
 					assignments: data.assignments,
 					isWeightingOn: data.is_weighting_on,
-					percentageRoundingOn: data.percentage_rounding_on,
-					percentageRoundingPlaces: data.percentage_rounding_places,
+					percentageRoundingOn: calcOptions.roundingOn,
+					percentageRoundingPlaces: calcOptions.roundingPlaces,
 					uncertain: whatIf.uncertain
 				})
 			: null
