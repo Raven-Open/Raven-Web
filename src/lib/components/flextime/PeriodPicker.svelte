@@ -100,14 +100,14 @@
 						type="button"
 						role="switch"
 						aria-checked={onlyOpen}
-						aria-label="Show only open classes"
+						aria-label="Show open only"
 						class="switch"
 						class:on={onlyOpen}
 						onclick={() => (onlyOpen = !onlyOpen)}
 					>
 						<span class="switch-knob" aria-hidden="true"></span>
 					</button>
-					<label for={`${uid}-only-open`} class="switch-label">Show only open</label>
+					<label for={`${uid}-only-open`} class="switch-label">Show open only</label>
 				</div>
 			</div>
 			{#if shown.length === 0}

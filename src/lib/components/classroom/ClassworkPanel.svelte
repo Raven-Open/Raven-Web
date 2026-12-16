@@ -375,7 +375,7 @@
 
 	@media (hover: hover) and (pointer: fine) {
 		.item:has(.item-link):hover {
-			background-color: var(--color-surface-container-low);
+			background-color: var(--color-surface-container-high);
 		}
 	}
 

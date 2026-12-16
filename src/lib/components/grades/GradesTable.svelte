@@ -1351,7 +1351,7 @@
 	@media (hover: hover) and (pointer: fine) {
 		.asg-row.expandable:hover > th,
 		.asg-row.expandable:hover > td {
-			background-color: var(--color-surface-container-low);
+			background-color: var(--color-surface-container-high);
 		}
 	}
 

@@ -882,12 +882,12 @@
 
 	@media (hover: hover) and (pointer: fine) {
 		.upcoming-entry:hover {
-			background-color: var(--color-surface-container-low);
+			background-color: var(--color-surface-container-high);
 		}
 	}
 
 	.upcoming-entry:active {
-		background-color: var(--color-surface-container-low);
+		background-color: var(--color-surface-container-high);
 		transform: scale(var(--press-scale));
 	}
 

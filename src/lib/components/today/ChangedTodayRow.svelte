@@ -101,7 +101,7 @@
 
 	@media (hover: hover) and (pointer: fine) {
 		a.changed-row:hover {
-			background-color: var(--color-surface-container-low);
+			background-color: var(--color-surface-container-high);
 		}
 	}
 
