@@ -127,3 +127,23 @@ test('searchClasses matches name, teacher or room', () => {
 	assert.deepEqual(searchClasses(list, '214').map((c) => c.name), ['Chess']);
 	assert.equal(searchClasses(list, '').length, 2);
 });
+
+test('filterPeriodClasses hides full and restricted classes when onlyOpen is on', async () => {
+	const { filterPeriodClasses } = await import('./helpers.ts');
+	const list = [
+		{ ...pick(1, 'Open Study'), full: false, restricted: false },
+		{ ...pick(2, 'Full Lab'), full: true, restricted: false },
+		{ ...pick(3, 'Restricted Band'), full: false, restricted: true },
+		{ ...pick(4, 'Open Art'), full: false, restricted: false }
+	];
+	assert.equal(filterPeriodClasses(list, '', false).length, 4);
+	assert.deepEqual(
+		filterPeriodClasses(list, '', true).map((c) => c.name),
+		['Open Study', 'Open Art']
+	);
+	assert.deepEqual(
+		filterPeriodClasses(list, 'art', true).map((c) => c.name),
+		['Open Art']
+	);
+	assert.deepEqual(filterPeriodClasses(list, 'full', true), []);
+});

@@ -153,6 +153,16 @@ export function searchClasses<T extends MingaPick>(list: readonly T[], query: st
 	return list.filter((c) => `${c.name} ${c.teacher ?? ''} ${c.location ?? ''}`.toLowerCase().includes(needle));
 }
 
+/** Filters period classes by search text and optional `onlyOpen` (hides full and restricted classes). */
+export function filterPeriodClasses<T extends MingaPick & { full: boolean; restricted: boolean }>(
+	list: readonly T[],
+	query: string,
+	onlyOpen: boolean
+): T[] {
+	const matched = searchClasses(list, query);
+	return onlyOpen ? matched.filter((c) => !c.full && !c.restricted) : matched;
+}
+
 /** The pill on a pre-registration. */
 export function preregStatusLabel(status: MingaPreregistration['status']): string {
 	return {

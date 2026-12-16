@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { flip } from 'svelte/animate';
+	import { fade } from 'svelte/transition';
 	import {
 		getMingaPeriodClasses,
 		registerMingaClass,
@@ -7,7 +9,14 @@
 		type MingaPeriodClass
 	} from '$lib/api/minga';
 	import Modal from '$lib/components/Modal.svelte';
-	import { classMeta, periodNotice, periodWhen, safeFlexImageUrl, searchClasses } from '$lib/flextime/helpers';
+	import {
+		classMeta,
+		filterPeriodClasses,
+		periodNotice,
+		periodWhen,
+		safeFlexImageUrl
+	} from '$lib/flextime/helpers';
+	import { fadeDuration, flipDuration } from '$lib/ui/motion';
 
 	interface Props {
 		period: MingaPeriod;
@@ -26,13 +35,15 @@
 	let loadError = $state<string | null>(null);
 	let error = $state<string | null>(null);
 	let query = $state('');
+	let onlyOpen = $state(false);
 	/** The instance being signed up for. */
 	let sending = $state<number | null>(null);
 	let failedImages = $state<Record<string, true>>({});
+	const uid = $props.id();
 
 	const current = $derived(period.registration);
 	const locked = $derived(!period.open || current?.locked === true);
-	const shown = $derived(searchClasses(classes ?? [], query));
+	const shown = $derived(filterPeriodClasses(classes ?? [], query, onlyOpen));
 	const subtitle = $derived.by(() => {
 		const notice = periodNotice(period);
 		const parts = [notice.text || periodWhen(period)];
@@ -81,15 +92,38 @@
 		{:else if classes.length === 0}
 			<p class="type-body-sm muted line">Minga lists no classes for this period yet.</p>
 		{:else}
-			<input class="input" type="search" placeholder="Search classes or teachers" aria-label="Search classes" bind:value={query} />
+			<div class="controls">
+				<input class="input search-input" type="search" placeholder="Search classes or teachers" aria-label="Search classes" bind:value={query} />
+				<div class="open-switch-wrap">
+					<button
+						id={`${uid}-only-open`}
+						type="button"
+						role="switch"
+						aria-checked={onlyOpen}
+						aria-label="Show only open classes"
+						class="switch"
+						class:on={onlyOpen}
+						onclick={() => (onlyOpen = !onlyOpen)}
+					>
+						<span class="switch-knob" aria-hidden="true"></span>
+					</button>
+					<label for={`${uid}-only-open`} class="switch-label">Show only open</label>
+				</div>
+			</div>
 			{#if shown.length === 0}
-				<p class="type-body-sm muted line" role="status">No class matches that.</p>
+				<p class="type-body-sm muted line" role="status">
+					{onlyOpen && !query.trim() ? 'No open classes left for this period.' : 'No class matches that.'}
+				</p>
 			{/if}
 			<ul class="list">
 				{#each shown as c (c.instance_id)}
 					{@const mine = current?.activity_id === c.activity_id}
 					{@const thumb = safeFlexImageUrl(c.image_url)}
-					<li class={['row', (c.restricted || (c.full && !mine)) && 'off']}>
+					<li
+						class={['row', (c.restricted || (c.full && !mine)) && 'off']}
+						animate:flip={{ duration: flipDuration(200) }}
+						in:fade={{ duration: fadeDuration(140) }}
+					>
 						{#if thumb && !failedImages[thumb]}
 							<img
 								class="thumb"
@@ -142,6 +176,34 @@
 
 	.retry {
 		align-self: flex-start;
+	}
+
+	.controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-sm) var(--space-md);
+	}
+
+	.search-input {
+		flex: 1 1 12rem;
+		min-width: 0;
+	}
+
+	.open-switch-wrap {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-sm);
+		min-height: 44px;
+		flex-shrink: 0;
+	}
+
+	.switch-label {
+		font-size: 14px;
+		font-weight: 500;
+		color: var(--color-on-surface);
+		cursor: pointer;
+		white-space: nowrap;
 	}
 
 	.list {
