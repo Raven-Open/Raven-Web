@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 
 	/**
@@ -10,12 +11,14 @@
 		value,
 		ariaLabel = 'Reveal grade',
 		class: className = '',
-		revealedOverride = false
+		revealedOverride = false,
+		children
 	}: {
 		value: string;
 		ariaLabel?: string;
 		class?: string;
 		revealedOverride?: boolean;
+		children?: Snippet;
 	} = $props();
 
 	let revealed = $state(false);
@@ -39,7 +42,7 @@
 </script>
 
 {#if !privacyStore.blurGrades || revealedOverride}
-	<span class="grade-val {className}">{value}</span>
+	<span class="grade-val {className}">{#if children}{@render children()}{:else}{value}{/if}</span>
 {:else}
 	<button
 		type="button"
@@ -51,7 +54,7 @@
 		onkeydown={onKeydown}
 	>
 		<!-- The real text keeps the width and height, so nothing shifts when it is revealed. -->
-		<span class="grade-text" aria-hidden="true">{value}</span>
+		<span class="grade-text" aria-hidden="true">{#if children}{@render children()}{:else}{value}{/if}</span>
 	</button>
 {/if}
 

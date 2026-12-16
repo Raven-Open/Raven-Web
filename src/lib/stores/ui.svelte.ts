@@ -52,6 +52,10 @@ export interface PageFooter {
 export interface PinnedGrade {
 	letter: string;
 	percent: string;
+	/** Optional split parts so extra decimals animate in/out smoothly in hypothetical mode. */
+	percentHead?: string;
+	percentExtra?: string;
+	percentExpanded?: boolean;
 	delta: string | null;
 	deltaSign: 'up' | 'down' | 'flat';
 	hypothetical: boolean;

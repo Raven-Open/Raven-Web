@@ -763,7 +763,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-sm);
-		padding: var(--space-md) var(--space-section) var(--space-md) var(--space-md);
+		padding: var(--space-md);
 		border-radius: var(--radius-lg);
 		border: 1px solid var(--color-outline-variant);
 		border-top: 2px solid var(--accent);
@@ -812,6 +812,7 @@
 		align-items: flex-start;
 		justify-content: space-between;
 		gap: var(--space-sm);
+		padding-right: var(--space-xl);
 		min-width: 0;
 	}
 

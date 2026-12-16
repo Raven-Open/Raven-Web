@@ -65,6 +65,73 @@ export function deltaText(delta: number | null, places = 2): string | null {
 	return `${formatDelta(delta, places)}%`;
 }
 
+export interface GradePrecisionParts {
+	/** Digits before the animated extra decimals (e.g. `"91"` or `"91.5"`). */
+	head: string;
+	/** Extra decimal portion animated in during hypothetical mode (e.g. `".905"` or `"38"`). */
+	extra: string;
+	/** Trailing percent sign and letter grade (e.g. `"% A-"` or `"%"`). */
+	suffix: string;
+	/** Whether the extra decimal digits are currently expanded. */
+	expanded: boolean;
+	/** Plain text matching what is currently visible (for accessible labels). */
+	text: string;
+}
+
+/**
+ * Splits a class grade into a stable prefix, an animatable 3-decimal extra-digit tail,
+ * and the `% Letter` suffix so toggling Hypothetical mode smoothly expands/collapses
+ * the extra precision digits.
+ */
+export function splitGradePrecision(
+	officialPercent: number | null | undefined,
+	hypoPercent: number | null | undefined,
+	officialMark: string | null | undefined,
+	hypoMark: string | null | undefined,
+	hypoOn: boolean
+): GradePrecisionParts {
+	const mark = (hypoOn ? hypoMark : officialMark)?.trim() || '';
+	const hasOfficial = typeof officialPercent === 'number' && Number.isFinite(officialPercent);
+	const hasHypo = typeof hypoPercent === 'number' && Number.isFinite(hypoPercent);
+	const activePct = hypoOn ? (hasHypo ? hypoPercent : hasOfficial ? officialPercent : null) : hasOfficial ? officialPercent : null;
+
+	if (activePct === null) {
+		const fallback = mark || '—';
+		return { head: fallback, extra: '', suffix: '', expanded: false, text: fallback };
+	}
+
+	const officialFormatted = hasOfficial ? formatPercent(officialPercent, 1).slice(0, -1) : null;
+	const officialDot = officialFormatted ? officialFormatted.indexOf('.') : -1;
+	const officialDecimals = officialDot >= 0 && officialFormatted ? officialFormatted.length - officialDot - 1 : 0;
+
+	const expandedSource = hasHypo ? hypoPercent : officialPercent!;
+	const fixed3 = expandedSource.toFixed(3);
+	const dot = fixed3.indexOf('.');
+	const splitAt = officialDecimals > 0 ? dot + 1 + officialDecimals : dot;
+	const hypoHead = fixed3.slice(0, splitAt);
+	const extra = fixed3.slice(splitAt);
+	const suffix = mark ? `% ${mark}` : '%';
+
+	if (hypoOn) {
+		return {
+			head: hypoHead,
+			extra,
+			suffix,
+			expanded: extra.length > 0,
+			text: `${hypoHead}${extra}${suffix}`
+		};
+	}
+
+	const head = officialFormatted ?? hypoHead;
+	return {
+		head,
+		extra,
+		suffix,
+		expanded: false,
+		text: `${head}${suffix}`
+	};
+}
+
 // ---------------------------------------------------------------------------
 // Mismatch / uncertain (#1)
 // ---------------------------------------------------------------------------

@@ -561,7 +561,19 @@
 					<div class="pinned-grade" role="group" aria-label="Class grade">
 						<span class="pinned-dot" style:background-color={pg.accent} aria-hidden="true"></span>
 						<span class="pinned-val tabular-nums">
-							<GradeValue value={`${pg.letter} ${pg.percent}`.trim()} ariaLabel="Reveal grade" />
+							<GradeValue value={`${pg.letter} ${pg.percent}`.trim()} ariaLabel="Reveal grade">
+								{#if pg.percentHead !== undefined}
+									<span class="pinned-precision">
+										{#if pg.letter}<span>{pg.letter}&nbsp;</span>{/if}<span>{pg.percentHead}</span><span
+											class="pinned-extra"
+											class:expanded={pg.percentExpanded}
+											aria-hidden={!pg.percentExpanded}
+										><span class="pinned-extra-inner">{pg.percentExtra ?? ''}</span></span><span>%</span>
+									</span>
+								{:else}
+									{`${pg.letter} ${pg.percent}`.trim()}
+								{/if}
+							</GradeValue>
 						</span>
 						{#if pg.delta}
 							<span class="pinned-delta tabular-nums {pg.deltaSign}">
@@ -1281,6 +1293,33 @@
 			border-radius: var(--radius-full);
 		}
 
+		.pinned-precision {
+			display: inline-flex;
+			align-items: baseline;
+		}
+
+		.pinned-extra {
+			display: inline-grid;
+			grid-template-columns: minmax(0, 0fr);
+			opacity: 0;
+			transform: translateX(-2px);
+			transition:
+				grid-template-columns var(--duration-enter) var(--ease-enter),
+				opacity var(--duration-state) var(--ease-state),
+				transform var(--duration-enter) var(--ease-enter);
+		}
+
+		.pinned-extra.expanded {
+			grid-template-columns: minmax(0, 1fr);
+			opacity: 1;
+			transform: translateX(0);
+		}
+
+		.pinned-extra-inner {
+			overflow: hidden;
+			white-space: nowrap;
+		}
+
 		.pinned-delta {
 			padding: 2px var(--space-sm);
 			font-family: var(--font-sans);
@@ -1303,6 +1342,11 @@
 		@media (prefers-reduced-motion: reduce) {
 			.pinned-grade {
 				animation: none;
+			}
+
+			.pinned-extra {
+				transform: none;
+				transition: opacity var(--duration-state) var(--ease-state);
 			}
 		}
 

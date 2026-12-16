@@ -17,6 +17,7 @@ import {
 	resetWhatIf,
 	restoreAddition,
 	scoreInputText,
+	splitGradePrecision,
 	targetMessage,
 	whatIfLabel,
 	withEdit
@@ -83,6 +84,70 @@ test('gradeText and deltaText expand to 3 decimals in hypothetical mode', () => 
 	assert.equal(gradeText(90, 'A-', 3), '90% A-');
 	assert.equal(deltaText(0.8764, 3), '+0.876%');
 	assert.equal(deltaText(-0.0042, 3), '−0.004%');
+});
+
+test('splitGradePrecision separates animatable extra decimals for hypothetical mode', () => {
+	// Integer official grade expands ".412"
+	assert.deepEqual(splitGradePrecision(90, 90.4123, 'A-', 'A-', false), {
+		head: '90',
+		extra: '.412',
+		suffix: '% A-',
+		expanded: false,
+		text: '90% A-'
+	});
+	assert.deepEqual(splitGradePrecision(90, 90.4123, 'A-', 'A-', true), {
+		head: '90',
+		extra: '.412',
+		suffix: '% A-',
+		expanded: true,
+		text: '90.412% A-'
+	});
+	// 1-decimal official grade expands only the extra 2 digits ("38")
+	assert.deepEqual(splitGradePrecision(91.5, 91.5382, 'A-', 'A-', false), {
+		head: '91.5',
+		extra: '38',
+		suffix: '% A-',
+		expanded: false,
+		text: '91.5% A-'
+	});
+	assert.deepEqual(splitGradePrecision(91.5, 91.5382, 'A-', 'A-', true), {
+		head: '91.5',
+		extra: '38',
+		suffix: '% A-',
+		expanded: true,
+		text: '91.538% A-'
+	});
+	// Rounded-up official integer (92 from 91.905) swaps head cleanly while expanding ".905"
+	assert.deepEqual(splitGradePrecision(92, 91.90476, 'A-', 'A-', false), {
+		head: '92',
+		extra: '.905',
+		suffix: '% A-',
+		expanded: false,
+		text: '92% A-'
+	});
+	assert.deepEqual(splitGradePrecision(92, 91.90476, 'A-', 'A-', true), {
+		head: '91',
+		extra: '.905',
+		suffix: '% A-',
+		expanded: true,
+		text: '91.905% A-'
+	});
+	// Exact integer still expands to 3 decimals in hypothetical mode
+	assert.deepEqual(splitGradePrecision(90, 90, 'A-', 'A-', true), {
+		head: '90',
+		extra: '.000',
+		suffix: '% A-',
+		expanded: true,
+		text: '90.000% A-'
+	});
+	// Missing percent falls back to mark or em-dash
+	assert.deepEqual(splitGradePrecision(null, null, 'A-', 'A-', false), {
+		head: 'A-',
+		extra: '',
+		suffix: '',
+		expanded: false,
+		text: 'A-'
+	});
 });
 
 test('gradeText and deltaText', () => {

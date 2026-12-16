@@ -60,6 +60,7 @@
 		removeEdit,
 		resetWhatIf,
 		restoreAddition,
+		splitGradePrecision,
 		whatIfLabel,
 		withEdit,
 		type GradeFilter,
@@ -490,7 +491,10 @@
 		const pct = hypoOn ? hypoPercent : h.percent;
 		if (pct === null) return 'No what-if grade yet.';
 		const change = deltaText(hypoOn ? rawDelta : whatIf.delta, hypoOn ? 3 : 2);
-		return `${whatIfLabel(whatIf.uncertain)} ${gradeText(pct, h.letter, hypoOn ? 3 : 1)}${change ? `, ${change}` : ''}.`;
+		const gradeStr = hypoOn
+			? splitGradePrecision(official.percent, pct, official.mark, h.letter, true).text
+			: gradeText(pct, h.letter, 1);
+		return `${whatIfLabel(whatIf.uncertain)} ${gradeStr}${change ? `, ${change}` : ''}.`;
 	}
 
 	function announceResult(prefix = '') {
@@ -744,16 +748,17 @@
 			return;
 		}
 		const hypoChanged = hypoOn && whatIf.changed;
-		const places = hypoOn ? 3 : 1;
-		const displayPct = hypoOn
-			? hypoChanged
-				? hypoPercent
-				: hypoRealPercent
-			: official.percent;
+		const hypoTargetPct = hypoChanged ? hypoPercent : hypoRealPercent;
+		const hypoTargetMark = hypoChanged ? whatIf.hypothetical.letter : official.mark;
+		const parts = splitGradePrecision(official.percent, hypoTargetPct, official.mark, hypoTargetMark, hypoOn);
 		const delta = hypoChanged && rawDelta !== null ? rawDelta : null;
+		const hasPercent = parts.suffix.startsWith('%');
 		uiStore.pinnedGrade = {
 			letter: (hypoChanged ? whatIf.hypothetical.letter : official.mark) ?? '',
-			percent: formatPercent(displayPct, places),
+			percent: hasPercent ? `${parts.head}${parts.expanded ? parts.extra : ''}%` : '',
+			percentHead: hasPercent ? parts.head : undefined,
+			percentExtra: hasPercent ? parts.extra : undefined,
+			percentExpanded: hasPercent ? parts.expanded : undefined,
 			delta: delta !== null ? deltaText(delta, 3) : null,
 			deltaSign: delta !== null && delta > 0.0005 ? 'up' : delta !== null && delta < -0.0005 ? 'down' : 'flat',
 			hypothetical: hypoChanged,
@@ -948,7 +953,6 @@
 		</div>
 	</section>
 {:else if gcCourse}
-	{@const meta = [gcCourse.teacher, gcCourse.room ? `Room ${gcCourse.room}` : null].filter(Boolean).join(' · ')}
 	{@const accent = resolveClassColorVar(gcCourse.id, gcCourse.name, privacyStore.classColors)}
 	<div class="class-head" style:--accent={accent}>
 		<div class="title-block">
@@ -960,9 +964,6 @@
 			</div>
 		</div>
 	</div>
-	{#if meta}
-		<p class="type-body-sm muted meta-line">{meta}</p>
-	{/if}
 
 	<ClassInfoPanel info={classInfo} />
 
@@ -970,23 +971,16 @@
 	{@render tabList(accent)}
 	{@render classroomPanels()}
 {:else if data}
-	{@const meta = [
-		svCourseRow?.period ? `Period ${svCourseRow.period}` : null,
-		data.teacher,
-		data.room ? `Room ${data.room}` : null
-	]
-		.filter(Boolean)
-		.join(' · ')}
 	{@const accent = resolveClassColorVar(courseId, data.class_name, privacyStore.classColors)}
-	{@const officialText = gradeText(official.percent, official.mark)}
-	{@const realHypoText = gradeText(hypoRealPercent, official.mark, 3)}
+	{@const hypoChanged = hypoOn && whatIf.changed && hypoPercent !== null}
+	{@const heroParts = splitGradePrecision(
+		official.percent,
+		hypoChanged ? hypoPercent : hypoRealPercent,
+		official.mark,
+		hypoChanged ? whatIf.hypothetical.letter : official.mark,
+		hypoOn
+	)}
 	{@const headDelta = hypoOn && whatIf.changed ? deltaText(rawDelta, 3) : null}
-	{@const hypoHero = hypoOn && whatIf.changed && hypoPercent !== null}
-	{@const heroText = hypoHero
-		? gradeText(hypoPercent, whatIf.hypothetical.letter, 3)
-		: hypoOn
-			? realHypoText
-			: officialText}
 	{@const headSign =
 		rawDelta === null || Math.abs(rawDelta) < 0.0005 ? 'flat' : rawDelta > 0 ? 'up' : 'down'}
 	<!-- Class header: name, the authoritative StudentVUE grade, and the live what-if change. -->
@@ -1005,7 +999,15 @@
 				{#key pulseKey}
 					<span class="head-pulse" class:run={pulseKey > 0} aria-hidden="true"></span>
 				{/key}
-				<GradeValue value={heroText} ariaLabel="Reveal grade" class="overall-val tabular-nums" />
+				<GradeValue value={heroParts.text} ariaLabel="Reveal grade" class="overall-val tabular-nums">
+					<span class="grade-precision">
+						<span>{heroParts.head}</span><span
+							class="extra-digits"
+							class:expanded={heroParts.expanded}
+							aria-hidden={!heroParts.expanded}
+						><span class="extra-digits-inner">{heroParts.extra}</span></span><span>{heroParts.suffix}</span>
+					</span>
+				</GradeValue>
 				{#if headDelta}
 					<span class="head-delta tabular-nums {headSign}">
 						<span class="sr-only">{whatIfLabel(whatIf.uncertain)} change</span>
@@ -1013,16 +1015,8 @@
 					</span>
 				{/if}
 			</div>
-			{#if hypoHero}
-				<span class="real-note tabular-nums">
-					Real: <GradeValue value={realHypoText} ariaLabel="Reveal real grade" />
-				</span>
-			{/if}
 		</div>
 	</div>
-	{#if meta}
-		<p class="type-body-sm muted meta-line">{meta}</p>
-	{/if}
 
 	<ClassInfoPanel info={classInfo} />
 
@@ -1257,10 +1251,6 @@
 		flex-shrink: 0;
 	}
 
-	.meta-line {
-		margin: 0 0 var(--space-sm);
-	}
-
 	.dev-tools {
 		display: flex;
 		flex-direction: column;
@@ -1325,11 +1315,38 @@
 		flex-shrink: 0;
 	}
 
-	.real-note {
-		font-size: 12px;
-		line-height: 16px;
-		color: var(--color-on-surface-variant);
+	.grade-precision {
+		display: inline-flex;
+		align-items: baseline;
+	}
+
+	.extra-digits {
+		display: inline-grid;
+		grid-template-columns: minmax(0, 0fr);
+		opacity: 0;
+		transform: translateX(-3px);
+		transition:
+			grid-template-columns var(--duration-enter) var(--ease-enter),
+			opacity var(--duration-state) var(--ease-state),
+			transform var(--duration-enter) var(--ease-enter);
+	}
+
+	.extra-digits.expanded {
+		grid-template-columns: minmax(0, 1fr);
+		opacity: 1;
+		transform: translateX(0);
+	}
+
+	.extra-digits-inner {
+		overflow: hidden;
 		white-space: nowrap;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.extra-digits {
+			transform: none;
+			transition: opacity var(--duration-state) var(--ease-state);
+		}
 	}
 
 	.head-delta {
@@ -1365,7 +1382,7 @@
 			flex-wrap: wrap;
 			align-items: baseline;
 			gap: var(--space-sm) var(--space-md);
-			margin: 0 0 var(--space-xs);
+			margin: 0 0 var(--space-md);
 			padding: 0;
 			background-color: transparent;
 			border-bottom: none;
@@ -1388,10 +1405,6 @@
 			width: 10px;
 			height: 10px;
 			margin-top: 11px;
-		}
-
-		.meta-line {
-			margin: 0 0 var(--space-md);
 		}
 
 		.overall-inline :global(.overall-val) {
