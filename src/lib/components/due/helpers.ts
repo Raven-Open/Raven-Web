@@ -282,6 +282,82 @@ export function sourceIndicator(sources: readonly DueSource[], multiSourceList: 
 	return '';
 }
 
+/**
+ * Builds a lookup mapping every linked StudentVUE and Google Classroom course id
+ * to the canonical StudentVUE course's `{ course_id, class_name }`.
+ */
+export function buildMergedCourseMap(
+	courses: readonly {
+		id: string;
+		source?: string;
+		name: string;
+		linked_course_ids?: readonly string[];
+	}[]
+): Map<string, ClassFilterOption> {
+	const map = new Map<string, ClassFilterOption>();
+	const byId = new Map<string, { id: string; source?: string; name: string }>();
+
+	for (const course of courses) {
+		byId.set(course.id, course);
+	}
+
+	for (const course of courses) {
+		if (course.source !== 'sv') continue;
+		const canonical: ClassFilterOption = { course_id: course.id, class_name: course.name };
+		map.set(course.id, canonical);
+		for (const linkedId of course.linked_course_ids ?? []) {
+			if (linkedId && !map.has(linkedId)) {
+				map.set(linkedId, canonical);
+			}
+		}
+	}
+
+	for (const course of courses) {
+		if (course.source === 'sv' || map.has(course.id)) continue;
+		for (const linkedId of course.linked_course_ids ?? []) {
+			const partner = byId.get(linkedId);
+			if (partner?.source === 'sv') {
+				const canonical: ClassFilterOption = { course_id: partner.id, class_name: partner.name };
+				map.set(course.id, canonical);
+				map.set(partner.id, canonical);
+				break;
+			}
+		}
+	}
+
+	return map;
+}
+
+/**
+ * Normalizes due items so linked Google Classroom and StudentVUE courses share the
+ * canonical StudentVUE `course_id` and `class_name` (leaving `id` and `assignment_href` untouched).
+ */
+export function normalizeDueItemsForMerges<T extends Pick<DueItemLike, 'course_id' | 'class_name'>>(
+	items: readonly T[],
+	courseMap: ReadonlyMap<string, ClassFilterOption>
+): T[] {
+	return items.map((item) => {
+		const canonical = courseMap.get(item.course_id);
+		if (!canonical) return item;
+		if (item.course_id === canonical.course_id && item.class_name === canonical.class_name) {
+			return item;
+		}
+		return {
+			...item,
+			course_id: canonical.course_id,
+			class_name: canonical.class_name
+		};
+	});
+}
+
+/** Resolves a raw course id (e.g. from `?course=`) to its canonical StudentVUE id when linked. */
+export function resolveCanonicalCourseId(
+	courseId: string,
+	courseMap: ReadonlyMap<string, ClassFilterOption>
+): string {
+	return courseMap.get(courseId)?.course_id ?? courseId;
+}
+
 /** Distinct classes present in a due list, sorted by class name. */
 export function extractClassOptions(items: readonly Pick<DueItemLike, 'course_id' | 'class_name'>[]): ClassFilterOption[] {
 	const byId = new Map<string, string>();

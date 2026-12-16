@@ -9,7 +9,8 @@
 	import { formatDate, formatPercent } from '$lib/format';
 	import {
 		aggregateAttendanceByClass,
-		buildUnverifiedWatchList
+		buildUnverifiedWatchList,
+		groupAttendanceByDay
 	} from '$lib/attendance/helpers';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -21,6 +22,7 @@
 	let loadError = $state<string | null>(null);
 	let termChoice = $state<string | null>(null);
 	let unverifiedOpen = $state(false);
+	let openDays = $state<Record<string, boolean>>({});
 	let token = 0;
 
 	async function load(term: string | null) {
@@ -30,6 +32,7 @@
 		try {
 			const res = await getAttendance(term);
 			if (mine !== token) return;
+			if (res.active_term !== data?.active_term) openDays = {};
 			data = res;
 			termChoice = res.active_term;
 		} catch (err) {
@@ -83,6 +86,7 @@
 	);
 
 	const unverifiedMarks = $derived(data ? buildUnverifiedWatchList(data.records) : []);
+	const dayGroups = $derived(data ? groupAttendanceByDay(data.records) : []);
 	const byClassRows = $derived(
 		data
 			? aggregateAttendanceByClass(data.by_class, data.records, studentVueStore.courses)
@@ -190,30 +194,55 @@
 					<p class="list-empty type-body-sm muted">No records for this term.</p>
 				{:else}
 					<ul class="records">
-						{#each data.records as r (r.id)}
-							{@const tone = toneOf(r.code)}
-							<li class="record">
-								<div class="record-body">
-									<span class="record-date tabular-nums">{formatDate(r.date, true)}</span>
-									<div class="record-info">
-										<span class="record-course">
-											{#if r.course_name}
-												<span
-													class="class-dot"
-													style:background-color={resolveClassColorVarByName(r.course_name, studentVueStore.courses, privacyStore.classColors)}
-													aria-hidden="true"
-												></span>
-											{/if}
-											<span>
-												{r.period ? `Period ${r.period} · ` : ''}{r.course_name ?? 'All periods'}
-											</span>
-										</span>
-										{#if r.reason}
-											<span class="record-reason">{r.reason}</span>
-										{/if}
-									</div>
+						{#each dayGroups as day (day.date)}
+							{@const expanded = !!openDays[day.date]}
+							{@const panelId = `day-${day.date}`}
+							<li class="day">
+								<button
+									type="button"
+									class="day-toggle"
+									aria-expanded={expanded}
+									aria-controls={panelId}
+									onclick={() => (openDays[day.date] = !expanded)}
+								>
+									<span class="day-date tabular-nums">{formatDate(day.date, true)}</span>
+									{#if day.records.length > 1}
+										<span class="day-count type-label-md muted">{day.records.length} periods</span>
+									{/if}
+									<span class="day-codes">
+										{#each day.codeCounts as cc (cc.code)}
+											<span class={['att-pill', toneOf(cc.code) === 'absent' && 'att-pill-solid']}>{cc.count > 1 ? `${cc.count} ` : ''}{cc.code}</span>
+										{/each}
+									</span>
+									<svg class="day-chevron" class:open={expanded} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+										<path d="M6 9l6 6 6-6" />
+									</svg>
+								</button>
+								<div class="day-panel" class:open={expanded} id={panelId} inert={!expanded || undefined}>
+									<ul class="day-records">
+										{#each day.records as r (r.id)}
+											{@const tone = toneOf(r.code)}
+											<li class="day-record">
+												<div class="record-info">
+													<span class="record-course">
+														{#if r.course_name}
+															<span
+																class="class-dot"
+																style:background-color={resolveClassColorVarByName(r.course_name, studentVueStore.courses, privacyStore.classColors)}
+																aria-hidden="true"
+															></span>
+														{/if}
+														<span>{r.period ? `Period ${r.period} · ` : ''}{r.course_name ?? 'All periods'}</span>
+													</span>
+													{#if r.reason}
+														<span class="record-reason">{r.reason}</span>
+													{/if}
+												</div>
+												<span class={['att-pill', tone === 'absent' && 'att-pill-solid']}>{r.code}</span>
+											</li>
+										{/each}
+									</ul>
 								</div>
-								<span class={['att-pill', tone === 'absent' && 'att-pill-solid']}>{r.code}</span>
 							</li>
 						{/each}
 					</ul>
@@ -404,6 +433,106 @@
 		padding: 0;
 	}
 
+	.day {
+		border-top: 1px solid var(--color-outline-variant);
+	}
+
+	.day:first-child {
+		border-top: none;
+	}
+
+	.day-toggle {
+		display: flex;
+		align-items: center;
+		gap: var(--space-sm);
+		width: 100%;
+		min-height: 44px;
+		padding: 8px 16px;
+		border: none;
+		background: transparent;
+		color: var(--color-on-surface);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	.day-toggle:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: -2px;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.day-toggle:hover {
+			background-color: var(--color-surface-container-high);
+		}
+	}
+
+	.day-date {
+		width: 76px;
+		flex-shrink: 0;
+		font-size: 12px;
+		font-weight: 500;
+		color: var(--color-on-surface-variant);
+	}
+
+	.day-count {
+		flex-shrink: 0;
+		font-size: 12px;
+	}
+
+	.day-codes {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: 4px;
+		margin-left: auto;
+		min-width: 0;
+	}
+
+	.day-chevron {
+		flex-shrink: 0;
+		color: var(--color-on-surface-variant);
+		transition: transform var(--duration-state) var(--ease-state);
+	}
+
+	.day-chevron.open {
+		transform: rotate(180deg);
+	}
+
+	.day-panel {
+		display: grid;
+		grid-template-rows: 0fr;
+		transition: grid-template-rows var(--duration-state) var(--ease-state);
+	}
+
+	.day-panel.open {
+		grid-template-rows: 1fr;
+	}
+
+	.day-records {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		min-height: 0;
+		overflow: hidden;
+	}
+
+	.day-record {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-sm);
+		padding: 8px 16px 8px 32px;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.day-panel,
+		.day-chevron {
+			transition: none;
+		}
+	}
+
 	.record {
 		display: flex;
 		align-items: center;
@@ -559,6 +688,14 @@
 		.list-head,
 		.record {
 			padding: 14px 20px;
+		}
+
+		.day-toggle {
+			padding-inline: 20px;
+		}
+
+		.day-record {
+			padding-inline: 36px 20px;
 		}
 
 		.modal-record {

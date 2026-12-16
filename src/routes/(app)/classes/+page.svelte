@@ -445,7 +445,7 @@
 							{#if upcoming.length > 2}
 								<a
 									class="upcoming-more type-body-sm"
-									href={`/classes/${encodeURIComponent(course.id)}`}
+									href={`/classes/due?course=${encodeURIComponent(course.id)}`}
 									data-sveltekit-preload-data="hover"
 								>+{upcoming.length - 2} more</a>
 							{/if}

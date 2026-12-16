@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { MingaPeriod } from '$lib/api/minga';
 	import { resolveClassColorVarByName } from '$lib/styles/classColors';
-	import { formatDayHeading, groupByDate, periodNotice, periodWhen } from '$lib/flextime/helpers';
+	import { formatDayHeading, groupByDate, periodNotice, periodWhen, safeFlexImageUrl } from '$lib/flextime/helpers';
 
 	interface Props {
 		periods: MingaPeriod[];
@@ -10,6 +10,7 @@
 	}
 
 	let { periods, onOpen }: Props = $props();
+	let failedImages = $state<Record<string, true>>({});
 </script>
 
 {#each groupByDate(periods) as day (day.date)}
@@ -37,10 +38,25 @@
 				</div>
 
 				{#if p.registration}
+					{@const thumb = safeFlexImageUrl(p.registration.image_url)}
 					<button type="button" class="signed" aria-haspopup="dialog" onclick={() => onOpen(p)}>
-						<span class="tile" aria-hidden="true">
-							<span class="class-dot" style:background-color={resolveClassColorVarByName(p.registration.name, [], {})}></span>
-						</span>
+						{#if thumb && !failedImages[thumb]}
+							<img
+								class="thumb"
+								src={thumb}
+								alt=""
+								width="40"
+								height="40"
+								loading="lazy"
+								decoding="async"
+								referrerpolicy="no-referrer"
+								onerror={() => (failedImages[thumb] = true)}
+							/>
+						{:else}
+							<span class="tile" aria-hidden="true">
+								<span class="class-dot" style:background-color={resolveClassColorVarByName(p.registration.name, [], {})}></span>
+							</span>
+						{/if}
 						<span class="signed-text">
 							<span class="state-pill">{p.registration.locked ? 'Registered · Locked' : 'Registered'}</span>
 							<span class="type-subtitle">{p.registration.name}</span>
@@ -170,6 +186,16 @@
 		min-height: 44px;
 		border: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-md);
+		background-color: var(--color-card);
+	}
+
+	.thumb {
+		flex-shrink: 0;
+		width: 40px;
+		aspect-ratio: 1;
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-sm);
+		object-fit: cover;
 		background-color: var(--color-card);
 	}
 

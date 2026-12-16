@@ -640,10 +640,27 @@
 		})
 	);
 
+	const hasUncategorized = $derived.by(() => {
+		if (!data) return false;
+		const declared = new Set(data.categories.map((c) => c.id));
+		return currentAssignments.some((calc) => {
+			const id = svById.get(calc.id)?.category_id || calc.categoryId;
+			return !id || !declared.has(id);
+		});
+	});
+
 	const categoryOptions = $derived([
 		{ value: 'all', label: 'All categories' },
-		...(data?.categories ?? []).map((c) => ({ value: c.id, label: c.name }))
+		...(data?.categories ?? []).map((c) => ({ value: c.id, label: c.name })),
+		...(hasUncategorized ? [{ value: '__uncategorized__', label: 'Uncategorized' }] : [])
 	]);
+
+	$effect(() => {
+		if (categoryFilter === 'all' || !data) return;
+		if (!categoryOptions.some((o) => o.value === categoryFilter)) {
+			categoryFilter = 'all';
+		}
+	});
 
 	// ---- Test votes (optimistic) ----
 	let testSignalOverrides = $state<Record<string, GradeTestSignal>>({});
@@ -1095,7 +1112,7 @@
 							label="Filter assignments"
 							sections={[
 								{ group: 'Status', options: filters, value: filter, onSelect: (v) => (filter = v as Filter) },
-								...(data.categories.length > 1
+								...(categoryOptions.length > 2
 									? [{ group: 'Category', options: categoryOptions, value: categoryFilter, onSelect: (v: string) => (categoryFilter = v) }]
 									: [])
 							]}

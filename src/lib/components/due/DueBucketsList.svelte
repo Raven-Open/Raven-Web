@@ -17,6 +17,7 @@
 		hasMultipleSources,
 		safeHttpUrl,
 		sourceIndicator,
+		type ClassFilterOption,
 		type DueSource
 	} from './helpers';
 
@@ -28,6 +29,11 @@
 		/** Saved collapse flags by bucket; when given, the parent owns them. */
 		collapsed?: Record<string, boolean>;
 		onCollapsedChange?: (bucket: string, collapsed: boolean) => void;
+		/** Controlled class filter value; when omitted, internal state is used. */
+		classFilter?: string;
+		onClassFilterChange?: (courseId: string) => void;
+		/** Optional override for class filter options (e.g. include classes only in missing/ignored). */
+		classOptionsOverride?: readonly ClassFilterOption[];
 	}
 
 	let {
@@ -36,13 +42,22 @@
 		showFilters = true,
 		onIgnore,
 		collapsed: collapsedProp,
-		onCollapsedChange
+		onCollapsedChange,
+		classFilter: classFilterProp,
+		onClassFilterChange,
+		classOptionsOverride
 	}: Props = $props();
 
-	let classFilter = $state('all');
+	let localClassFilter = $state('all');
+	const activeClassFilter = $derived(classFilterProp ?? localClassFilter);
 	let sourceFilter = $state<'all' | DueSource>('all');
 	let localCollapsed = $state<Record<string, boolean>>({});
 	const collapsedBuckets = $derived(collapsedProp ?? localCollapsed);
+
+	function setClassFilter(next: string) {
+		localClassFilter = next;
+		onClassFilterChange?.(next);
+	}
 
 	function toggleBucket(bucket: string) {
 		const next = !collapsedBuckets[bucket];
@@ -50,16 +65,16 @@
 		onCollapsedChange?.(bucket, next);
 	}
 
-	const classOptions = $derived(extractClassOptions(items));
+	const classOptions = $derived(classOptionsOverride ?? extractClassOptions(items));
 	const multiSource = $derived(hasMultipleSources(items));
 	const showToolbar = $derived(showFilters && (classOptions.length > 1 || multiSource));
 
-	const filtered = $derived(filterDueItems(items, classFilter, sourceFilter));
+	const filtered = $derived(filterDueItems(items, activeClassFilter, sourceFilter));
 	const groups = $derived(groupDueByBucket(filtered));
-	const hasActiveFilter = $derived(classFilter !== 'all' || sourceFilter !== 'all');
+	const hasActiveFilter = $derived(activeClassFilter !== 'all' || sourceFilter !== 'all');
 
 	function clearFilters() {
-		classFilter = 'all';
+		setClassFilter('all');
 		sourceFilter = 'all';
 	}
 </script>
@@ -73,7 +88,12 @@
 				{#if classOptions.length > 1}
 					<div class="filter-field">
 						<label for="due-class-filter" class="sr-only">Filter by class</label>
-						<select id="due-class-filter" class="select filter-select" bind:value={classFilter}>
+						<select
+							id="due-class-filter"
+							class="select filter-select"
+							value={activeClassFilter}
+							onchange={(e) => setClassFilter((e.currentTarget as HTMLSelectElement).value)}
+						>
 							<option value="all">All classes</option>
 							{#each classOptions as option (option.course_id)}
 								<option value={option.course_id}>{option.class_name}</option>

@@ -11,7 +11,8 @@ import {
 	isOversubscribed,
 	isoDate,
 	menuValues,
-	preregStatusText
+	preregStatusText,
+	safeFlexImageUrl
 } from './helpers.ts';
 
 const pick = (activity_id: number, name: string) => ({ activity_id, name, teacher: null, location: null });
@@ -28,6 +29,32 @@ test('classOptions merges by id, sorts by name and sends only pick fields', () =
 		pick(3, 'Band'),
 		pick(2, 'Chess')
 	]);
+});
+
+test('classOptions preserves image_url and fills it from later lists when missing', () => {
+	const img = 'https://cdn.us.minga.io/flex/chess.jpg';
+	const img2 = 'https://cdn.us.minga.io/flex/art.png';
+	const merged = classOptions(
+		[pick(2, 'Chess'), { ...pick(1, 'Art'), image_url: img2 }],
+		[{ ...pick(2, 'Chess old'), image_url: img }]
+	);
+	assert.deepEqual(merged, [
+		{ ...pick(1, 'Art'), image_url: img2 },
+		{ ...pick(2, 'Chess'), image_url: img }
+	]);
+});
+
+test('safeFlexImageUrl allows only clean https minga.io URLs', () => {
+	assert.equal(safeFlexImageUrl('https://cdn.us.minga.io/a.jpg'), 'https://cdn.us.minga.io/a.jpg');
+	assert.equal(safeFlexImageUrl('https://minga.io/a.png'), 'https://minga.io/a.png');
+	assert.equal(safeFlexImageUrl('https://evil.example/a.png'), null);
+	assert.equal(safeFlexImageUrl('https://evilminga.io/a.png'), null);
+	assert.equal(safeFlexImageUrl('https://cdn.us.minga.io:8443/a.jpg'), null);
+	assert.equal(safeFlexImageUrl('http://cdn.us.minga.io/a.jpg'), null);
+	assert.equal(safeFlexImageUrl('javascript:alert(1)'), null);
+	assert.equal(safeFlexImageUrl('data:image/png;base64,abc'), null);
+	assert.equal(safeFlexImageUrl('https://user:pass@cdn.us.minga.io/a.jpg'), null);
+	assert.equal(safeFlexImageUrl(null), null);
 });
 
 test('chosenPicks keeps menu order and skips empty menus', () => {

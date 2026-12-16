@@ -16,6 +16,7 @@ export interface MingaPick {
 	name: string;
 	teacher: string | null;
 	location: string | null;
+	image_url?: string | null;
 }
 
 /** How sought after a class is. */
@@ -60,6 +61,7 @@ export interface MingaRegistration {
 	activity_id: number;
 	name: string;
 	location: string | null;
+	image_url?: string | null;
 	locked: boolean;
 }
 

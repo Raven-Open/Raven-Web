@@ -7,7 +7,7 @@
 		type MingaPeriodClass
 	} from '$lib/api/minga';
 	import Modal from '$lib/components/Modal.svelte';
-	import { classMeta, periodNotice, periodWhen, searchClasses } from '$lib/flextime/helpers';
+	import { classMeta, periodNotice, periodWhen, safeFlexImageUrl, searchClasses } from '$lib/flextime/helpers';
 
 	interface Props {
 		period: MingaPeriod;
@@ -28,6 +28,7 @@
 	let query = $state('');
 	/** The instance being signed up for. */
 	let sending = $state<number | null>(null);
+	let failedImages = $state<Record<string, true>>({});
 
 	const current = $derived(period.registration);
 	const locked = $derived(!period.open || current?.locked === true);
@@ -87,7 +88,21 @@
 			<ul class="list">
 				{#each shown as c (c.instance_id)}
 					{@const mine = current?.activity_id === c.activity_id}
+					{@const thumb = safeFlexImageUrl(c.image_url)}
 					<li class={['row', (c.restricted || (c.full && !mine)) && 'off']}>
+						{#if thumb && !failedImages[thumb]}
+							<img
+								class="thumb"
+								src={thumb}
+								alt=""
+								width="44"
+								height="44"
+								loading="lazy"
+								decoding="async"
+								referrerpolicy="no-referrer"
+								onerror={() => (failedImages[thumb] = true)}
+							/>
+						{/if}
 						<div class="row-text">
 							<span class="type-label">{c.name}</span>
 							<span class="type-body-sm muted tabular-nums">
@@ -154,8 +169,19 @@
 
 	.row-text {
 		display: flex;
+		flex: 1;
 		flex-direction: column;
 		min-width: 0;
 		overflow-wrap: anywhere;
+	}
+
+	.thumb {
+		flex-shrink: 0;
+		width: 44px;
+		aspect-ratio: 1;
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-sm);
+		object-fit: cover;
+		background-color: var(--color-surface-container-low);
 	}
 </style>

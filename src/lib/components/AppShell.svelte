@@ -272,8 +272,8 @@
 	let online = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
 
 	/** Everything the sync control and the banners show comes from one derivation. */
-	const snapshot = $derived(
-		deriveSyncSnapshot({
+	const snapshot = $derived.by(() => {
+		const base = deriveSyncSnapshot({
 			now,
 			online,
 			loaded: coursesLoaded,
@@ -304,8 +304,23 @@
 			syncResumed,
 			mingaLoginRefused,
 			flexTimeRefusal
-		})
-	);
+		});
+		const sourceLines = base.sources
+			.filter((s) => s.connected)
+			.map((s) => s.line.replace('Google Classroom:', 'Classroom:'));
+		const parts = [...sourceLines];
+		const activeIssue = base.issues.find((i) => i.severity === 'error' || i.severity === 'warning');
+		if (activeIssue) {
+			parts.push(activeIssue.title.replace(/\.$/, ''));
+		}
+		if (base.canSync) {
+			parts.push('Click to sync now');
+		}
+		return {
+			...base,
+			tooltip: parts.length > 0 ? [parts.join(' · ')] : base.tooltip
+		};
+	});
 
 	// Ages tick every 30 s; a rate-limit wait ticks every second so it clears on time.
 	const waiting = $derived(snapshot.issues.some((i) => i.kind === 'rate_limited'));

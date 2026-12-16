@@ -10,14 +10,45 @@ export function isoDate(from: Date, days = 0): string {
 	return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
 
+/** Returns a safe `https://` Minga (`minga.io` or `*.minga.io`) image URL for FlexTime thumbnails, or null. */
+export function safeFlexImageUrl(raw: string | null | undefined): string | null {
+	if (!raw) return null;
+	const trimmed = raw.trim();
+	if (!trimmed || trimmed.length > 500 || /[\s\u0000-\u001f\u007f]/.test(trimmed)) return null;
+	try {
+		const url = new URL(trimmed);
+		const host = url.hostname.toLowerCase();
+		if (
+			url.protocol !== 'https:' ||
+			!host ||
+			url.username ||
+			url.password ||
+			url.port !== '' ||
+			!(host === 'minga.io' || host.endsWith('.minga.io'))
+		) {
+			return null;
+		}
+		return url.href;
+	} catch {
+		return null;
+	}
+}
+
 /**
  * Every class once, sorted by name. Saved picks go in too, so a choice that has dropped off
  * Minga's list still shows in its menu.
  */
 export function classOptions(...lists: (readonly MingaPick[])[]): MingaPick[] {
 	const byId = new Map<number, MingaPick>();
-	for (const { activity_id, name, teacher, location } of lists.flat()) {
-		if (!byId.has(activity_id)) byId.set(activity_id, { activity_id, name, teacher, location });
+	for (const { activity_id, name, teacher, location, image_url } of lists.flat()) {
+		const existing = byId.get(activity_id);
+		if (!existing) {
+			const pick: MingaPick = { activity_id, name, teacher, location };
+			if (image_url) pick.image_url = image_url;
+			byId.set(activity_id, pick);
+		} else if (!existing.image_url && image_url) {
+			existing.image_url = image_url;
+		}
 	}
 	return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
 }

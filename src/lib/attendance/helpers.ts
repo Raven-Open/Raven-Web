@@ -172,3 +172,49 @@ export function aggregateAttendanceByClass(
 			a.courseName.localeCompare(b.courseName)
 	);
 }
+
+export interface AttendanceDayGroup<T extends AttendanceRecordLike = AttendanceRecordLike> {
+	date: string;
+	records: T[];
+	/** Distinct non-empty codes on this day with counts, in first-seen order. */
+	codeCounts: { code: string; count: number }[];
+}
+
+function periodSortKey(period: string | null): number {
+	if (period === null) return Number.POSITIVE_INFINITY;
+	const n = Number.parseInt(period, 10);
+	return Number.isNaN(n) ? Number.POSITIVE_INFINITY : n;
+}
+
+/**
+ * Groups records by date, keeping the first-seen order of dates (newest first when the input is)
+ * and sorting each day's records by numeric period ascending (all-period / non-numeric last).
+ */
+export function groupAttendanceByDay<T extends AttendanceRecordLike>(
+	records: readonly T[]
+): AttendanceDayGroup<T>[] {
+	const byDate = new Map<string, T[]>();
+	for (const r of records) {
+		const list = byDate.get(r.date);
+		if (list) list.push(r);
+		else byDate.set(r.date, [r]);
+	}
+	const groups: AttendanceDayGroup<T>[] = [];
+	for (const [date, list] of byDate) {
+		const sorted = list
+			.map((r, i) => ({ r, i }))
+			.sort((a, b) => periodSortKey(a.r.period) - periodSortKey(b.r.period) || a.i - b.i)
+			.map((x) => x.r);
+		const counts = new Map<string, number>();
+		for (const r of sorted) {
+			const code = r.code.trim();
+			if (code) counts.set(code, (counts.get(code) ?? 0) + 1);
+		}
+		groups.push({
+			date,
+			records: sorted,
+			codeCounts: Array.from(counts, ([code, count]) => ({ code, count }))
+		});
+	}
+	return groups;
+}

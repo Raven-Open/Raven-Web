@@ -153,8 +153,15 @@
 		}
 	}
 
+	const UNCATEGORIZED_FILTER = '__uncategorized__';
+	const declaredCategoryIds = $derived(new Set(data.categories.map((c) => c.id)));
+
 	function matchesCategory(r: Row, cat: string): boolean {
 		if (!cat || cat === 'all') return true;
+		if (cat === UNCATEGORIZED_FILTER) {
+			const id = r.sv?.category_id || r.calc.categoryId;
+			return !id || !declaredCategoryIds.has(id);
+		}
 		return r.sv?.category_id === cat || r.category === cat || r.calc.categoryId === cat;
 	}
 
@@ -462,7 +469,7 @@
 	}
 </script>
 
-{#if categoryRows.length > 0}
+{#if data.is_weighting_on && categoryRows.length > 0}
 	<section class="surface" aria-labelledby={`${uid}-cats`}>
 		<button
 			type="button"
