@@ -49,8 +49,8 @@ export function formatPoints(value: number | null | undefined): string {
 }
 
 /** "+1.3" / "−0.5" for a delta in percentage points. */
-export function formatDelta(value: number): string {
-	const rounded = Number(Math.abs(value).toFixed(2));
+export function formatDelta(value: number, places = 2): string {
+	const rounded = Number(Math.abs(value).toFixed(places));
 	if (rounded === 0) return '0';
 	return `${value > 0 ? '+' : '−'}${rounded}`;
 }

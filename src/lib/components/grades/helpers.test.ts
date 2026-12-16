@@ -78,6 +78,13 @@ test('officialDisplay hides Raven fallback percent when StudentVUE sent none', (
 	assert.deepEqual(officialDisplay({ mark: ' ', percent: 91 }), { percent: 91, mark: null });
 });
 
+test('gradeText and deltaText expand to 3 decimals in hypothetical mode', () => {
+	assert.equal(gradeText(91.90476, 'A-', 3), '91.905% A-');
+	assert.equal(gradeText(90, 'A-', 3), '90% A-');
+	assert.equal(deltaText(0.8764, 3), '+0.876%');
+	assert.equal(deltaText(-0.0042, 3), '−0.004%');
+});
+
 test('gradeText and deltaText', () => {
 	assert.equal(gradeText(88.4, 'B+'), '88.4% B+');
 	assert.equal(gradeText(90.25, null), '90.3%');

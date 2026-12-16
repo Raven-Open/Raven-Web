@@ -49,16 +49,20 @@ export function officialDisplay(source: OfficialSource): { percent: number | nul
 }
 
 /** "88.4% B+", "88.4%", "B+" or "—". */
-export function gradeText(percent: number | null | undefined, mark: string | null | undefined): string {
-	const pct = percent === null || percent === undefined ? null : formatPercent(percent, 1);
+export function gradeText(
+	percent: number | null | undefined,
+	mark: string | null | undefined,
+	places = 1
+): string {
+	const pct = percent === null || percent === undefined ? null : formatPercent(percent, places);
 	const parts = [pct, mark?.trim() || null].filter((p): p is string => !!p && p !== '—');
 	return parts.length > 0 ? parts.join(' ') : '—';
 }
 
 /** "+1.8%" / "−0.5%" / "0%" for a change in percentage points. */
-export function deltaText(delta: number | null): string | null {
+export function deltaText(delta: number | null, places = 2): string | null {
 	if (delta === null || !Number.isFinite(delta)) return null;
-	return `${formatDelta(delta)}%`;
+	return `${formatDelta(delta, places)}%`;
 }
 
 // ---------------------------------------------------------------------------

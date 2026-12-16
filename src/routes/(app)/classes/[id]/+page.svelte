@@ -46,7 +46,8 @@
 	import ClassInfoPanel from '$lib/components/grades/ClassInfoPanel.svelte';
 	import { extractClassInfo } from '$lib/components/grades/classInfo';
 	import TargetGradeSolver from '$lib/components/grades/TargetGradeSolver.svelte';
-	import WhatIfBar from '$lib/components/grades/WhatIfBar.svelte';
+	import { fade } from 'svelte/transition';
+	import { fadeDuration } from '$lib/ui/motion';
 	import {
 		crossedLetterBoundary,
 		deltaText,
@@ -461,10 +462,17 @@
 	const currentAssignments = $derived(applyHypothetical(baseAssignments, activeEdits, activeAdditions));
 	const addedIds = $derived(new Set(activeAdditions.map((a) => a.id)));
 	const notice = $derived(mismatchNotice(whatIf.check, whatIf.uncertain));
-	const hypothetical = $derived(
-		whatIf.changed ? { percent: whatIf.hypothetical.percent, letter: whatIf.hypothetical.letter } : null
-	);
 	const canWhatIf = $derived((data?.assignments.length ?? 0) > 0 || (data?.categories.length ?? 0) > 0);
+	/** Unrounded real percent for hypothetical 3-decimal display (never contradicts StudentVUE when uncertain). */
+	const hypoRealPercent = $derived(
+		!whatIf.uncertain && whatIf.real.rawPercent !== null ? whatIf.real.rawPercent : official.percent
+	);
+	const hypoPercent = $derived(whatIf.hypothetical.rawPercent ?? whatIf.hypothetical.percent);
+	const rawDelta = $derived(
+		whatIf.changed && whatIf.hypothetical.rawPercent !== null && whatIf.real.rawPercent !== null
+			? whatIf.hypothetical.rawPercent - whatIf.real.rawPercent
+			: whatIf.delta
+	);
 
 	// One quiet pulse when an edit crosses a letter boundary (never for a reset or a reload).
 	let lastLetter: string | null = null;
@@ -479,9 +487,10 @@
 		// With blurring on, screen readers get grades only once revealed (DESIGN.md §9).
 		if (privacyStore.blurGrades) return `${whatIfLabel(whatIf.uncertain)} updated.`;
 		const h = whatIf.hypothetical;
-		if (h.percent === null) return 'No what-if grade yet.';
-		const change = deltaText(whatIf.delta);
-		return `${whatIfLabel(whatIf.uncertain)} ${gradeText(h.percent, h.letter)}${change ? `, ${change}` : ''}.`;
+		const pct = hypoOn ? hypoPercent : h.percent;
+		if (pct === null) return 'No what-if grade yet.';
+		const change = deltaText(hypoOn ? rawDelta : whatIf.delta, hypoOn ? 3 : 2);
+		return `${whatIfLabel(whatIf.uncertain)} ${gradeText(pct, h.letter, hypoOn ? 3 : 1)}${change ? `, ${change}` : ''}.`;
 	}
 
 	function announceResult(prefix = '') {
@@ -734,14 +743,20 @@
 			uiStore.pinnedGrade = null;
 			return;
 		}
-		const hypo = hypoOn && whatIf.changed;
-		const delta = hypo && whatIf.delta !== null ? whatIf.delta : null;
+		const hypoChanged = hypoOn && whatIf.changed;
+		const places = hypoOn ? 3 : 1;
+		const displayPct = hypoOn
+			? hypoChanged
+				? hypoPercent
+				: hypoRealPercent
+			: official.percent;
+		const delta = hypoChanged && rawDelta !== null ? rawDelta : null;
 		uiStore.pinnedGrade = {
-			letter: (hypo ? whatIf.hypothetical.letter : official.mark) ?? '',
-			percent: formatPercent(hypo ? whatIf.hypothetical.percent : official.percent, 1),
-			delta: delta !== null ? deltaText(delta) : null,
-			deltaSign: delta !== null && delta > 0.005 ? 'up' : delta !== null && delta < -0.005 ? 'down' : 'flat',
-			hypothetical: hypo,
+			letter: (hypoChanged ? whatIf.hypothetical.letter : official.mark) ?? '',
+			percent: formatPercent(displayPct, places),
+			delta: delta !== null ? deltaText(delta, 3) : null,
+			deltaSign: delta !== null && delta > 0.0005 ? 'up' : delta !== null && delta < -0.0005 ? 'down' : 'flat',
+			hypothetical: hypoChanged,
 			accent: resolveClassColorVar(courseId, data.class_name, privacyStore.classColors)
 		};
 	});
@@ -964,11 +979,16 @@
 		.join(' · ')}
 	{@const accent = resolveClassColorVar(courseId, data.class_name, privacyStore.classColors)}
 	{@const officialText = gradeText(official.percent, official.mark)}
-	{@const headDelta = whatIf.changed ? deltaText(whatIf.delta) : null}
-	{@const hypoHero = hypoOn && whatIf.changed && whatIf.hypothetical.percent !== null}
-	{@const heroText = hypoHero ? gradeText(whatIf.hypothetical.percent, whatIf.hypothetical.letter) : officialText}
+	{@const realHypoText = gradeText(hypoRealPercent, official.mark, 3)}
+	{@const headDelta = hypoOn && whatIf.changed ? deltaText(rawDelta, 3) : null}
+	{@const hypoHero = hypoOn && whatIf.changed && hypoPercent !== null}
+	{@const heroText = hypoHero
+		? gradeText(hypoPercent, whatIf.hypothetical.letter, 3)
+		: hypoOn
+			? realHypoText
+			: officialText}
 	{@const headSign =
-		whatIf.delta === null || Math.abs(whatIf.delta) < 0.005 ? 'flat' : whatIf.delta > 0 ? 'up' : 'down'}
+		rawDelta === null || Math.abs(rawDelta) < 0.0005 ? 'flat' : rawDelta > 0 ? 'up' : 'down'}
 	<!-- Class header: name, the authoritative StudentVUE grade, and the live what-if change. -->
 	<div bind:this={heroEl} class="class-head" class:hypo-active={whatIf.changed} style:--accent={accent}>
 		<div class="title-block">
@@ -982,6 +1002,9 @@
 
 		<div class="overall-block">
 			<div class="overall-inline">
+				{#key pulseKey}
+					<span class="head-pulse" class:run={pulseKey > 0} aria-hidden="true"></span>
+				{/key}
 				<GradeValue value={heroText} ariaLabel="Reveal grade" class="overall-val tabular-nums" />
 				{#if headDelta}
 					<span class="head-delta tabular-nums {headSign}">
@@ -992,7 +1015,7 @@
 			</div>
 			{#if hypoHero}
 				<span class="real-note tabular-nums">
-					Real: <GradeValue value={officialText} ariaLabel="Reveal real grade" />
+					Real: <GradeValue value={realHypoText} ariaLabel="Reveal real grade" />
 				</span>
 			{/if}
 		</div>
@@ -1129,6 +1152,16 @@
 
 						{#if canWhatIf}
 							<div class="hypo-switch-wrap">
+								{#if hypoOn && whatIf.changed}
+									<button
+										type="button"
+										class="btn btn-secondary btn-sm hypo-reset"
+										transition:fade={{ duration: fadeDuration(120) }}
+										onclick={resetAll}
+									>
+										Reset
+									</button>
+								{/if}
 								<button
 									id="hypothetical-toggle"
 									type="button"
@@ -1148,15 +1181,15 @@
 				{/if}
 
 				{#if canWhatIf && hypoOn}
-					<WhatIfBar
-						{official}
-						{hypothetical}
-						delta={whatIf.delta}
-						uncertain={whatIf.uncertain}
-						{notice}
-						{pulseKey}
-						onReset={resetAll}
-					/>
+					{#if notice}
+						<p class="hypo-notice type-body-sm">
+							<svg class="hypo-notice-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<circle cx="12" cy="12" r="9" />
+								<path d="M12 8v5M12 16.5v.01" />
+							</svg>
+							<span>{notice}</span>
+						</p>
+					{/if}
 					<TargetGradeSolver
 						categories={calcCategories}
 						assignments={currentAssignments}
@@ -1236,10 +1269,42 @@
 	}
 
 	.overall-inline {
+		position: relative;
 		display: flex;
 		align-items: baseline;
 		gap: var(--space-sm);
 		flex-shrink: 0;
+	}
+
+	.head-pulse {
+		position: absolute;
+		inset: -4px -8px;
+		border-radius: var(--radius-sm);
+		background-color: color-mix(in srgb, var(--color-primary) 14%, transparent);
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	.head-pulse.run {
+		animation: head-boundary-pulse var(--duration-enter) var(--ease-state) 1;
+	}
+
+	@keyframes head-boundary-pulse {
+		0% {
+			opacity: 0;
+		}
+		40% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.head-pulse.run {
+			animation: none;
+		}
 	}
 
 	.overall-inline :global(.overall-val) {
@@ -1414,6 +1479,33 @@
 		gap: var(--space-sm);
 		min-height: 44px;
 		margin-left: auto;
+	}
+
+	.hypo-reset {
+		min-height: 36px;
+	}
+
+	@media (pointer: coarse) {
+		.hypo-reset {
+			min-height: 44px;
+		}
+	}
+
+	.hypo-notice {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--space-sm);
+		margin: 0;
+		padding: var(--space-sm) var(--space-md);
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-md);
+		background-color: var(--color-surface);
+		color: var(--color-on-surface-variant);
+	}
+
+	.hypo-notice-icon {
+		flex-shrink: 0;
+		margin-top: 2px;
 	}
 
 	.switch-label {
