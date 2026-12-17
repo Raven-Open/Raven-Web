@@ -109,17 +109,19 @@
 		}
 	}
 
-	async function openMenu() {
+	/** Keyboard opens highlight the current choice; mouse opens highlight nothing until hovered. */
+	async function openMenu(fromKeyboard = false) {
 		if (disabled) return;
 		clearTimeout(closeTimer);
 		closing = false;
 		positionMenu();
 		const currentIdx = allOptions.findIndex((o) => o.value === value && !o.disabled);
-		activeIndex = currentIdx >= 0 ? currentIdx : allOptions.findIndex((o) => !o.disabled);
+		activeIndex = fromKeyboard ? (currentIdx >= 0 ? currentIdx : allOptions.findIndex((o) => !o.disabled)) : -1;
 		mounted = true;
 		open = true;
 		await tick();
-		scrollActiveIntoView();
+		showInTopLayer();
+		listEl?.querySelector<HTMLElement>(`[data-idx="${Math.max(currentIdx, 0)}"]`)?.scrollIntoView({ block: 'nearest' });
 	}
 
 	function closeMenu(returnFocus = false) {
@@ -141,9 +143,9 @@
 		if (returnFocus) triggerEl?.focus();
 	}
 
-	function toggle() {
+	function toggle(event: MouseEvent) {
 		if (open) closeMenu();
-		else void openMenu();
+		else void openMenu(event.detail === 0);
 	}
 
 	function pick(option: SelectOption) {
@@ -157,7 +159,7 @@
 	function moveActive(delta: number) {
 		const len = allOptions.length;
 		if (len === 0) return;
-		let next = activeIndex;
+		let next = activeIndex >= 0 ? activeIndex : delta > 0 ? -1 : len;
 		for (let i = 0; i < len; i++) {
 			next = (next + delta + len) % len;
 			if (!allOptions[next].disabled) {
@@ -167,6 +169,27 @@
 			}
 		}
 	}
+
+	/** Top layer: never clipped by overflow, never offset by a transformed ancestor, and above open dialogs. */
+	function showInTopLayer() {
+		if (!listEl || typeof listEl.showPopover !== 'function') return;
+		try {
+			if (!listEl.matches(':popover-open')) listEl.showPopover();
+		} catch {
+			/* Unsupported: the fixed-position fallback still works. */
+		}
+	}
+
+	$effect(() => {
+		if (disabled && open) closeMenu(false);
+	});
+
+	// Scroll doesn't bubble and the app scrolls inner panels, so listen in the capture phase.
+	$effect(() => {
+		if (!open) return;
+		document.addEventListener('scroll', onWindowScrollOrResize, { capture: true, passive: true });
+		return () => document.removeEventListener('scroll', onWindowScrollOrResize, { capture: true });
+	});
 
 	function scrollActiveIntoView() {
 		if (!listEl || activeIndex < 0) return;
@@ -178,7 +201,7 @@
 		if (disabled) return;
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 			event.preventDefault();
-			if (!open) void openMenu();
+			if (!open) void openMenu(true);
 			else moveActive(event.key === 'ArrowDown' ? 1 : -1);
 		} else if (event.key === 'Home' && open) {
 			event.preventDefault();
@@ -199,7 +222,7 @@
 				pick(allOptions[activeIndex]);
 			} else if (!open && event.key === ' ') {
 				event.preventDefault();
-				void openMenu();
+				void openMenu(true);
 			}
 		} else if (event.key === 'Escape' && open) {
 			event.preventDefault();
@@ -230,11 +253,7 @@
 	}
 </script>
 
-<svelte:window
-	onpointerdown={onPointerDownOutside}
-	onresize={onWindowScrollOrResize}
-	onscroll={onWindowScrollOrResize}
-/>
+<svelte:window onpointerdown={onPointerDownOutside} onresize={onWindowScrollOrResize} />
 
 {#if coarse}
 	<select
@@ -251,18 +270,18 @@
 		{#if placeholder !== undefined}
 			<option value="">{placeholder}</option>
 		{/if}
-		{#each options as o (o.value)}
+		{#each options as o, i (i)}
 			<option value={o.value} disabled={o.disabled}>{o.label}</option>
 		{/each}
-		{#each groups as g (g.label)}
+		{#each groups as g, gi (gi)}
 			{#if g.label}
 				<optgroup label={g.label}>
-					{#each g.options as o (o.value)}
+					{#each g.options as o, i (i)}
 						<option value={o.value} disabled={o.disabled}>{o.label}</option>
 					{/each}
 				</optgroup>
 			{:else}
-				{#each g.options as o (o.value)}
+				{#each g.options as o, i (i)}
 					<option value={o.value} disabled={o.disabled}>{o.label}</option>
 				{/each}
 			{/if}
@@ -282,6 +301,7 @@
 		aria-haspopup="listbox"
 		aria-expanded={open}
 		aria-controls={mounted ? listboxId : undefined}
+		aria-activedescendant={open && activeIndex >= 0 ? `${listboxId}-${activeIndex}` : undefined}
 		aria-label={ariaLabel}
 		aria-describedby={ariaDescribedby}
 		aria-invalid={ariaInvalid}
@@ -308,6 +328,10 @@
 			bind:this={listEl}
 			id={listboxId}
 			role="listbox"
+			popover="manual"
+			tabindex="-1"
+			onmousedown={(e) => e.preventDefault()}
+			onpointerleave={() => (activeIndex = -1)}
 			class="select-menu"
 			class:closing
 			class:flip-up={flipUp}
@@ -318,37 +342,41 @@
 				<button
 					type="button"
 					role="option"
+					id={`${listboxId}-${idx}`}
+					tabindex="-1"
 					data-idx={idx}
 					class="select-option"
 					class:selected={value === ''}
 					class:active={activeIndex === idx}
 					aria-selected={value === ''}
-					onmouseenter={() => (activeIndex = idx)}
+					onpointermove={() => (activeIndex = idx)}
 					onclick={() => pick({ value: '', label: placeholder })}
 				>
 					<span class="option-text">{placeholder}</span>
 				</button>
 			{/if}
 
-			{#each options as o, i (o.value)}
+			{#each options as o, i (i)}
 				{@const idx = (placeholder !== undefined ? 1 : 0) + i}
 				<button
 					type="button"
 					role="option"
+					id={`${listboxId}-${idx}`}
+					tabindex="-1"
 					data-idx={idx}
 					class="select-option"
 					class:selected={value === o.value}
 					class:active={activeIndex === idx}
 					aria-selected={value === o.value}
 					disabled={o.disabled}
-					onmouseenter={() => (activeIndex = idx)}
+					onpointermove={() => (activeIndex = idx)}
 					onclick={() => pick(o)}
 				>
 					<span class="option-text">{o.label}</span>
 				</button>
 			{/each}
 
-			{#each groups as g, gi (g.label)}
+			{#each groups as g, gi (gi)}
 				{@const groupOffset =
 					(placeholder !== undefined ? 1 : 0) +
 					options.length +
@@ -357,18 +385,20 @@
 					{#if g.label}
 						<div class="select-group-label">{g.label}</div>
 					{/if}
-					{#each g.options as o, oi (o.value)}
+					{#each g.options as o, oi (oi)}
 						{@const idx = groupOffset + oi}
 						<button
 							type="button"
 							role="option"
+							id={`${listboxId}-${idx}`}
+							tabindex="-1"
 							data-idx={idx}
 							class="select-option"
 							class:selected={value === o.value}
 							class:active={activeIndex === idx}
 							aria-selected={value === o.value}
 							disabled={o.disabled}
-							onmouseenter={() => (activeIndex = idx)}
+							onpointermove={() => (activeIndex = idx)}
 							onclick={() => pick(o)}
 						>
 							<span class="option-text">{o.label}</span>
@@ -420,6 +450,8 @@
 
 	.select-menu {
 		position: fixed;
+		inset: auto;
+		margin: 0;
 		z-index: 70;
 		display: flex;
 		flex-direction: column;
@@ -528,7 +560,6 @@
 		line-height: 20px;
 		text-align: left;
 		cursor: pointer;
-		transition: background-color var(--duration-state) var(--ease-state);
 	}
 
 	.select-option:disabled {
@@ -536,14 +567,30 @@
 		cursor: not-allowed;
 	}
 
-	.select-option.active:not(:disabled),
-	.select-option:hover:not(:disabled) {
+	/* One highlight only, set by hover or arrow keys; instant like CardMenu. */
+	.select-option.active:not(:disabled) {
 		background-color: var(--color-surface-container-high);
 	}
 
+	/* The current choice is marked with a check, not a second shade. */
 	.select-option.selected {
-		background-color: var(--color-surface-variant);
 		font-weight: 600;
+	}
+
+	.select-option::after {
+		content: '';
+		flex-shrink: 0;
+		width: 18px;
+		height: 18px;
+		margin-inline-start: auto;
+		padding-inline-start: 12px;
+		box-sizing: content-box;
+	}
+
+	.select-option.selected::after {
+		background-color: var(--color-primary);
+		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z'/%3E%3C/svg%3E")
+			right center / 18px 18px no-repeat;
 	}
 
 	.option-text {
