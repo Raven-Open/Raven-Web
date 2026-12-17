@@ -569,8 +569,12 @@
 </script>
 
 <!-- How much this assignment moved the class grade from the one before it; follows hypothetical edits. -->
-{#snippet impactValue(impact: number | null, title: string)}
-	{#if impact !== null && Math.abs(impact) >= 0.005}
+{#snippet impactValue(impact: number | null, title: string, graded: boolean)}
+	{#if impact === null || Math.abs(impact) < 0.005}
+		{#if graded}
+			<span class="impact flat">–%<span class="sr-only"> no change to class grade</span></span>
+		{/if}
+	{:else}
 		<span class="impact tabular-nums" class:up={impact > 0} class:down={impact < 0}>
 			<GradeValue value={`${formatDelta(impact, 2)}%`} ariaLabel={`Reveal grade change for ${title}`}>
 				{#if hypoOn}
@@ -588,6 +592,47 @@
 			<span class="sr-only"> change to class grade</span>
 		</span>
 	{/if}
+{/snippet}
+
+<!-- Hypothetical-mode chips, inline beside the assignment name so rows don't grow. -->
+{#snippet rowToggles(r: Row, title: string)}
+	<span class="toggles">
+		{#if !r.added}
+			<button
+				type="button"
+				class="chip"
+				aria-pressed={r.calc.isExcused}
+				onclick={() => onPatch(r.id, { excused: !r.calc.isExcused })}
+			>
+				Excused<span class="sr-only">: {title}</span>
+			</button>
+			<button
+				type="button"
+				class="chip"
+				aria-pressed={r.calc.isMissing}
+				onclick={() => onPatch(r.id, { missing: !r.calc.isMissing })}
+			>
+				Missing<span class="sr-only">: {title}</span>
+			</button>
+		{/if}
+		{#if r.added}
+			<button
+				type="button"
+				class="chip"
+				aria-pressed={r.calc.isExtraCredit}
+				onclick={() => onPatch(r.id, { isExtraCredit: !r.calc.isExtraCredit })}
+			>
+				Extra credit<span class="sr-only">: {title}</span>
+			</button>
+			<button type="button" class="chip" onclick={() => removeRow(r)}>
+				Remove<span class="sr-only"> {title}</span>
+			</button>
+		{:else if r.edited}
+			<button type="button" class="chip" onclick={() => removeRow(r)}>
+				Undo edit<span class="sr-only"> for {title}</span>
+			</button>
+		{/if}
+	</span>
 {/snippet}
 
 {#if data.is_weighting_on && categoryRows.length > 0}
@@ -745,6 +790,7 @@
 			<thead>
 				<tr>
 					<th scope="col">Assignment</th>
+					<th scope="col" class="num col-impact">Change</th>
 					<th scope="col" class="num">Score</th>
 					<th scope="col" class="num col-pct">Percent</th>
 				</tr>
@@ -796,13 +842,17 @@
 											onchange={(v) => onPatch(r.id, { categoryId: v || null })}
 										/>
 									{/if}
+									{@render rowToggles(r, title)}
 								</div>
 							{:else}
 							<div class="name-head">
-								<span
-									class="asg-name"
-									style:view-transition-name={tName && uiStore.activeTitleTransition === tName ? tName : undefined}
-								>{title}</span>
+								<span class="name-main">
+									<span
+										class="asg-name"
+										style:view-transition-name={tName && uiStore.activeTitleTransition === tName ? tName : undefined}
+									>{title}</span>
+									{#if hypoOn}{@render rowToggles(r, title)}{/if}
+								</span>
 								{#if expandable}
 									<button
 										type="button"
@@ -860,6 +910,9 @@
 								<span class="note type-body-sm"><span class="muted">Teacher note:</span> {r.sv.notes}</span>
 							{/if}
 						</th>
+						<td class="num col-impact tabular-nums">
+							{@render impactValue(impact, title, r.status === 'counted' || r.status === 'dropped')}
+						</td>
 						<td class="num score-cell">
 							{#if hypoOn}
 								<div class="inline-edit" role="group" aria-label={`What-if score for ${title}`}>
@@ -904,44 +957,6 @@
 											onchange={onCommit}
 										/>
 									</div>
-									<div class="toggles">
-										{#if !r.added}
-											<button
-												type="button"
-												class="chip"
-												aria-pressed={r.calc.isExcused}
-												onclick={() => onPatch(r.id, { excused: !r.calc.isExcused })}
-											>
-												Excused<span class="sr-only">: {title}</span>
-											</button>
-											<button
-												type="button"
-												class="chip"
-												aria-pressed={r.calc.isMissing}
-												onclick={() => onPatch(r.id, { missing: !r.calc.isMissing })}
-											>
-												Missing<span class="sr-only">: {title}</span>
-											</button>
-										{/if}
-										{#if r.added}
-											<button
-												type="button"
-												class="chip"
-												aria-pressed={r.calc.isExtraCredit}
-												onclick={() => onPatch(r.id, { isExtraCredit: !r.calc.isExtraCredit })}
-											>
-												Extra credit<span class="sr-only">: {title}</span>
-											</button>
-											<button type="button" class="chip" onclick={() => removeRow(r)}>
-												Remove<span class="sr-only"> {title}</span>
-											</button>
-										{:else if r.edited}
-											<button type="button" class="chip" onclick={() => removeRow(r)}>
-												Undo edit<span class="sr-only"> for {title}</span>
-											</button>
-										{/if}
-									</div>
-									{@render impactValue(impact, title)}
 									{#if r.edited}
 										<span class="real-score muted">
 											Real <GradeValue value={realScore(r)} ariaLabel={`Reveal real score for ${title}`} />
@@ -970,16 +985,13 @@
 								</div>
 							{:else}
 								<span class="score-stack">
-									<span class="score-line">
-										{@render impactValue(impact, title)}
-										<GradeValue
-											value={score}
-											ariaLabel={`Reveal score for ${title}`}
-											class={['score', r.calc.isMissing && 'score-missing', isDropped(r) && 'score-dropped']
-												.filter(Boolean)
-												.join(' ')}
-										/>
-									</span>
+									<GradeValue
+										value={score}
+										ariaLabel={`Reveal score for ${title}`}
+										class={['score', r.calc.isMissing && 'score-missing', isDropped(r) && 'score-dropped']
+											.filter(Boolean)
+											.join(' ')}
+									/>
 									{#if pct}
 										<span class="pct-inline muted">
 											<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`}>
@@ -1026,7 +1038,7 @@
 						{@const ignored = courseId !== '' && ignoredDueStore.isIgnored(itemId)}
 						{@const showIgnore = !ignored && canIgnoreInDue(r)}
 						<tr class="detail-row">
-							<td colspan="3" class="detail-cell">
+							<td colspan="4" class="detail-cell">
 								<div id={domId('detail', r.id)} class="detail-animate">
 									<div class="detail-inner">
 										<dl class="detail-grid">
@@ -1647,10 +1659,10 @@
 		gap: 2px;
 	}
 
-	.score-line {
-		display: inline-flex;
-		align-items: baseline;
-		gap: var(--space-sm);
+	/* Its own column, right-aligned, so every change lines up under the one above. */
+	.grid .col-impact {
+		width: 5.5rem;
+		white-space: nowrap;
 	}
 
 	/* Low-saturation grade change: text only, no pill, so it never outweighs the score. */
@@ -1667,6 +1679,10 @@
 
 	.impact.down {
 		color: var(--color-delta-down);
+	}
+
+	.impact.flat {
+		color: var(--color-on-surface-variant);
 	}
 
 	.score-stack :global(.score) {
@@ -1759,14 +1775,26 @@
 		}
 	}
 
-	.toggles {
-		justify-content: flex-end;
+	/* Title and hypothetical chips share one line (wrapping only when narrow). */
+	.name-main {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-xs) var(--space-sm);
+		min-width: 0;
 	}
 
 	.toggles {
-		display: flex;
+		display: inline-flex;
 		flex-wrap: wrap;
-		gap: var(--space-sm);
+		gap: var(--space-xs);
+	}
+
+	/* Compact beside the name, so they never make the row taller. */
+	.toggles .chip {
+		min-height: 28px;
+		padding: 0 10px;
+		font-size: 12px;
 	}
 
 	.field-error {
@@ -1847,6 +1875,10 @@
 		.grid th,
 		.grid td {
 			padding-inline: var(--space-compact);
+		}
+
+		.grid .col-impact {
+			width: 4rem;
 		}
 
 		.input {
