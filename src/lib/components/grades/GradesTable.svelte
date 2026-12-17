@@ -22,6 +22,7 @@
 	import {
 		applyHypothetical,
 		toCalcAssignment,
+		type AddedRowPatch,
 		type AssignmentStatus,
 		type CalcAssignment,
 		type HypotheticalAddition,
@@ -53,7 +54,7 @@
 		/** Paired Classroom items per StudentVUE assignment id. */
 		classroomLinks: Map<string, AssignmentLinkDto[]>;
 		/** Applies a hypothetical change to a real assignment or an added one. */
-		onPatch: (id: string, patch: HypotheticalEdit) => void;
+		onPatch: (id: string, patch: HypotheticalEdit & AddedRowPatch) => void;
 		/** Removes an edit or an added assignment (the page offers Undo). */
 		onRemove: (id: string) => void;
 		/** Adds a hypothetical assignment; returns its id. */
@@ -204,7 +205,10 @@
 	);
 
 	const visibleRows = $derived(
-		rows.filter((r) => matchesFilter(r, filter) && matchesCategory(r, categoryFilter) && matchesSearch(r, searchQuery))
+		// Added rows always show, so a fresh blank row from + never lands hidden behind a filter.
+		rows.filter(
+			(r) => r.added || (matchesFilter(r, filter) && matchesCategory(r, categoryFilter) && matchesSearch(r, searchQuery))
+		)
 	);
 
 	// ---- Categories collapse (per-device memory) ----
@@ -547,64 +551,20 @@
 
 	// ---- Add a hypothetical assignment ----
 
-	let adding = $state<false | 'top' | 'bottom'>(false);
-	let newName = $state('');
-	let newCategory = $state('');
-	let newEarned = $state('');
-	let newPossible = $state('');
-	let newExtra = $state(false);
-	let addError = $state<string | null>(null);
-
-	$effect(() => {
-		if (!data.categories.some((c) => c.id === newCategory)) newCategory = data.categories[0]?.id ?? '';
-	});
-
-	$effect(() => {
-		if (!hypoOn && adding) adding = false;
-	});
-
-	async function startAdding(where: 'top' | 'bottom' = 'bottom') {
-		adding = where;
-		addError = null;
-		await tick();
-		document.getElementById(`${uid}-new-name`)?.focus();
-	}
-
-	function stopAdding() {
-		const from = adding;
-		adding = false;
-		addError = null;
-		newName = '';
-		newEarned = '';
-		newPossible = '';
-		newExtra = false;
-		void tick().then(() => document.getElementById(from === 'top' ? `${uid}-add-top` : `${uid}-add`)?.focus());
-	}
-
-	function submitAdd(event: SubmitEvent) {
-		event.preventDefault();
-		const possible = Number(newPossible.trim());
-		if (newPossible.trim() === '' || !Number.isFinite(possible) || possible < 0 || (possible === 0 && !newExtra)) {
-			addError = 'Enter the points possible as a number above 0.';
-			return;
-		}
-		const parsed = parseScoreInput(newEarned, possible);
-		if (parsed.kind !== 'score') {
-			addError = parsed.kind === 'invalid' ? parsed.message : 'Enter the points earned.';
-			return;
-		}
-		if (data.categories.length > 0 && !newCategory) {
-			addError = 'Choose a category.';
-			return;
-		}
-		onAdd({
-			name: newName.trim() || 'Hypothetical assignment',
-			categoryId: newCategory || null,
-			earned: parsed.earned,
-			possible: parsed.possible ?? possible,
-			isExtraCredit: newExtra
+	/** Each + appends a blank row straight into the table; the student fills it in place. */
+	async function addRow() {
+		const lastCategory = additions[additions.length - 1]?.categoryId;
+		const id = onAdd({
+			name: '',
+			categoryId: lastCategory ?? data.categories[0]?.id ?? null,
+			earned: null,
+			possible: null,
+			isExtraCredit: false
 		});
-		stopAdding();
+		await tick();
+		const input = document.getElementById(domId('name', id));
+		input?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+		input?.focus({ preventScroll: true });
 	}
 </script>
 
@@ -760,8 +720,7 @@
 						id={`${uid}-add-top`}
 						class="btn btn-ghost btn-sm head-add-btn"
 						aria-label="Add hypothetical assignment"
-						aria-expanded={adding === 'top'}
-						onclick={() => (adding === 'top' ? stopAdding() : startAdding('top'))}
+						onclick={addRow}
 					>
 						<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
 							<path d="M12 5v14M5 12h14" />
@@ -772,74 +731,9 @@
 		{/if}
 	</header>
 
-	{#snippet addForm()}
-		<form class="add-form" onsubmit={submitAdd} aria-labelledby={`${uid}-add-h`} novalidate>
-			<h3 id={`${uid}-add-h`} class="sr-only">Add hypothetical assignment</h3>
-			<div class="add-grid">
-				<div class="field full">
-					<label class="field-label" for={`${uid}-new-name`}>Name</label>
-					<input id={`${uid}-new-name`} class="input" type="text" placeholder="Final exam" bind:value={newName} />
-				</div>
-				{#if data.categories.length > 0}
-					<div class="field full">
-						<label class="field-label" for={`${uid}-new-cat`}>Category</label>
-						<Select
-							id={`${uid}-new-cat`}
-							bind:value={newCategory}
-							options={data.categories.map((c) => ({ value: c.id, label: c.name }))}
-						/>
-					</div>
-				{/if}
-				<div class="field">
-					<label class="field-label" for={`${uid}-new-earned`}>Earned</label>
-					<input
-						id={`${uid}-new-earned`}
-						class="input tabular-nums"
-						type="text"
-						inputmode="text"
-						autocomplete="off"
-						aria-invalid={addError ? 'true' : undefined}
-						aria-describedby={addError ? `${uid}-add-err` : undefined}
-						bind:value={newEarned}
-					/>
-				</div>
-				<div class="field">
-					<label class="field-label" for={`${uid}-new-possible`}>Possible</label>
-					<input
-						id={`${uid}-new-possible`}
-						class="input tabular-nums"
-						type="text"
-						inputmode="decimal"
-						autocomplete="off"
-						aria-invalid={addError ? 'true' : undefined}
-						aria-describedby={addError ? `${uid}-add-err` : undefined}
-						bind:value={newPossible}
-					/>
-				</div>
-			</div>
-			<label class="check-row">
-				<input type="checkbox" bind:checked={newExtra} />
-				<span>Extra credit</span>
-			</label>
-			{#if addError}
-				<p id={`${uid}-add-err`} class="field-error type-body-sm" role="alert">{addError}</p>
-			{/if}
-			<div class="add-actions">
-				<button type="submit" class="btn btn-primary btn-sm">Add assignment</button>
-				<button type="button" class="btn btn-ghost btn-sm" onclick={stopAdding}>Cancel</button>
-			</div>
-		</form>
-	{/snippet}
-
-	{#if hypoOn && adding === 'top'}
-		<div class="add" transition:slide={{ duration: flipDuration(260), easing: cubicOut }}>
-			{@render addForm()}
-		</div>
-	{/if}
-
-	{#if rows.length === 0 && !adding}
+	{#if rows.length === 0}
 		<p class="empty type-body muted">No assignments this grading period yet.</p>
-	{:else if visibleRows.length === 0 && !adding}
+	{:else if visibleRows.length === 0}
 		<div class="empty empty-filtered">
 			<p class="type-body muted empty-msg">No assignments match those filters.</p>
 			{#if onClearFilters}
@@ -857,7 +751,7 @@
 			</thead>
 			<tbody>
 				{#each visibleRows as r (r.id)}
-					{@const title = assignmentTitle(r.name)}
+					{@const title = r.added && !r.name.trim() ? 'Hypothetical assignment' : assignmentTitle(r.name)}
 					{@const score = shownScore(r)}
 					{@const pctVal = rowPercentValue(r)}
 					{@const pct = pctVal === null ? null : formatPercent(pctVal, 1)}
@@ -879,6 +773,31 @@
 						onclick={(e) => onRowClick(e, r)}
 					>
 						<th scope="row" class="name-cell">
+							{#if r.added}
+								<!-- A row added with +: named and filed in place. -->
+								<div class="added-fields">
+									<input
+										id={domId('name', r.id)}
+										class="input added-name"
+										type="text"
+										autocomplete="off"
+										enterkeyhint="next"
+										placeholder="Hypothetical assignment"
+										aria-label="Assignment name"
+										value={r.name}
+										oninput={(e) => onPatch(r.id, { name: e.currentTarget.value })}
+									/>
+									{#if data.categories.length > 0}
+										<Select
+											class="added-category"
+											ariaLabel={`Category for ${title}`}
+											value={r.calc.categoryId ?? ''}
+											options={data.categories.map((c) => ({ value: c.id, label: c.name }))}
+											onchange={(v) => onPatch(r.id, { categoryId: v || null })}
+										/>
+									{/if}
+								</div>
+							{:else}
 							<div class="name-head">
 								<span
 									class="asg-name"
@@ -915,6 +834,7 @@
 								<span class="sub muted">
 									{[r.category, r.due ? `Due ${formatDate(r.due)}` : null].filter(Boolean).join(' · ')}
 								</span>
+							{/if}
 							{/if}
 							{#if r.added || r.calc.isMissing || r.sv?.is_late || r.calc.isExcused || isDropped(r) || r.calc.isExtraCredit || !r.calc.isForGrading || linkedItems.length > 0}
 								<span class="badges" in:growIn>
@@ -1004,6 +924,14 @@
 											</button>
 										{/if}
 										{#if r.added}
+											<button
+												type="button"
+												class="chip"
+												aria-pressed={r.calc.isExtraCredit}
+												onclick={() => onPatch(r.id, { isExtraCredit: !r.calc.isExtraCredit })}
+											>
+												Extra credit<span class="sr-only">: {title}</span>
+											</button>
 											<button type="button" class="chip" onclick={() => removeRow(r)}>
 												Remove<span class="sr-only"> {title}</span>
 											</button>
@@ -1220,16 +1148,12 @@
 
 	{#if hypoOn}
 	<div class="add" transition:slide={{ duration: flipDuration(260), easing: cubicOut }}>
-		{#if adding === 'bottom'}
-			{@render addForm()}
-		{:else}
-			<button type="button" id={`${uid}-add`} class="btn btn-ghost btn-sm add-btn" onclick={() => startAdding('bottom')}>
-				<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-					<path d="M12 5v14M5 12h14" />
-				</svg>
-				Add hypothetical assignment
-			</button>
-		{/if}
+		<button type="button" id={`${uid}-add`} class="btn btn-ghost btn-sm add-btn" onclick={addRow}>
+			<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+				<path d="M12 5v14M5 12h14" />
+			</svg>
+			Add hypothetical assignment
+		</button>
 	</div>
 	{/if}
 </section>
@@ -1839,15 +1763,7 @@
 		justify-content: flex-end;
 	}
 
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-xs);
-		min-width: 0;
-	}
-
-	.toggles,
-	.add-actions {
+	.toggles {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-sm);
@@ -1905,31 +1821,26 @@
 		margin-left: calc(var(--space-compact) * -1);
 	}
 
-	.add-form {
+	/* Name and category of a row added with +, edited in place. */
+	.added-fields {
 		display: flex;
-		flex-direction: column;
-		gap: var(--space-md);
-		padding-block: var(--space-sm);
+		flex-wrap: wrap;
+		gap: var(--space-xs) var(--space-sm);
+		max-width: 32rem;
 	}
 
-	.add-grid {
-		display: grid;
-		gap: var(--space-md);
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+	.added-name {
+		flex: 2 1 12rem;
+		min-height: 36px;
+		padding-block: 6px;
+		font-weight: 600;
 	}
 
-	.add-grid .full {
-		grid-column: 1 / -1;
-	}
-
-	@media (min-width: 768px) {
-		.add-grid {
-			grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) repeat(2, minmax(0, 1fr));
-		}
-
-		.add-grid .full {
-			grid-column: auto;
-		}
+	.added-fields :global(.added-category) {
+		flex: 1 1 9rem;
+		width: auto;
+		--select-height: 36px;
+		min-height: 36px;
 	}
 
 	@media (max-width: 639px) {

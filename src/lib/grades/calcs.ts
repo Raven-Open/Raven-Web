@@ -241,13 +241,21 @@ export interface HypotheticalEdit {
 	missing?: boolean;
 }
 
+/** Inline changes to an added row's name and category (ignored for real assignments). */
+export interface AddedRowPatch {
+	name?: string;
+	categoryId?: string | null;
+	isExtraCredit?: boolean;
+}
+
 /** An assignment the student added in hypothetical mode. */
 export interface HypotheticalAddition {
 	id: string;
 	name: string;
 	categoryId: string | null;
-	earned: number;
-	possible: number;
+	/** `null` until the student types a score (a fresh row from +): it counts for nothing yet. */
+	earned: number | null;
+	possible: number | null;
 	isExtraCredit: boolean;
 }
 

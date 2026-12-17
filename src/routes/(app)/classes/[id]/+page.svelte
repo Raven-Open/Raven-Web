@@ -76,6 +76,7 @@
 		applyHypothetical,
 		evaluateWhatIf,
 		toCalcAssignment,
+		type AddedRowPatch,
 		type CalcAssignment,
 		type HypotheticalAddition,
 		type HypotheticalEdit
@@ -516,12 +517,15 @@
 		additions = [];
 	}
 
-	function patchWhatIf(id: string, patch: HypotheticalEdit) {
+	function patchWhatIf(id: string, patch: HypotheticalEdit & AddedRowPatch) {
 		const added = additions.find((a) => a.id === id);
 		if (added) {
 			const next: HypotheticalAddition = { ...added };
-			if (patch.earned !== undefined) next.earned = patch.earned ?? 0;
-			if (patch.possible !== undefined) next.possible = patch.possible ?? 0;
+			if (patch.earned !== undefined) next.earned = patch.earned;
+			if (patch.possible !== undefined) next.possible = patch.possible;
+			if (patch.name !== undefined) next.name = patch.name;
+			if (patch.categoryId !== undefined) next.categoryId = patch.categoryId;
+			if (patch.isExtraCredit !== undefined) next.isExtraCredit = patch.isExtraCredit;
 			additions = additions.map((a) => (a.id === id ? next : a));
 			return;
 		}
@@ -601,7 +605,7 @@
 	function addWhatIf(a: Omit<HypotheticalAddition, 'id'>): string {
 		const id = `hypothetical-${nextAddedId++}`;
 		additions = [...additions, { ...a, id }];
-		announceResult(`Added ${a.name}.`);
+		announceResult(`Added ${a.name.trim() || "a hypothetical assignment"}.`);
 		return id;
 	}
 
@@ -996,9 +1000,9 @@
 		hypoChanged ? whatIf.hypothetical.letter : hypoRealLetter,
 		hypoOn
 	)}
-	{@const headDelta = hypoOn && whatIf.changed ? deltaText(rawDelta, 3) : null}
 	{@const headSign =
 		rawDelta === null || Math.abs(rawDelta) < 0.0005 ? 'flat' : rawDelta > 0 ? 'up' : 'down'}
+	{@const headDelta = hypoOn && whatIf.changed && headSign !== 'flat' ? deltaText(rawDelta, 3) : null}
 	<!-- Class header: name, the authoritative StudentVUE grade, and the live what-if change. -->
 	<div bind:this={heroEl} class="class-head" class:hypo-active={whatIf.changed} style:--accent={accent}>
 		<div class="title-block">
