@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { fade } from 'svelte/transition';
 	import { authStore } from '$lib/stores/auth.svelte';
@@ -151,6 +152,18 @@
 	/** Due-soon strips are a bonus: load Today quietly, never block or show an error here. */
 	$effect(() => {
 		if (!todayStore.data && !todayStore.loading) void todayStore.load();
+	});
+
+	let lastSvSyncVersion = store.syncVersion;
+	let lastGcSyncVersion = classroomStore.syncVersion;
+	$effect(() => {
+		const sv = store.syncVersion;
+		const gc = classroomStore.syncVersion;
+		if (sv !== lastSvSyncVersion || gc !== lastGcSyncVersion) {
+			lastSvSyncVersion = sv;
+			lastGcSyncVersion = gc;
+			untrack(() => void todayStore.load(true));
+		}
 	});
 
 	const dueItems = $derived(todayStore.data?.due_items ?? []);

@@ -415,9 +415,9 @@ export function deriveSyncSnapshot(inputs: SyncInputs): SyncSnapshot {
 	let ageText = '';
 	if (connected.length > 0 || inputs.loaded) ageText = formatUpdated(oldest, now);
 
-	// A source can sync when it's connected, not in cooldown and not waiting on the student.
-	const svCanSync = !studentvue.cooling && !studentvue.needsAction;
-	const gcCanSync = classroom.connected && !classroom.cooling && !classroom.needsAction;
+	// A source can sync when it's connected and not waiting on the student.
+	const svCanSync = !studentvue.needsAction;
+	const gcCanSync = classroom.connected && !classroom.needsAction;
 	const canSync = !syncing && (svCanSync || gcCanSync);
 
 	// Network trouble is one problem however many requests hit it.

@@ -169,7 +169,9 @@
 			if (token !== loadToken) return;
 			data = res;
 			periodChoice = res.active_period_gu;
-			if (!period) studentVueStore.cacheDetail(id, res, cacheEpoch);
+			const isDefaultPeriod =
+				!period || res.periods.length === 0 || res.periods.some((p) => p.is_default && p.period_gu === res.active_period_gu);
+			if (isDefaultPeriod) studentVueStore.cacheDetail(id, res, cacheEpoch);
 		} catch (err) {
 			if (token !== loadToken) return;
 			if (await redirectIfUnauthorized(err)) return;

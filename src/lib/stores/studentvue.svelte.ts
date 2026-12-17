@@ -243,9 +243,8 @@ class StudentVueStore {
 		return this.inflightSync;
 	}
 
-	/** Triggers a manual StudentVUE sync (honoring the 1-minute cooldown). */
+	/** Triggers a manual StudentVUE sync, always fetching fresh data from StudentVUE. */
 	async manualSync(): Promise<void> {
-		if (this.syncing || this.cooling) return;
 		try {
 			await this.sync();
 		} catch {

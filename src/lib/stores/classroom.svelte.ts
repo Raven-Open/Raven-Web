@@ -63,6 +63,7 @@ class ClassroomStore {
 	private epoch = 0;
 	private triedAt = 0;
 	private coolTimer: ReturnType<typeof setTimeout> | null = null;
+	private inflightSync: Promise<void> | null = null;
 
 	/** Called once the student is known. Another account's cache is replaced. */
 	open(userId: string): void {
@@ -166,30 +167,36 @@ class ClassroomStore {
 
 	/** Syncs Classroom, then reloads the course list. Quiet on failure: cached data stays. */
 	private async sync(): Promise<void> {
+		if (this.inflightSync) return this.inflightSync;
 		this.syncing = true;
 		this.syncStatus = 'syncing';
 		this.triedAt = Date.now();
-		try {
-			await refreshClassroomCourses();
-		} catch (err) {
-			if (err instanceof ApiError && err.status === 429) this.startCooldown();
-			this.recordError(err);
-			this.syncing = false;
-			return;
-		}
-		// The Classroom refresh worked. A failed course-list reload is StudentVUE's story, not Classroom's.
-		try {
-			await studentVueStore.refresh();
-		} catch {
-			// studentVueStore.refresh records network trouble itself; the cached list stays.
-		} finally {
-			this.syncing = false;
-		}
+		this.inflightSync = (async () => {
+			try {
+				try {
+					await refreshClassroomCourses();
+				} catch (err) {
+					if (err instanceof ApiError && err.status === 429) this.startCooldown();
+					this.recordError(err);
+					return;
+				}
+				// The Classroom refresh worked. A failed course-list reload is StudentVUE's story, not Classroom's.
+				try {
+					await studentVueStore.refresh();
+				} catch {
+					// studentVueStore.refresh records network trouble itself; the cached list stays.
+				}
+			} finally {
+				this.syncing = false;
+				this.inflightSync = null;
+			}
+		})();
+		return this.inflightSync;
 	}
 
-	/** Triggers a manual Classroom sync (honoring the 1-minute cooldown). */
+	/** Triggers a manual Classroom sync, always fetching fresh data from Classroom. */
 	async manualSync(): Promise<void> {
-		if (!this.connected || this.syncing || this.cooling) return;
+		if (!this.connected) return;
 		await this.sync();
 	}
 
@@ -234,6 +241,7 @@ class ClassroomStore {
 		this.cooling = false;
 		this.syncVersion = 0;
 		this.triedAt = 0;
+		this.inflightSync = null;
 		if (this.coolTimer !== null) clearTimeout(this.coolTimer);
 		this.coolTimer = null;
 	}

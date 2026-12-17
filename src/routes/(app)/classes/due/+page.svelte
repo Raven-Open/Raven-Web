@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { MergedDueItem } from '$lib/api/today';
@@ -7,6 +7,7 @@
 	import { readCollapsedSections, writeCollapsedSections } from '$lib/due/collapsed';
 	import { restoreScrollOnBack } from '$lib/navigation/restore';
 	import { authStore } from '$lib/stores/auth.svelte';
+	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { ignoredDueStore } from '$lib/stores/ignoredDue.svelte';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
@@ -185,6 +186,18 @@
 
 	onMount(() => {
 		void todayStore.load().then(() => maybeRestoreScroll());
+	});
+
+	let lastSvSyncVersion = studentVueStore.syncVersion;
+	let lastGcSyncVersion = classroomStore.syncVersion;
+	$effect(() => {
+		const sv = studentVueStore.syncVersion;
+		const gc = classroomStore.syncVersion;
+		if (sv !== lastSvSyncVersion || gc !== lastGcSyncVersion) {
+			lastSvSyncVersion = sv;
+			lastGcSyncVersion = gc;
+			untrack(() => void todayStore.load(true));
+		}
 	});
 </script>
 
