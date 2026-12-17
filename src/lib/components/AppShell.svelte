@@ -18,6 +18,7 @@
 	import AppFooter from './AppFooter.svelte';
 	import InstallHelp from './InstallHelp.svelte';
 	import GradeValue from './GradeValue.svelte';
+	import InfoTip from './InfoTip.svelte';
 	import Modal from './Modal.svelte';
 	import NotificationBell from './NotificationBell.svelte';
 	import NotificationsControl from './NotificationsControl.svelte';
@@ -564,18 +565,9 @@
 					{@const pg = uiStore.pinnedGrade}
 					<div class="pinned-grade" role="group" aria-label="Class grade">
 						<span class="pinned-dot" style:background-color={pg.accent} aria-hidden="true"></span>
-						{#if pg.uncertain}
-							<span
-								class="pinned-warn"
-								role="img"
-								title={pg.uncertainNotice ?? undefined}
-								aria-label={pg.uncertainNotice ?? "StudentVUE's calculation differs from Raven's"}
-								transition:fade={{ duration: fadeDuration(180) }}
-							>
-								<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-									<circle cx="12" cy="12" r="9" />
-									<path d="M12 8v5M12 16.5v.01" />
-								</svg>
+						{#if pg.uncertain && pg.uncertainNotice}
+							<span class="pinned-warn" transition:fade={{ duration: fadeDuration(180) }}>
+								<InfoTip variant="warn" text={pg.uncertainNotice} label="Why Raven's calculation differs" />
 							</span>
 						{/if}
 						<NumberFlowGroup>
@@ -1338,7 +1330,6 @@
 			display: inline-flex;
 			align-items: center;
 			flex-shrink: 0;
-			color: var(--color-warn);
 		}
 
 		.pinned-delta {

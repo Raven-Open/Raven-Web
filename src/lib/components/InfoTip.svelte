@@ -4,10 +4,11 @@
 	interface Props {
 		text?: string;
 		label?: string;
+		variant?: 'info' | 'warn';
 		children?: Snippet;
 	}
 
-	let { text = '', label = 'More information', children }: Props = $props();
+	let { text = '', label = 'More information', variant = 'info', children }: Props = $props();
 	let open = $state(false);
 	let rootEl = $state<HTMLSpanElement | null>(null);
 	const uid = $props.id();
@@ -82,6 +83,7 @@
 	<button
 		type="button"
 		class="tip-btn"
+		class:warn={variant === 'warn'}
 		bind:this={btnEl}
 		aria-label={label}
 		aria-expanded={open}
@@ -91,11 +93,18 @@
 			open = !open;
 		}}
 	>
-		<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-			<circle cx="12" cy="12" r="9.5" />
-			<path d="M12 16v-4.5" />
-			<circle cx="12" cy="8" r="0.6" fill="currentColor" stroke="none" />
-		</svg>
+		{#if variant === 'warn'}
+			<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<circle cx="12" cy="12" r="9" />
+				<path d="M12 8v5M12 16.5v.01" />
+			</svg>
+		{:else}
+			<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<circle cx="12" cy="12" r="9.5" />
+				<path d="M12 16v-4.5" />
+				<circle cx="12" cy="8" r="0.6" fill="currentColor" stroke="none" />
+			</svg>
+		{/if}
 	</button>
 
 	{#if open}
@@ -118,6 +127,7 @@
 	}
 
 	.tip-btn {
+		position: relative;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -129,15 +139,33 @@
 		background: transparent;
 		color: var(--color-on-surface-variant);
 		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
 		transition:
 			color var(--duration-state) var(--ease-state),
 			background-color var(--duration-state) var(--ease-state);
+	}
+
+	/* 44px touch target without shifting adjacent inline text. */
+	.tip-btn::before {
+		content: '';
+		position: absolute;
+		inset: -10px;
 	}
 
 	.tip-btn:hover,
 	.tip-btn[aria-expanded='true'] {
 		color: var(--color-on-surface);
 		background-color: var(--color-surface-container-high);
+	}
+
+	.tip-btn.warn {
+		color: var(--color-warn);
+	}
+
+	.tip-btn.warn:hover,
+	.tip-btn.warn[aria-expanded='true'] {
+		color: var(--color-warn);
+		background-color: var(--color-warn-bg);
 	}
 
 	.tip-pop {

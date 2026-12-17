@@ -40,6 +40,7 @@
 	import ClassworkPanel from '$lib/components/classroom/ClassworkPanel.svelte';
 	import FilterMenu from '$lib/components/FilterMenu.svelte';
 	import GradeValue from '$lib/components/GradeValue.svelte';
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	import GradesTable from '$lib/components/grades/GradesTable.svelte';
 	import GradeTrend from '$lib/components/grades/GradeTrend.svelte';
 	import { buildGradeTrend } from '$lib/components/grades/trend';
@@ -1012,18 +1013,9 @@
 				{#key pulseKey}
 					<span class="head-pulse" class:run={pulseKey > 0} aria-hidden="true"></span>
 				{/key}
-				{#if hypoOn && whatIf.uncertain}
-					<span
-						class="hypo-warn"
-						role="img"
-						title={notice ?? undefined}
-						aria-label={notice ?? "StudentVUE's calculation differs from Raven's"}
-						transition:fade={{ duration: fadeDuration(180) }}
-					>
-						<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-							<circle cx="12" cy="12" r="9" />
-							<path d="M12 8v5M12 16.5v.01" />
-						</svg>
+				{#if hypoOn && whatIf.uncertain && notice}
+					<span class="hypo-warn" transition:fade={{ duration: fadeDuration(180) }}>
+						<InfoTip variant="warn" text={notice} label="Why Raven's calculation differs" />
 					</span>
 				{/if}
 				<NumberFlowGroup>
@@ -1233,15 +1225,6 @@
 
 				{#if canWhatIf && hypoOn}
 					<div class="hypo-tools" transition:slide={{ duration: flipDuration(340), easing: cubicOut }}>
-						{#if notice}
-							<p class="hypo-notice type-body-sm">
-								<svg class="hypo-notice-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-									<circle cx="12" cy="12" r="9" />
-									<path d="M12 8v5M12 16.5v.01" />
-								</svg>
-								<span>{notice}</span>
-							</p>
-						{/if}
 						<TargetGradeSolver
 							categories={calcCategories}
 							assignments={currentAssignments}
@@ -1329,7 +1312,6 @@
 		display: inline-flex;
 		align-items: center;
 		flex-shrink: 0;
-		color: var(--color-warn);
 	}
 
 	.head-pulse {
@@ -1540,23 +1522,6 @@
 		.hypo-reset {
 			min-height: 44px;
 		}
-	}
-
-	.hypo-notice {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-sm);
-		margin: 0;
-		padding: var(--space-sm) var(--space-md);
-		border: 1px solid var(--color-outline-variant);
-		border-radius: var(--radius-md);
-		background-color: var(--color-surface);
-		color: var(--color-on-surface-variant);
-	}
-
-	.hypo-notice-icon {
-		flex-shrink: 0;
-		margin-top: 2px;
 	}
 
 	.switch-label {
