@@ -522,6 +522,15 @@
 		onPatch(r.id, patch);
 	}
 
+	/** Typing "/" in the earned box moves to the possible box, like the slash between them. */
+	function jumpToPossible(event: KeyboardEvent, id: string) {
+		if (event.key !== '/') return;
+		event.preventDefault();
+		const possible = document.getElementById(domId('possible', id)) as HTMLInputElement | null;
+		possible?.focus();
+		possible?.select();
+	}
+
 	function onPossibleInput(r: Row, raw: string) {
 		const t = raw.trim();
 		if (t === '') {
@@ -786,7 +795,7 @@
 			{/if}
 		</div>
 	{:else}
-		<table class="grid asg">
+		<table class="grid asg" class:editing={hypoOn}>
 			<thead>
 				<tr>
 					<th scope="col">Assignment</th>
@@ -885,14 +894,14 @@
 								</span>
 							{/if}
 							{/if}
-							{#if r.added || r.calc.isMissing || r.sv?.is_late || r.calc.isExcused || isDropped(r) || r.calc.isExtraCredit || !r.calc.isForGrading || linkedItems.length > 0}
+							{#if r.added || (r.calc.isMissing && !hypoOn) || r.sv?.is_late || (r.calc.isExcused && !hypoOn) || isDropped(r) || r.calc.isExtraCredit || !r.calc.isForGrading || linkedItems.length > 0}
 								<span class="badges" in:growIn>
 									{#if r.added}<span class="badge badge-primary">Hypothetical</span>{/if}
-									{#if r.calc.isMissing}<span class="badge badge-error">Missing</span>{/if}
+									{#if r.calc.isMissing && !hypoOn}<span class="badge badge-error">Missing</span>{/if}
 									{#if r.sv?.is_late}<span class="badge">Late{r.sv.penalty_pct ? ` −${formatPoints(r.sv.penalty_pct)}%` : ''}</span>{/if}
-									{#if r.calc.isExcused}<span class="badge">Excused</span>{/if}
+									{#if r.calc.isExcused && !hypoOn}<span class="badge">Excused</span>{/if}
 									{#if isDropped(r)}<span class="badge">Dropped</span>{/if}
-									{#if r.calc.isExtraCredit}<span class="badge">Extra credit</span>{/if}
+									{#if r.calc.isExtraCredit && !r.added}<span class="badge">Extra credit</span>{/if}
 									{#if !r.calc.isForGrading}<span class="badge">Not for grading</span>{/if}
 									{#each linkedItems as link (`${link.gc_course_id}/${link.gc_coursework_id}`)}
 										<a
@@ -931,6 +940,7 @@
 											aria-invalid={rowErrors[r.id] ? 'true' : undefined}
 											aria-describedby={rowErrors[r.id] ? domId('err', r.id) : undefined}
 											onfocus={() => (focusedField = `earned:${r.id}`)}
+											onkeydown={(e) => jumpToPossible(e, r.id)}
 											onblur={() => endDraft(r.id)}
 											oninput={(e) => {
 												earnedDrafts[r.id] = e.currentTarget.value;
@@ -958,6 +968,10 @@
 											onchange={onCommit}
 										/>
 									</div>
+									<!-- Phones while editing: the Change column is hidden, so the change sits here. -->
+									<span class="impact-inline">
+										{@render impactValue(impact, title, r.status === 'counted' || r.status === 'dropped')}
+									</span>
 									{#if r.edited}
 										<span class="real-score muted">
 											Real <GradeValue value={realScore(r)} ariaLabel={`Reveal real score for ${title}`} />
@@ -1392,11 +1406,50 @@
 		background-color: var(--color-surface-container-low);
 	}
 
+	/*
+	 * One first line for every cell of a row: the title, chips and chevron, the change, the score
+	 * (or its inputs) and the percent all center on a line `--lead` tall. Text height normally; the
+	 * input height while editing (44px touch, 36px with a mouse).
+	 */
+	.asg {
+		--lead: 20px;
+	}
+
+	.asg.editing {
+		--lead: 44px;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.asg.editing {
+			--lead: 36px;
+		}
+	}
+
+	/* Top-aligned: everything lines up with the title's first line, even when the title wraps. */
 	.name-head {
 		display: flex;
 		align-items: flex-start;
 		justify-content: space-between;
 		gap: var(--space-xs);
+		min-height: var(--lead);
+	}
+
+	.asg.editing .expand-btn {
+		min-height: var(--lead);
+		margin-block: 0;
+	}
+
+	.asg td.col-impact,
+	.asg td.col-pct {
+		line-height: var(--lead);
+	}
+
+	.asg td.col-impact .impact {
+		line-height: inherit;
+	}
+
+	.score-stack :global(.score) {
+		line-height: var(--lead);
 	}
 
 	.expand-btn {
@@ -1617,9 +1670,11 @@
 		}
 	}
 
+	/* 20px lines, with the first one centered in the row's `--lead` line. */
 	.asg-name {
 		display: block;
-		line-height: 1.4;
+		line-height: 20px;
+		padding-block: calc((var(--lead, 20px) - 20px) / 2);
 	}
 
 	.badges {
@@ -1755,7 +1810,10 @@
 	/* Compact, but never under a 44px touch target on phones; 16px so iOS doesn't zoom. */
 	.num-input {
 		width: 4.5rem;
-		min-height: 44px;
+		/* Exactly the row's first line (the global .input padding would make it taller). */
+		height: var(--lead);
+		min-height: 0;
+		padding-block: 0;
 		padding-inline: var(--space-sm);
 		text-align: right;
 		font-size: 16px;
@@ -1772,7 +1830,6 @@
 	@media (hover: hover) and (pointer: fine) {
 		.num-input {
 			width: 5rem;
-			min-height: 36px;
 			font-size: 14px;
 		}
 	}
@@ -1782,9 +1839,31 @@
 		display: flex;
 		flex: 1 1 auto;
 		flex-wrap: wrap;
-		align-items: center;
+		align-items: flex-start;
 		gap: var(--space-xs) var(--space-sm);
 		min-width: 0;
+	}
+
+	.impact-inline {
+		display: none;
+		line-height: 1.3;
+	}
+
+	/* Wider screens: a long title wraps beside the chips, which stay on the first line. */
+	@media (min-width: 640px) {
+		.name-main {
+			flex-wrap: nowrap;
+		}
+
+		.name-main .asg-name {
+			flex: 1 1 auto;
+			min-width: 0;
+		}
+
+		.name-main .toggles {
+			flex-wrap: nowrap;
+			flex-shrink: 0;
+		}
 	}
 
 	/* Pushed to the far side of the name cell (beside the chevron), not against the title. */
@@ -1795,9 +1874,15 @@
 		margin-left: auto;
 	}
 
-	/* Added rows: right after the Hypothetical badge, not pushed to the far side. */
+	/* Added rows: right after the Hypothetical badge, and badge-sized so that line stays short. */
 	.badges .toggles {
 		margin-left: 0;
+	}
+
+	.badges .toggles .chip {
+		min-height: 26px;
+		padding: 0 10px;
+		font-size: 12px;
 	}
 
 	.field-error {
@@ -1862,16 +1947,17 @@
 
 	.added-name {
 		flex: 2 1 12rem;
-		min-height: 36px;
-		padding-block: 6px;
+		height: var(--lead);
+		min-height: 0;
+		padding-block: 0;
 		font-weight: 600;
 	}
 
 	.added-fields :global(.added-category) {
 		flex: 1 1 9rem;
 		width: auto;
-		--select-height: 36px;
-		min-height: 36px;
+		--select-height: var(--lead);
+		min-height: 0;
 	}
 
 	@media (max-width: 639px) {
@@ -1882,6 +1968,44 @@
 
 		.grid .col-impact {
 			width: 4rem;
+		}
+
+		/* Editing on a phone: inputs need the room, so the change moves under them. */
+		.asg.editing .col-impact {
+			display: none;
+		}
+
+		.asg.editing .impact-inline {
+			display: block;
+		}
+
+		.asg.editing .num-input {
+			width: 3.5rem;
+		}
+
+		/* Chips take their own full-width line under the title, not the sliver beside the chevron. */
+		.name-head {
+			flex-wrap: wrap;
+		}
+
+		.name-main {
+			display: contents;
+		}
+
+		.name-head .asg-name {
+			flex: 1 1 0;
+			min-width: 0;
+			order: 1;
+		}
+
+		.name-head .expand-btn {
+			order: 2;
+		}
+
+		.name-head .toggles {
+			order: 3;
+			flex-basis: 100%;
+			margin-left: 0;
 		}
 
 		.input {
