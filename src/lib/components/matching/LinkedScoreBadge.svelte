@@ -73,9 +73,10 @@
 					{/each}
 				</div>
 			{/if}
-			<p class="type-body-sm muted source">
-				StudentVUE: {title}{summary.due_date ? ` · Due ${formatDate(summary.due_date)}` : ''}
-			</p>
+			<p class="type-body-sm muted source">{title}</p>
+			{#if summary.due_date}
+				<p class="type-body-sm muted source">Due {formatDate(summary.due_date)}</p>
+			{/if}
 		</div>
 		{#if onUnlink}
 			<button type="button" class="btn btn-ghost btn-sm unlink" disabled={unlinking} onclick={onUnlink}>
