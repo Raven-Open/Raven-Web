@@ -28,3 +28,7 @@ export function getNotifications(signal?: AbortSignal): Promise<NotificationsRes
 export function markAllNotificationsRead(): Promise<void> {
 	return apiRequest<void>('/api/v1/notifications/mark-read', { method: 'POST' });
 }
+
+export function deleteNotification(id: string): Promise<void> {
+	return apiRequest<void>(`/api/v1/notifications/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}

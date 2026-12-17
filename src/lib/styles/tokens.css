@@ -111,15 +111,15 @@
 	--color-warn: #855800;
 	--color-warn-bg: rgba(180, 120, 0, 0.13);
 
-	/* Per-class markers */
-	--color-class-bio: #2A4A3C;
-	--color-class-history: #573E28;
-	--color-class-math: #2D3F5B;
-	--color-class-art: #5C3142;
-	--color-class-english: #403354;
-	--color-class-teal: #1F4F52;
-	--color-class-amber: #6B4514;
-	--color-class-slate: #3D4B59;
+	/* Per-class markers (clearly distinguishable hues, >= 4.5:1 on white) */
+	--color-class-bio: #1F7A52;
+	--color-class-history: #A85324;
+	--color-class-math: #2563A8;
+	--color-class-art: #A83264;
+	--color-class-english: #6445A8;
+	--color-class-teal: #0F7A82;
+	--color-class-amber: #A36508;
+	--color-class-slate: #566B82;
 }
 
 @media (min-width: 640px) {

@@ -1,5 +1,8 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import { fade } from 'svelte/transition';
+	import { flip } from 'svelte/animate';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { afterNavigate } from '$app/navigation';
 	import EmptyState from './EmptyState.svelte';
 	import GradeValue from './GradeValue.svelte';
@@ -11,6 +14,8 @@
 	let open = $state(false);
 	let rootEl = $state<HTMLElement | null>(null);
 	let triggerEl = $state<HTMLButtonElement | null>(null);
+	let popoverEl = $state<HTMLDivElement | null>(null);
+	let viewingUnreadIds = $state<Set<string>>(new Set());
 	let nowMs = $state(Date.now());
 
 	const unreadCount = $derived(notificationsStore.unreadCount);
@@ -25,20 +30,62 @@
 
 	afterNavigate(() => {
 		open = false;
+		viewingUnreadIds = new Set();
 	});
+
+	function captureUnreadIds(sourceItems: typeof items) {
+		const next = new Set(viewingUnreadIds);
+		let changed = false;
+		for (const item of sourceItems) {
+			if (item.unread && !next.has(item.id)) {
+				next.add(item.id);
+				changed = true;
+			}
+		}
+		if (changed) viewingUnreadIds = next;
+	}
 
 	function toggle() {
 		nowMs = Date.now();
 		open = !open;
 		if (open) {
-			void notificationsStore.load(true);
+			viewingUnreadIds = new Set(items.filter((i) => i.unread).map((i) => i.id));
+			void notificationsStore.markAllRead();
+			void notificationsStore.load(true).then(() => {
+				if (open) {
+					captureUnreadIds(notificationsStore.items);
+					void notificationsStore.markAllRead();
+				}
+			});
+		} else {
+			viewingUnreadIds = new Set();
 		}
 	}
 
 	function close(restoreFocus = false) {
 		if (!open) return;
 		open = false;
+		viewingUnreadIds = new Set();
 		if (restoreFocus) triggerEl?.focus();
+	}
+
+	async function dismissItem(index: number, id: string) {
+		const nextId = items[index + 1]?.id ?? items[index - 1]?.id ?? null;
+		const dismissPromise = notificationsStore.dismiss(id);
+		await tick();
+		if (nextId && popoverEl) {
+			const targetBtn = popoverEl.querySelector<HTMLButtonElement>(
+				`[data-dismiss-id="${CSS.escape(nextId)}"]`
+			);
+			if (targetBtn) {
+				targetBtn.focus();
+			} else {
+				triggerEl?.focus();
+			}
+		} else {
+			triggerEl?.focus();
+		}
+		await dismissPromise;
 	}
 
 	function onWindowClick(event: MouseEvent) {
@@ -54,9 +101,6 @@
 		}
 	}
 
-	function handleMarkAllRead() {
-		void notificationsStore.markAllRead();
-	}
 </script>
 
 <svelte:window onclick={onWindowClick} onkeydown={onWindowKeydown} />
@@ -92,14 +136,9 @@
 	</button>
 
 	{#if open}
-		<div class="popover" role="dialog" aria-label="Grade change notifications">
+		<div bind:this={popoverEl} class="popover" role="dialog" aria-label="Grade change notifications">
 			<header class="popover-head">
 				<h2 class="popover-title">Notifications</h2>
-				{#if unreadCount > 0}
-					<button type="button" class="mark-read-btn" onclick={handleMarkAllRead}>
-						Mark all read
-					</button>
-				{/if}
 			</header>
 
 			{#if notificationsStore.error}
@@ -112,8 +151,9 @@
 				</div>
 			{:else}
 				<ul class="item-list">
-					{#each items as item (item.id)}
+					{#each items as item, index (item.id)}
 						{@const line = formatGradeChangeLine(item, nowMs)}
+						{@const isUnread = item.unread || viewingUnreadIds.has(item.id)}
 						{@const dotColor = resolveClassColorVar(
 							item.course_id ?? item.course_gu,
 							item.class_name,
@@ -122,7 +162,12 @@
 						{@const href = item.course_id
 							? `/classes/${encodeURIComponent(item.course_id)}`
 							: null}
-						<li class="item-row" class:unread={item.unread}>
+						<li
+							class="item-row"
+							class:unread={isUnread}
+							out:fade={{ duration: prefersReducedMotion.current ? 0 : 150 }}
+							animate:flip={{ duration: prefersReducedMotion.current ? 0 : 200 }}
+						>
 							{#if href}
 								<a
 									class="notif-link"
@@ -156,10 +201,24 @@
 									</span>
 								{/if}
 							</span>
-							{#if item.unread}
+							{#if isUnread}
 								<span class="row-unread-dot" aria-hidden="true"></span>
 								<span class="sr-only">Unread</span>
 							{/if}
+							<button
+								type="button"
+								class="dismiss-btn"
+								data-dismiss-id={item.id}
+								aria-label={`Dismiss ${item.class_name}: ${line.title}`}
+								onclick={(e) => {
+									e.stopPropagation();
+									void dismissItem(index, item.id);
+								}}
+							>
+								<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
+									<path d="M6 6l12 12M18 6L6 18" />
+								</svg>
+							</button>
 						</li>
 					{/each}
 				</ul>
@@ -287,31 +346,6 @@
 		color: var(--color-on-surface);
 	}
 
-	.mark-read-btn {
-		min-height: 32px;
-		padding: var(--space-xs) var(--space-sm);
-		border: none;
-		border-radius: var(--radius-sm);
-		background: transparent;
-		color: var(--color-primary);
-		font-family: var(--font-sans);
-		font-size: 13px;
-		font-weight: 500;
-		line-height: 1.2;
-		cursor: pointer;
-	}
-
-	.mark-read-btn:focus-visible {
-		outline: 2px solid var(--color-primary);
-		outline-offset: 2px;
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		.mark-read-btn:hover {
-			background-color: var(--color-surface-container-high);
-		}
-	}
-
 	.popover-error {
 		margin: 0;
 		padding: var(--space-sm) var(--space-md);
@@ -344,6 +378,10 @@
 		min-height: 48px;
 		padding: var(--space-compact) var(--space-md);
 		color: var(--color-on-surface);
+	}
+
+	.item-row.unread {
+		background-color: var(--color-surface-container-low);
 	}
 
 	.notif-link {
@@ -437,6 +475,37 @@
 		font-size: 13px;
 		line-height: 1.35;
 		color: var(--color-on-surface-variant);
+	}
+
+	.dismiss-btn {
+		position: relative;
+		z-index: 2;
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 44px;
+		min-height: 44px;
+		margin: calc(-1 * var(--space-sm)) calc(-1 * var(--space-sm)) calc(-1 * var(--space-sm)) 0;
+		padding: 0;
+		border: none;
+		border-radius: var(--radius-md);
+		background: transparent;
+		color: var(--color-on-surface-variant);
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	.dismiss-btn:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.dismiss-btn:hover {
+			color: var(--color-on-surface);
+			background-color: var(--color-surface-container-high);
+		}
 	}
 
 	.row-unread-dot {

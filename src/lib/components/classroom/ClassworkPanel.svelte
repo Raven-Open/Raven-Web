@@ -26,6 +26,7 @@
 		itemKind,
 		itemStatusKey,
 		itemTypeLabel,
+		resolveClassworkStatusBadge,
 		singleMaterialUrl,
 		type ClassroomDueBadge,
 		type StatusFilter,
@@ -192,7 +193,7 @@
 			{#if linkedScores[item.id] || badge}
 				<span class="item-pills">
 					{#if linkedScores[item.id]}
-						<span class="badge-score"><LinkedScoreBadge summary={linkedScores[item.id]} compact hidePercent /></span>
+						<span class="badge-score"><LinkedScoreBadge summary={linkedScores[item.id]} compact hidePercent hideFlags={badge !== null} /></span>
 					{/if}
 					{#if badge}
 						<span
@@ -284,7 +285,10 @@
 							{#each group.items as item (item.id)}
 								{@const due = item.partial?.due_at_override ?? item.due_at}
 								{@const overdue = isOverdue(due, item.submission_state)}
-								{@const badge = classroomDueBadge(due, item.submission_state, linkedScores[item.id]?.is_missing ?? false, undefined, hasSvScore(linkedScores[item.id]))}
+								{@const badge = resolveClassworkStatusBadge(
+									classroomDueBadge(due, item.submission_state, linkedScores[item.id]?.is_missing ?? false, undefined, hasSvScore(linkedScores[item.id])),
+									linkedScores[item.id]
+								)}
 								{@const href =
 									itemKind(item.item_type) === 'material'
 										? `/classes/${encodeURIComponent(courseId)}/materials/${encodeURIComponent(item.id)}`
@@ -371,7 +375,7 @@
 
 	@media (hover: hover) and (pointer: fine) {
 		.item:has(.item-link):hover {
-			background-color: var(--color-surface-container-low);
+			background-color: var(--color-surface-container-high);
 		}
 	}
 

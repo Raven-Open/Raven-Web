@@ -40,13 +40,18 @@
 	import ClassworkPanel from '$lib/components/classroom/ClassworkPanel.svelte';
 	import FilterMenu from '$lib/components/FilterMenu.svelte';
 	import GradeValue from '$lib/components/GradeValue.svelte';
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	import GradesTable from '$lib/components/grades/GradesTable.svelte';
 	import GradeTrend from '$lib/components/grades/GradeTrend.svelte';
 	import { buildGradeTrend } from '$lib/components/grades/trend';
 	import ClassInfoPanel from '$lib/components/grades/ClassInfoPanel.svelte';
 	import { extractClassInfo } from '$lib/components/grades/classInfo';
 	import TargetGradeSolver from '$lib/components/grades/TargetGradeSolver.svelte';
-	import WhatIfBar from '$lib/components/grades/WhatIfBar.svelte';
+	import NumberFlow, { NumberFlowGroup } from '@number-flow/svelte';
+	import { cubicOut } from 'svelte/easing';
+	import { fade, slide } from 'svelte/transition';
+	import { fadeDuration, flipDuration } from '$lib/ui/motion';
+	import { GRADE_OPACITY_TIMING, GRADE_SPIN_TIMING, GRADE_TRANSFORM_TIMING } from '$lib/ui/numberFlow';
 	import {
 		crossedLetterBoundary,
 		deltaText,
@@ -59,6 +64,7 @@
 		removeEdit,
 		resetWhatIf,
 		restoreAddition,
+		splitGradePrecision,
 		whatIfLabel,
 		withEdit,
 		type GradeFilter,
@@ -461,10 +467,18 @@
 	const currentAssignments = $derived(applyHypothetical(baseAssignments, activeEdits, activeAdditions));
 	const addedIds = $derived(new Set(activeAdditions.map((a) => a.id)));
 	const notice = $derived(mismatchNotice(whatIf.check, whatIf.uncertain));
-	const hypothetical = $derived(
-		whatIf.changed ? { percent: whatIf.hypothetical.percent, letter: whatIf.hypothetical.letter } : null
-	);
 	const canWhatIf = $derived((data?.assignments.length ?? 0) > 0 || (data?.categories.length ?? 0) > 0);
+	/** Raven's own unrounded baseline percent & letter for Hypothetical mode (falls back to StudentVUE only if uncomputable). */
+	const hypoRealPercent = $derived(
+		whatIf.real.rawPercent ?? whatIf.real.percent ?? official.percent
+	);
+	const hypoRealLetter = $derived(whatIf.real.letter ?? official.mark);
+	const hypoPercent = $derived(whatIf.hypothetical.rawPercent ?? whatIf.hypothetical.percent);
+	const rawDelta = $derived(
+		whatIf.changed && whatIf.hypothetical.rawPercent !== null && whatIf.real.rawPercent !== null
+			? whatIf.hypothetical.rawPercent - whatIf.real.rawPercent
+			: whatIf.delta
+	);
 
 	// One quiet pulse when an edit crosses a letter boundary (never for a reset or a reload).
 	let lastLetter: string | null = null;
@@ -479,9 +493,13 @@
 		// With blurring on, screen readers get grades only once revealed (DESIGN.md §9).
 		if (privacyStore.blurGrades) return `${whatIfLabel(whatIf.uncertain)} updated.`;
 		const h = whatIf.hypothetical;
-		if (h.percent === null) return 'No what-if grade yet.';
-		const change = deltaText(whatIf.delta);
-		return `${whatIfLabel(whatIf.uncertain)} ${gradeText(h.percent, h.letter)}${change ? `, ${change}` : ''}.`;
+		const pct = hypoOn ? hypoPercent : h.percent;
+		if (pct === null) return 'No what-if grade yet.';
+		const change = deltaText(hypoOn ? rawDelta : whatIf.delta, hypoOn ? 3 : 2);
+		const gradeStr = hypoOn
+			? splitGradePrecision(official.percent, pct, official.mark, h.letter, true).text
+			: gradeText(pct, h.letter, 1);
+		return `${whatIfLabel(whatIf.uncertain)} ${gradeStr}${change ? `, ${change}` : ''}.`;
 	}
 
 	function announceResult(prefix = '') {
@@ -571,7 +589,9 @@
 	function toggleHypo() {
 		hypoOn = !hypoOn;
 		announcement = hypoOn
-			? 'Hypothetical mode on. Your real grades are not changed.'
+			? whatIf.uncertain
+				? 'Hypothetical mode on. Showing Raven’s estimate; StudentVUE’s calculation differs.'
+				: 'Hypothetical mode on. Your real grades are not changed.'
 			: 'Hypothetical mode off. Showing your StudentVUE grades.';
 	}
 
@@ -640,10 +660,27 @@
 		})
 	);
 
+	const hasUncategorized = $derived.by(() => {
+		if (!data) return false;
+		const declared = new Set(data.categories.map((c) => c.id));
+		return currentAssignments.some((calc) => {
+			const id = svById.get(calc.id)?.category_id || calc.categoryId;
+			return !id || !declared.has(id);
+		});
+	});
+
 	const categoryOptions = $derived([
 		{ value: 'all', label: 'All categories' },
-		...(data?.categories ?? []).map((c) => ({ value: c.id, label: c.name }))
+		...(data?.categories ?? []).map((c) => ({ value: c.id, label: c.name })),
+		...(hasUncategorized ? [{ value: '__uncategorized__', label: 'Uncategorized' }] : [])
 	]);
+
+	$effect(() => {
+		if (categoryFilter === 'all' || !data) return;
+		if (!categoryOptions.some((o) => o.value === categoryFilter)) {
+			categoryFilter = 'all';
+		}
+	});
 
 	// ---- Test votes (optimistic) ----
 	let testSignalOverrides = $state<Record<string, GradeTestSignal>>({});
@@ -717,14 +754,25 @@
 			uiStore.pinnedGrade = null;
 			return;
 		}
-		const hypo = hypoOn && whatIf.changed;
-		const delta = hypo && whatIf.delta !== null ? whatIf.delta : null;
+		const hypoChanged = hypoOn && whatIf.changed;
+		const hypoTargetPct = hypoChanged ? hypoPercent : hypoRealPercent;
+		const hypoTargetMark = hypoChanged ? whatIf.hypothetical.letter : hypoRealLetter;
+		const parts = splitGradePrecision(official.percent, hypoTargetPct, official.mark, hypoTargetMark, hypoOn);
+		const displayPct = hypoOn ? (hypoTargetPct ?? official.percent) : official.percent;
+		const displayMark = hypoOn ? hypoTargetMark : official.mark;
+		const delta = hypoChanged && rawDelta !== null ? rawDelta : null;
+		const hasPercent = parts.suffix.startsWith('%');
 		uiStore.pinnedGrade = {
-			letter: (hypo ? whatIf.hypothetical.letter : official.mark) ?? '',
-			percent: formatPercent(hypo ? whatIf.hypothetical.percent : official.percent, 1),
-			delta: delta !== null ? deltaText(delta) : null,
-			deltaSign: delta !== null && delta > 0.005 ? 'up' : delta !== null && delta < -0.005 ? 'down' : 'flat',
-			hypothetical: hypo,
+			letter: displayMark ?? '',
+			percent: hasPercent ? `${parts.head}${parts.expanded ? parts.extra : ''}%` : '',
+			percentValue: hasPercent && typeof displayPct === 'number' && Number.isFinite(displayPct) ? displayPct : null,
+			hypoPrecision: hypoOn,
+			uncertain: hypoOn && whatIf.uncertain,
+			uncertainNotice: notice,
+			delta: delta !== null ? deltaText(delta, 3) : null,
+			deltaValue: delta,
+			deltaSign: delta !== null && delta > 0.0005 ? 'up' : delta !== null && delta < -0.0005 ? 'down' : 'flat',
+			hypothetical: hypoChanged,
 			accent: resolveClassColorVar(courseId, data.class_name, privacyStore.classColors)
 		};
 	});
@@ -733,26 +781,39 @@
 		uiStore.pinnedGrade = null;
 	});
 
-	/** Same dated series, with the student's what-if edits applied; only when something changed. */
+	/** Same dated series, with the student's what-if edits applied; only when a dated assignment changed. */
 	const hypoSeries = $derived.by(() => {
-		if (!data || !hypoOn || !whatIf.changed) return null;
+		if (!data || !hypoOn || Object.keys(activeEdits).length === 0) return null;
 		const edited = data.assignments.map((a) => {
-			const e = edits[a.gradebook_id];
+			const e = activeEdits[a.gradebook_id];
 			if (!e) return a;
+			const nextMissing = e.missing !== undefined ? e.missing : e.earned !== undefined ? false : a.is_missing;
+			const nextEarned =
+				e.earned !== undefined ? e.earned : e.missing === true ? null : a.points_earned;
+			const nextScore =
+				e.earned !== undefined
+					? e.earned === null
+						? null
+						: String(e.earned)
+					: e.missing === true
+						? null
+						: a.score;
 			return {
 				...a,
-				points_earned: e.earned !== undefined ? e.earned : a.points_earned,
+				score: nextScore,
+				points_earned: nextEarned,
 				points_possible: e.possible !== undefined ? e.possible : a.points_possible,
 				is_excused: e.excused ?? a.is_excused,
-				is_missing: e.missing ?? a.is_missing
+				is_missing: nextMissing,
+				penalty_pct: e.earned !== undefined || e.missing === true ? null : a.penalty_pct
 			};
 		});
 		const series = buildGradeTrend({
 			categories: data.categories,
 			assignments: edited,
 			isWeightingOn: data.is_weighting_on,
-			percentageRoundingOn: data.percentage_rounding_on,
-			percentageRoundingPlaces: data.percentage_rounding_places,
+			percentageRoundingOn: calcOptions.roundingOn,
+			percentageRoundingPlaces: calcOptions.roundingPlaces,
 			uncertain: whatIf.uncertain
 		});
 		return series.points.length >= 2 ? series : null;
@@ -764,8 +825,8 @@
 					categories: data.categories,
 					assignments: data.assignments,
 					isWeightingOn: data.is_weighting_on,
-					percentageRoundingOn: data.percentage_rounding_on,
-					percentageRoundingPlaces: data.percentage_rounding_places,
+					percentageRoundingOn: calcOptions.roundingOn,
+					percentageRoundingPlaces: calcOptions.roundingPlaces,
 					uncertain: whatIf.uncertain
 				})
 			: null
@@ -903,7 +964,6 @@
 		</div>
 	</section>
 {:else if gcCourse}
-	{@const meta = [gcCourse.teacher, gcCourse.room ? `Room ${gcCourse.room}` : null].filter(Boolean).join(' · ')}
 	{@const accent = resolveClassColorVar(gcCourse.id, gcCourse.name, privacyStore.classColors)}
 	<div class="class-head" style:--accent={accent}>
 		<div class="title-block">
@@ -915,9 +975,6 @@
 			</div>
 		</div>
 	</div>
-	{#if meta}
-		<p class="type-body-sm muted meta-line">{meta}</p>
-	{/if}
 
 	<ClassInfoPanel info={classInfo} />
 
@@ -925,20 +982,21 @@
 	{@render tabList(accent)}
 	{@render classroomPanels()}
 {:else if data}
-	{@const meta = [
-		svCourseRow?.period ? `Period ${svCourseRow.period}` : null,
-		data.teacher,
-		data.room ? `Room ${data.room}` : null
-	]
-		.filter(Boolean)
-		.join(' · ')}
 	{@const accent = resolveClassColorVar(courseId, data.class_name, privacyStore.classColors)}
-	{@const officialText = gradeText(official.percent, official.mark)}
-	{@const headDelta = whatIf.changed ? deltaText(whatIf.delta) : null}
-	{@const hypoHero = hypoOn && whatIf.changed && whatIf.hypothetical.percent !== null}
-	{@const heroText = hypoHero ? gradeText(whatIf.hypothetical.percent, whatIf.hypothetical.letter) : officialText}
+	{@const hypoChanged = hypoOn && whatIf.changed && hypoPercent !== null}
+	{@const heroTargetPct = hypoOn ? (hypoChanged ? hypoPercent : hypoRealPercent) : official.percent}
+	{@const heroTargetMark = hypoOn ? (hypoChanged ? whatIf.hypothetical.letter : hypoRealLetter) : official.mark}
+	{@const heroLetter = (heroTargetMark ?? '').trim()}
+	{@const heroParts = splitGradePrecision(
+		official.percent,
+		hypoChanged ? hypoPercent : hypoRealPercent,
+		official.mark,
+		hypoChanged ? whatIf.hypothetical.letter : hypoRealLetter,
+		hypoOn
+	)}
+	{@const headDelta = hypoOn && whatIf.changed ? deltaText(rawDelta, 3) : null}
 	{@const headSign =
-		whatIf.delta === null || Math.abs(whatIf.delta) < 0.005 ? 'flat' : whatIf.delta > 0 ? 'up' : 'down'}
+		rawDelta === null || Math.abs(rawDelta) < 0.0005 ? 'flat' : rawDelta > 0 ? 'up' : 'down'}
 	<!-- Class header: name, the authoritative StudentVUE grade, and the live what-if change. -->
 	<div bind:this={heroEl} class="class-head" class:hypo-active={whatIf.changed} style:--accent={accent}>
 		<div class="title-block">
@@ -952,24 +1010,62 @@
 
 		<div class="overall-block">
 			<div class="overall-inline">
-				<GradeValue value={heroText} ariaLabel="Reveal grade" class="overall-val tabular-nums" />
-				{#if headDelta}
-					<span class="head-delta tabular-nums {headSign}">
-						<span class="sr-only">{whatIfLabel(whatIf.uncertain)} change</span>
-						<GradeValue value={headDelta} ariaLabel="Reveal what-if change" />
+				{#key pulseKey}
+					<span class="head-pulse" class:run={pulseKey > 0} aria-hidden="true"></span>
+				{/key}
+				{#if hypoOn && whatIf.uncertain && notice}
+					<span class="hypo-warn" transition:fade={{ duration: fadeDuration(180) }}>
+						<InfoTip variant="warn" text={notice} label="Why Raven's calculation differs" />
 					</span>
 				{/if}
+				<NumberFlowGroup>
+					<GradeValue value={heroParts.text} ariaLabel="Reveal grade" class="overall-val tabular-nums">
+						{#if typeof heroTargetPct === 'number' && Number.isFinite(heroTargetPct)}
+							<NumberFlow
+								value={heroTargetPct / 100}
+								format={{
+									style: 'percent',
+									minimumFractionDigits: hypoOn ? 3 : 0,
+									maximumFractionDigits: hypoOn ? 3 : 1
+								}}
+								suffix={heroLetter ? ` ${heroLetter}` : ''}
+								spinTiming={GRADE_SPIN_TIMING}
+								transformTiming={GRADE_TRANSFORM_TIMING}
+								opacityTiming={GRADE_OPACITY_TIMING}
+							/>
+						{:else}
+							{heroParts.text}
+						{/if}
+					</GradeValue>
+					{#if headDelta}
+						<span
+							class="head-delta tabular-nums {headSign}"
+							transition:fade={{ duration: fadeDuration(180) }}
+						>
+							<span class="sr-only">{whatIfLabel(whatIf.uncertain)} change</span>
+							<GradeValue value={headDelta} ariaLabel="Reveal what-if change">
+								{#if rawDelta !== null && Number.isFinite(rawDelta)}
+									<NumberFlow
+										value={rawDelta / 100}
+										format={{
+											style: 'percent',
+											signDisplay: 'exceptZero',
+											maximumFractionDigits: 3
+										}}
+										spinTiming={GRADE_SPIN_TIMING}
+										transformTiming={GRADE_TRANSFORM_TIMING}
+										opacityTiming={GRADE_OPACITY_TIMING}
+									/>
+								{:else}
+									{headDelta}
+								{/if}
+							</GradeValue>
+						</span>
+					{/if}
+				</NumberFlowGroup>
 			</div>
-			{#if hypoHero}
-				<span class="real-note tabular-nums">
-					Real: <GradeValue value={officialText} ariaLabel="Reveal real grade" />
-				</span>
-			{/if}
 		</div>
 	</div>
-	{#if meta}
-		<p class="type-body-sm muted meta-line">{meta}</p>
-	{/if}
 
 	<ClassInfoPanel info={classInfo} />
 
@@ -1082,7 +1178,7 @@
 							label="Filter assignments"
 							sections={[
 								{ group: 'Status', options: filters, value: filter, onSelect: (v) => (filter = v as Filter) },
-								...(data.categories.length > 1
+								...(categoryOptions.length > 2
 									? [{ group: 'Category', options: categoryOptions, value: categoryFilter, onSelect: (v: string) => (categoryFilter = v) }]
 									: [])
 							]}
@@ -1099,6 +1195,16 @@
 
 						{#if canWhatIf}
 							<div class="hypo-switch-wrap">
+								{#if hypoOn && whatIf.changed}
+									<button
+										type="button"
+										class="btn btn-secondary btn-sm hypo-reset"
+										transition:fade={{ duration: fadeDuration(120) }}
+										onclick={resetAll}
+									>
+										Reset
+									</button>
+								{/if}
 								<button
 									id="hypothetical-toggle"
 									type="button"
@@ -1118,23 +1224,16 @@
 				{/if}
 
 				{#if canWhatIf && hypoOn}
-					<WhatIfBar
-						{official}
-						{hypothetical}
-						delta={whatIf.delta}
-						uncertain={whatIf.uncertain}
-						{notice}
-						{pulseKey}
-						onReset={resetAll}
-					/>
-					<TargetGradeSolver
-						categories={calcCategories}
-						assignments={currentAssignments}
-						options={calcOptions}
-						check={whatIf.check}
-						{addedIds}
-						onTry={tryTarget}
-					/>
+					<div class="hypo-tools" transition:slide={{ duration: flipDuration(340), easing: cubicOut }}>
+						<TargetGradeSolver
+							categories={calcCategories}
+							assignments={currentAssignments}
+							options={calcOptions}
+							check={whatIf.check}
+							{addedIds}
+							onTry={tryTarget}
+						/>
+					</div>
 				{/if}
 			{/snippet}
 		</GradesTable>
@@ -1194,10 +1293,6 @@
 		flex-shrink: 0;
 	}
 
-	.meta-line {
-		margin: 0 0 var(--space-sm);
-	}
-
 	.dev-tools {
 		display: flex;
 		flex-direction: column;
@@ -1206,10 +1301,48 @@
 	}
 
 	.overall-inline {
+		position: relative;
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		gap: var(--space-sm);
 		flex-shrink: 0;
+	}
+
+	.hypo-warn {
+		display: inline-flex;
+		align-items: center;
+		flex-shrink: 0;
+	}
+
+	.head-pulse {
+		position: absolute;
+		inset: -4px -8px;
+		border-radius: var(--radius-sm);
+		background-color: color-mix(in srgb, var(--color-primary) 14%, transparent);
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	.head-pulse.run {
+		animation: head-boundary-pulse var(--duration-enter) var(--ease-state) 1;
+	}
+
+	@keyframes head-boundary-pulse {
+		0% {
+			opacity: 0;
+		}
+		40% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.head-pulse.run {
+			animation: none;
+		}
 	}
 
 	.overall-inline :global(.overall-val) {
@@ -1230,11 +1363,10 @@
 		flex-shrink: 0;
 	}
 
-	.real-note {
-		font-size: 12px;
-		line-height: 16px;
-		color: var(--color-on-surface-variant);
-		white-space: nowrap;
+	.hypo-tools {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-sm);
 	}
 
 	.head-delta {
@@ -1270,7 +1402,7 @@
 			flex-wrap: wrap;
 			align-items: baseline;
 			gap: var(--space-sm) var(--space-md);
-			margin: 0 0 var(--space-xs);
+			margin: 0 0 var(--space-md);
 			padding: 0;
 			background-color: transparent;
 			border-bottom: none;
@@ -1293,10 +1425,6 @@
 			width: 10px;
 			height: 10px;
 			margin-top: 11px;
-		}
-
-		.meta-line {
-			margin: 0 0 var(--space-md);
 		}
 
 		.overall-inline :global(.overall-val) {
@@ -1384,6 +1512,16 @@
 		gap: var(--space-sm);
 		min-height: 44px;
 		margin-left: auto;
+	}
+
+	.hypo-reset {
+		min-height: 36px;
+	}
+
+	@media (pointer: coarse) {
+		.hypo-reset {
+			min-height: 44px;
+		}
 	}
 
 	.switch-label {

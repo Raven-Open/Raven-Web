@@ -1,6 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+	buildMergedCourseMap,
 	buildTeacherEmailHref,
 	dueRowStatusLabel,
 	extractClassOptions,
@@ -9,7 +10,9 @@ import {
 	formatPointsAndGain,
 	groupDueByBucket,
 	hasMultipleSources,
+	normalizeDueItemsForMerges,
 	oldestSyncedAt,
+	resolveCanonicalCourseId,
 	resolveDueItemHref,
 	safeHttpUrl,
 	sortMissingItems,
@@ -73,6 +76,23 @@ describe('groupDueByBucket', () => {
 		assert.deepEqual(
 			group.items.map((i) => i.id),
 			['a1', 'a2', 'b', 'c']
+		);
+	});
+
+	test('promotes timestamped today items past nowMs into overdue while keeping date-only and later times in today', () => {
+		const nowMs = Date.parse('2026-12-16T04:57:00Z'); // 8:57 PM PST on Dec 15
+		const items = [
+			makeItem({ id: 'morning', bucket: 'today', title: 'Morning HW', due_at: '2026-12-15T16:00:00Z' }),
+			makeItem({ id: 'night', bucket: 'today', title: 'Night HW', due_at: '2026-12-16T07:59:00Z' }),
+			makeItem({ id: 'sv_day', bucket: 'today', title: 'SV Day', due_at: '2026-12-15' })
+		];
+		const groups = groupDueByBucket(items, nowMs);
+		assert.deepEqual(
+			groups.map((g) => ({ bucket: g.bucket, ids: g.items.map((i) => i.id) })),
+			[
+				{ bucket: 'overdue', ids: ['morning'] },
+				{ bucket: 'today', ids: ['sv_day', 'night'] }
+			]
 		);
 	});
 });
@@ -302,5 +322,100 @@ describe('resolveDueItemHref', () => {
 			}),
 			'/classes/course-1/assignments/w1'
 		);
+	});
+});
+
+describe('merged course helpers', () => {
+	test('linked APUSH Period 5 (GC) and AP US History (HP) (SV) normalize to one class', () => {
+		const courseMap = buildMergedCourseMap([
+			{
+				id: 'gc-apush-5',
+				source: 'gc',
+				name: 'APUSH Period 5',
+				linked_course_ids: ['sv-apush-hp']
+			},
+			{
+				id: 'sv-apush-hp',
+				source: 'sv',
+				name: 'AP US History (HP)',
+				linked_course_ids: ['gc-apush-5']
+			},
+			{
+				id: 'gc-chem',
+				source: 'gc',
+				name: 'Chemistry'
+			}
+		]);
+
+		const items = [
+			makeItem({
+				id: 'gc:gc-apush-5:a1',
+				course_id: 'gc-apush-5',
+				class_name: 'APUSH Period 5',
+				sources: ['gc'],
+				assignment_href: '/classes/gc-apush-5/assignments/a1'
+			}),
+			makeItem({
+				id: 'sv:sv-apush-hp:99',
+				course_id: 'sv-apush-hp',
+				class_name: 'AP US History (HP)',
+				sources: ['sv'],
+				assignment_href: '/classes/sv-apush-hp/sv/99'
+			}),
+			makeItem({
+				id: 'gc:gc-chem:c1',
+				course_id: 'gc-chem',
+				class_name: 'Chemistry',
+				sources: ['gc'],
+				assignment_href: '/classes/gc-chem/assignments/c1'
+			})
+		];
+
+		const normalized = normalizeDueItemsForMerges(items, courseMap);
+
+		// Preserves item id and assignment_href while normalizing course_id and class_name.
+		assert.equal(normalized[0].id, 'gc:gc-apush-5:a1');
+		assert.equal(normalized[0].assignment_href, '/classes/gc-apush-5/assignments/a1');
+		assert.equal(normalized[0].course_id, 'sv-apush-hp');
+		assert.equal(normalized[0].class_name, 'AP US History (HP)');
+		assert.equal(normalized[2].course_id, 'gc-chem');
+		assert.equal(normalized[2].class_name, 'Chemistry');
+
+		assert.deepEqual(extractClassOptions(normalized), [
+			{ course_id: 'sv-apush-hp', class_name: 'AP US History (HP)' },
+			{ course_id: 'gc-chem', class_name: 'Chemistry' }
+		]);
+
+		const canonicalFromGc = resolveCanonicalCourseId('gc-apush-5', courseMap);
+		assert.equal(canonicalFromGc, 'sv-apush-hp');
+		assert.equal(resolveCanonicalCourseId('sv-apush-hp', courseMap), 'sv-apush-hp');
+		assert.equal(resolveCanonicalCourseId('gc-chem', courseMap), 'gc-chem');
+
+		assert.deepEqual(
+			filterDueItems(normalized, canonicalFromGc, 'all').map((i) => i.id),
+			['gc:gc-apush-5:a1', 'sv:sv-apush-hp:99']
+		);
+	});
+
+	test('buildMergedCourseMap handles one-sided link declarations', () => {
+		const courseMap = buildMergedCourseMap([
+			{
+				id: 'gc-apush-5',
+				source: 'gc',
+				name: 'APUSH Period 5',
+				linked_course_ids: ['sv-apush-hp']
+			},
+			{
+				id: 'sv-apush-hp',
+				source: 'sv',
+				name: 'AP US History (HP)'
+			}
+		]);
+
+		assert.equal(resolveCanonicalCourseId('gc-apush-5', courseMap), 'sv-apush-hp');
+		assert.deepEqual(courseMap.get('gc-apush-5'), {
+			course_id: 'sv-apush-hp',
+			class_name: 'AP US History (HP)'
+		});
 	});
 });

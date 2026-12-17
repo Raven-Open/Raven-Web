@@ -16,6 +16,7 @@
 		isoDate,
 		preregStatusLabel,
 		preregStatusText,
+		safeFlexImageUrl,
 		searchClasses
 	} from '$lib/flextime/helpers';
 	import { formatDate } from '$lib/format';
@@ -50,6 +51,7 @@
 	let error = $state<string | null>(null);
 	let listError = $state<string | null>(null);
 	let heading = $state<HTMLHeadingElement | null>(null);
+	let failedImages = $state<Record<string, true>>({});
 
 	const queued = $derived(items?.filter((p) => p.status === 'waiting').length ?? 0);
 	const replaces = $derived(!editing && items?.some((p) => p.date === date));
@@ -147,7 +149,21 @@
 		<ul class="card list">
 			{#each items as item (item.date)}
 				{@const pick = item.picks[0]}
+				{@const thumb = safeFlexImageUrl(pick?.image_url)}
 				<li class="item">
+					{#if thumb && !failedImages[thumb]}
+						<img
+							class="thumb"
+							src={thumb}
+							alt=""
+							width="36"
+							height="36"
+							loading="lazy"
+							decoding="async"
+							referrerpolicy="no-referrer"
+							onerror={() => (failedImages[thumb] = true)}
+						/>
+					{/if}
 					<div class="item-text">
 						<span class="type-label">{pick?.name}</span>
 						<span class="type-body-sm muted tabular-nums">
@@ -214,7 +230,21 @@
 					<div class="options">
 						{#each shown as o (o.activity_id)}
 							{@const selected = first === String(o.activity_id)}
+							{@const optionThumb = safeFlexImageUrl(o.image_url)}
 							<button type="button" class={['option', selected && 'selected']} aria-pressed={selected} onclick={() => choose(o.activity_id)}>
+								{#if optionThumb && !failedImages[optionThumb]}
+									<img
+										class="thumb"
+										src={optionThumb}
+										alt=""
+										width="36"
+										height="36"
+										loading="lazy"
+										decoding="async"
+										referrerpolicy="no-referrer"
+										onerror={() => (failedImages[optionThumb] = true)}
+									/>
+								{/if}
 								<span class="item-text">
 									<span class="type-label">{o.name}</span>
 									<span class="type-body-sm muted">
@@ -303,6 +333,16 @@
 		gap: 2px;
 		min-width: 0;
 		overflow-wrap: anywhere;
+	}
+
+	.thumb {
+		flex-shrink: 0;
+		width: 36px;
+		aspect-ratio: 1;
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-sm);
+		object-fit: cover;
+		background-color: var(--color-surface-container-low);
 	}
 
 	.bad {

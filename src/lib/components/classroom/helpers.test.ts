@@ -363,3 +363,45 @@ test('hasSvScore checks non-missing earned points, percent, or score text', asyn
 	assert.equal(hasSvScore({ is_missing: false, points_earned: null, percent: null, score: '9/10' }), true);
 	assert.equal(hasSvScore({ is_missing: false, points_earned: Number.NaN, percent: Number.POSITIVE_INFINITY, score: '' }), false);
 });
+
+test('resolveClassworkStatusBadge deduplicates identical states and picks the worse state', async () => {
+	const { resolveClassworkStatusBadge } = await import('./helpers.ts');
+	// Same state (both Missing) -> only 1 Missing
+	assert.deepEqual(
+		resolveClassworkStatusBadge({ label: 'Missing', tone: 'error' }, { is_missing: true }),
+		{ label: 'Missing', tone: 'error' }
+	);
+	// Different states: SV Missing beats GC Turned in / Overdue / Due soon
+	assert.deepEqual(
+		resolveClassworkStatusBadge({ label: 'Turned in', tone: 'done' }, { is_missing: true }),
+		{ label: 'Missing', tone: 'error' }
+	);
+	assert.deepEqual(
+		resolveClassworkStatusBadge({ label: 'Overdue', tone: 'error' }, { is_missing: true }),
+		{ label: 'Missing', tone: 'error' }
+	);
+	// Different states: GC Overdue beats SV Late; SV Late beats GC Turned in
+	assert.deepEqual(
+		resolveClassworkStatusBadge({ label: 'Overdue', tone: 'error' }, { is_late: true }),
+		{ label: 'Overdue', tone: 'error' }
+	);
+	assert.deepEqual(
+		resolveClassworkStatusBadge({ label: 'Turned in', tone: 'done' }, { is_late: true }),
+		{ label: 'Late', tone: 'warn' }
+	);
+	// Muted Missing loses to SV Late / Overdue / Missing error
+	assert.deepEqual(
+		resolveClassworkStatusBadge({ label: 'Missing', tone: 'muted' }, { is_late: true }),
+		{ label: 'Late', tone: 'warn' }
+	);
+	// Only GC badge or only SV flag
+	assert.deepEqual(
+		resolveClassworkStatusBadge({ label: 'Returned', tone: 'done' }, { is_missing: false }),
+		{ label: 'Returned', tone: 'done' }
+	);
+	assert.deepEqual(
+		resolveClassworkStatusBadge(null, { is_excused: true }),
+		{ label: 'Excused', tone: 'neutral' }
+	);
+	assert.equal(resolveClassworkStatusBadge(null, null), null);
+});

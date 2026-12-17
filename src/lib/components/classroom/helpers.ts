@@ -231,6 +231,8 @@ export interface ClassroomDueBadge {
 
 export interface SvScoreLike {
 	is_missing?: boolean;
+	is_late?: boolean;
+	is_excused?: boolean;
 	points_earned?: number | null;
 	percent?: number | null;
 	score?: string | null;
@@ -293,6 +295,50 @@ export function classroomDueBadge(
 	if (linkedSvMissing) return { label: 'Missing', tone: 'error' };
 	if (info) return { label: info.label, tone: 'neutral' };
 	return null;
+}
+
+/** Severity rank for Classwork status pills: higher = worse. */
+function badgeSeverity(badge: ClassroomDueBadge): number {
+	const label = badge.label.toLowerCase();
+	if (label === 'missing' && badge.tone === 'error') return 6;
+	if (label === 'overdue') return 5;
+	if (label === 'late') return 4;
+	if (label === 'missing' && badge.tone === 'muted') return 3;
+	if (label === 'due soon') return 2;
+	if (label === 'not turned in') return 1;
+	if (label === 'excused') return 0;
+	if (badge.tone === 'done') return 0;
+	return 1;
+}
+
+/**
+ * Unifies Classroom's status badge with any StudentVUE status flags (`is_missing`, `is_late`,
+ * `is_excused`) so a Classwork row shows at most one status pill:
+ * - Same state on both -> show 1
+ * - Different states -> show the worse one
+ */
+export function resolveClassworkStatusBadge(
+	classroomBadge: ClassroomDueBadge | null,
+	svSummary: SvScoreLike | null | undefined
+): ClassroomDueBadge | null {
+	const candidates: ClassroomDueBadge[] = [];
+	if (classroomBadge) candidates.push(classroomBadge);
+	if (svSummary?.is_missing) candidates.push({ label: 'Missing', tone: 'error' });
+	if (svSummary?.is_late) candidates.push({ label: 'Late', tone: 'warn' });
+	if (svSummary?.is_excused) candidates.push({ label: 'Excused', tone: 'neutral' });
+	if (candidates.length === 0) return null;
+
+	let best = candidates[0];
+	let bestRank = badgeSeverity(best);
+	for (let i = 1; i < candidates.length; i++) {
+		const next = candidates[i];
+		const rank = badgeSeverity(next);
+		if (rank > bestRank) {
+			best = next;
+			bestRank = rank;
+		}
+	}
+	return best;
 }
 
 /**

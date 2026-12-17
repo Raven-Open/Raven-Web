@@ -1,13 +1,15 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { replaceState } from '$app/navigation';
+	import { page } from '$app/state';
 	import type { MergedDueItem } from '$lib/api/today';
-	import { formatSynced } from '$lib/format';
 	import { isIgnorableOverdueSv } from '$lib/due/ignored';
 	import { readCollapsedSections, writeCollapsedSections } from '$lib/due/collapsed';
 	import { restoreScrollOnBack } from '$lib/navigation/restore';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { ignoredDueStore } from '$lib/stores/ignoredDue.svelte';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
+	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { todayStore } from '$lib/stores/today.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { resolveClassColorVar } from '$lib/styles/classColors';
@@ -15,7 +17,14 @@
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import DueBucketsList from '$lib/components/due/DueBucketsList.svelte';
 	import MissingFixableList from '$lib/components/due/MissingFixableList.svelte';
-	import { formatDueDate, oldestSyncedAt, resolveDueItemHref } from '$lib/components/due/helpers';
+	import {
+		buildMergedCourseMap,
+		extractClassOptions,
+		formatDueDate,
+		normalizeDueItemsForMerges,
+		resolveCanonicalCourseId,
+		resolveDueItemHref
+	} from '$lib/components/due/helpers';
 
 	let restoredScroll = false;
 	const DEFAULT_COLLAPSED: Record<string, boolean> = { ignored: true };
@@ -25,7 +34,41 @@
 		...readCollapsedSections(authStore.user?.id ?? '')
 	});
 	let collapsedUserId = authStore.user?.id ?? '';
-	const ignoredCollapsed = $derived(collapsedMap.ignored ?? true);
+	/** Per-navigation overrides (e.g. deep-linking to `?course=` starts missing/overdue closed). */
+	let localCollapseOverrides = $state<Record<string, boolean>>({});
+	const effectiveCollapsed = $derived<Record<string, boolean>>({
+		...collapsedMap,
+		...localCollapseOverrides
+	});
+	const ignoredCollapsed = $derived(effectiveCollapsed.ignored ?? true);
+
+	let classFilter = $state('all');
+	const mergedCourseMap = $derived(buildMergedCourseMap(studentVueStore.courses));
+	const deepLinkCourse = $derived(page.url.searchParams.get('course')?.trim() || null);
+	let lastHandledCourse = $state<string | null>(null);
+	let lastResolvedCourse = $state<string | null>(null);
+
+	$effect(() => {
+		const raw = deepLinkCourse;
+		if (!raw) {
+			if (lastHandledCourse !== null) {
+				lastHandledCourse = null;
+				lastResolvedCourse = null;
+				localCollapseOverrides = {};
+			}
+			return;
+		}
+		const canonical = resolveCanonicalCourseId(raw, mergedCourseMap);
+		if (raw !== lastHandledCourse) {
+			lastHandledCourse = raw;
+			lastResolvedCourse = canonical;
+			classFilter = canonical;
+			localCollapseOverrides = { missing: true, overdue: true };
+		} else if (canonical !== lastResolvedCourse) {
+			lastResolvedCourse = canonical;
+			classFilter = canonical;
+		}
+	});
 
 	$effect(() => {
 		const id = authStore.user?.id ?? '';
@@ -36,8 +79,34 @@
 	});
 
 	function setCollapsed(key: string, value: boolean) {
+		if (key in localCollapseOverrides) {
+			localCollapseOverrides = { ...localCollapseOverrides, [key]: value };
+			return;
+		}
 		collapsedMap = { ...collapsedMap, [key]: value };
 		writeCollapsedSections(authStore.user?.id ?? collapsedUserId, collapsedMap);
+	}
+
+	function handleClassFilterChange(next: string) {
+		classFilter = next;
+		const url = new URL(page.url);
+		if (next === 'all') {
+			if (!url.searchParams.has('course')) return;
+			url.searchParams.delete('course');
+			lastHandledCourse = null;
+			lastResolvedCourse = null;
+			localCollapseOverrides = {};
+		} else {
+			if (url.searchParams.get('course') === next) return;
+			url.searchParams.set('course', next);
+			lastHandledCourse = next;
+			lastResolvedCourse = next;
+		}
+		try {
+			replaceState(url, page.state);
+		} catch {
+			// Ignore router state errors outside navigation context.
+		}
 	}
 
 	$effect(() => {
@@ -48,17 +117,35 @@
 	const loading = $derived(todayStore.loading);
 	const error = $derived(todayStore.error);
 
+	const normalizedDueItems = $derived(
+		data ? normalizeDueItemsForMerges(data.due_items, mergedCourseMap) : []
+	);
+	const normalizedMissingItems = $derived(
+		data ? normalizeDueItemsForMerges(data.missing_items, mergedCourseMap) : []
+	);
+	const allClassOptions = $derived(
+		extractClassOptions([...normalizedDueItems, ...normalizedMissingItems])
+	);
+
 	const visibleDueItems = $derived(
-		data
-			? data.due_items.filter(
-					(item) => !(isIgnorableOverdueSv(item) && ignoredDueStore.isIgnored(item.id))
-				)
-			: []
+		normalizedDueItems.filter(
+			(item) => !(isIgnorableOverdueSv(item) && ignoredDueStore.isIgnored(item.id))
+		)
 	);
 	const ignoredItems = $derived(
-		data
-			? data.due_items.filter((item) => isIgnorableOverdueSv(item) && ignoredDueStore.isIgnored(item.id))
-			: []
+		normalizedDueItems.filter(
+			(item) => isIgnorableOverdueSv(item) && ignoredDueStore.isIgnored(item.id)
+		)
+	);
+	const filteredMissingItems = $derived(
+		classFilter === 'all'
+			? normalizedMissingItems
+			: normalizedMissingItems.filter((item) => item.course_id === classFilter)
+	);
+	const filteredIgnoredItems = $derived(
+		classFilter === 'all'
+			? ignoredItems
+			: ignoredItems.filter((item) => item.course_id === classFilter)
 	);
 
 	const gcError = $derived(data?.sources_status?.classroom === 'error');
@@ -71,9 +158,6 @@
 				? "Google Classroom didn't load. Showing StudentVUE only."
 				: "StudentVUE didn't load. Showing Google Classroom only."
 	);
-
-	const syncStamp = $derived(data ? oldestSyncedAt(data.sv_synced_at, data.gc_synced_at) : null);
-	const updatedLabel = $derived(syncStamp ? `Updated ${formatSynced(syncStamp)}` : '');
 
 	function handleIgnore(item: MergedDueItem) {
 		ignoredDueStore.ignore(item.id);
@@ -109,10 +193,6 @@
 </svelte:head>
 
 <div class="due-page">
-	{#if updatedLabel}
-		<p class="type-body-sm muted tabular-nums sync-note">{updatedLabel}</p>
-	{/if}
-
 	{#if error && data}
 		<div class="inline-notice" role="alert">
 			<p class="type-body-sm notice-text">{error}</p>
@@ -136,21 +216,24 @@
 			{/if}
 
 			<MissingFixableList
-				items={data.missing_items}
-				collapsed={collapsedMap.missing ?? false}
+				items={filteredMissingItems}
+				collapsed={effectiveCollapsed.missing ?? false}
 				onCollapsedChange={(v) => setCollapsed('missing', v)}
 			/>
 			{#if !(partialError && visibleDueItems.length === 0)}
 				<DueBucketsList
 					items={visibleDueItems}
 					emptyMessage="Nothing due."
-					collapsed={collapsedMap}
+					collapsed={effectiveCollapsed}
 					onCollapsedChange={setCollapsed}
 					onIgnore={handleIgnore}
+					{classFilter}
+					onClassFilterChange={handleClassFilterChange}
+					classOptionsOverride={allClassOptions}
 				/>
 			{/if}
 
-			{#if ignoredItems.length > 0}
+			{#if filteredIgnoredItems.length > 0}
 				<section class="ignored-section" aria-labelledby="ignored-overdue-heading">
 					<h2 id="ignored-overdue-heading" class="section-heading type-title section-title">
 						<button
@@ -162,7 +245,7 @@
 						>
 							<span>Ignored</span>
 							<span class="toggle-meta">
-								<span class="type-body-sm muted tabular-nums">{ignoredItems.length}</span>
+								<span class="type-body-sm muted tabular-nums">{filteredIgnoredItems.length}</span>
 								<svg
 									class="chevron"
 									class:is-collapsed={ignoredCollapsed}
@@ -189,7 +272,7 @@
 					>
 						<div class="collapsible-inner" inert={ignoredCollapsed || undefined}>
 							<ul class="due-list">
-								{#each ignoredItems as item (item.id)}
+								{#each filteredIgnoredItems as item (item.id)}
 									{@const dueText = formatDueDate(item.due_at, item.bucket)}
 									{@const dotColor = resolveClassColorVar(item.course_id, item.class_name, privacyStore.classColors)}
 									<li>
@@ -245,10 +328,6 @@
 		flex-direction: column;
 		gap: var(--space-lg);
 		min-width: 0;
-	}
-
-	.sync-note {
-		margin: 0;
 	}
 
 	.due-content {

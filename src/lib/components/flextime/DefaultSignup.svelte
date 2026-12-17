@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { saveMingaDefault, type MingaActivity, type MingaDefault, type MingaPick } from '$lib/api/minga';
 	import Modal from '$lib/components/Modal.svelte';
-	import { chosenPicks, classMeta, isOversubscribed, menuValues } from '$lib/flextime/helpers';
+	import { chosenPicks, classMeta, isOversubscribed, menuValues, safeFlexImageUrl } from '$lib/flextime/helpers';
 	import ChoiceFields from './ChoiceFields.svelte';
 
 	interface Props {
@@ -27,8 +27,10 @@
 	let optimistic = $state<boolean | null>(null);
 	let toggling = $state(false);
 	let toggleError = $state<string | null>(null);
+	let failedImages = $state<Record<string, true>>({});
 
 	const primary = $derived(saved.picks[0]);
+	const primaryThumb = $derived(safeFlexImageUrl(primary?.image_url));
 	const hasDefault = $derived(saved.picks.length > 0);
 	const shownEnabled = $derived(optimistic ?? saved.enabled);
 	const active = $derived(shownEnabled && hasDefault);
@@ -130,7 +132,20 @@
 	<div class="controls">
 		<span class={['primary', 'type-body-sm', !primary && 'muted']}>
 			{#if primary}
-				{[primary.name, classMeta(primary)].filter(Boolean).join(' · ')}
+				{#if primaryThumb && !failedImages[primaryThumb]}
+					<img
+						class="thumb"
+						src={primaryThumb}
+						alt=""
+						width="36"
+						height="36"
+						loading="lazy"
+						decoding="async"
+						referrerpolicy="no-referrer"
+						onerror={() => (failedImages[primaryThumb] = true)}
+					/>
+				{/if}
+				<span>{[primary.name, classMeta(primary)].filter(Boolean).join(' · ')}</span>
 			{:else}
 				No default yet
 			{/if}
@@ -251,11 +266,24 @@
 	}
 
 	.primary {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-sm);
 		min-width: 0;
 		padding: 7px 12px;
 		border: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-md);
 		overflow-wrap: anywhere;
+	}
+
+	.thumb {
+		flex-shrink: 0;
+		width: 36px;
+		aspect-ratio: 1;
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-sm);
+		object-fit: cover;
+		background-color: var(--color-surface-container-low);
 	}
 
 	.intro {

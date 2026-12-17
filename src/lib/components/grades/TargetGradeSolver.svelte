@@ -14,6 +14,8 @@
 		type TargetSpec
 	} from '$lib/grades/calcs';
 	import { assignmentTitle } from '$lib/format';
+	import NumberFlow, { NumberFlowGroup } from '@number-flow/svelte';
+	import { CELL_SPIN_TIMING, GRADE_OPACITY_TIMING, GRADE_TRANSFORM_TIMING } from '$lib/ui/numberFlow';
 	import { TARGET_LETTERS, canTryTarget, parseTargetInput, targetMessage, type TryTarget } from './helpers';
 
 	interface Props {
@@ -203,9 +205,33 @@
 
 		<div class="answer" role="status" aria-live="polite">
 			{#if message}
-				<p class="answer-text tabular-nums" class:muted={result?.status === 'uncertain' || result?.status === 'unavailable'}>
-					{message}
-				</p>
+				<div class="answer-copy">
+					{#if result?.status === 'needed' && result.requiredPoints !== null && result.requiredPercent !== null}
+						<p class="answer-score tabular-nums">
+							<NumberFlowGroup>
+								<NumberFlow
+									value={result.requiredPoints}
+									format={{ maximumFractionDigits: 2 }}
+									suffix={` / ${result.maxPoints} (`}
+									spinTiming={CELL_SPIN_TIMING}
+									transformTiming={GRADE_TRANSFORM_TIMING}
+									opacityTiming={GRADE_OPACITY_TIMING}
+								/>
+								<NumberFlow
+									value={result.requiredPercent / 100}
+									format={{ style: 'percent', maximumFractionDigits: 2 }}
+									suffix=")"
+									spinTiming={CELL_SPIN_TIMING}
+									transformTiming={GRADE_TRANSFORM_TIMING}
+									opacityTiming={GRADE_OPACITY_TIMING}
+								/>
+							</NumberFlowGroup>
+						</p>
+					{/if}
+					<p class="answer-text tabular-nums" class:muted={result?.status === 'uncertain' || result?.status === 'unavailable'}>
+						{message}
+					</p>
+				</div>
 				{#if canTryTarget(result)}
 					<button type="button" class="btn btn-secondary btn-sm" onclick={tryIt}>Try in what-if</button>
 				{/if}
@@ -307,6 +333,21 @@
 	.field-error {
 		margin: 0;
 		color: var(--color-error);
+	}
+
+	.answer-copy {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+	}
+
+	.answer-score {
+		margin: 0;
+		font-family: var(--font-display);
+		font-size: 16px;
+		font-weight: 700;
+		color: var(--color-on-surface);
 	}
 
 	.answer {

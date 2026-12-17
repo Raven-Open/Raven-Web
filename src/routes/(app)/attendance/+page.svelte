@@ -9,18 +9,18 @@
 	import { formatDate, formatPercent } from '$lib/format';
 	import {
 		aggregateAttendanceByClass,
-		buildUnverifiedWatchList
+		groupAttendanceByDay,
+		summarizeTardyBreakdown
 	} from '$lib/attendance/helpers';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
-	import Modal from '$lib/components/Modal.svelte';
 	import { restoreScrollOnBack } from '$lib/navigation/restore';
 
 	let data = $state<AttendanceResponse | null>(null);
 	let loading = $state(true);
 	let loadError = $state<string | null>(null);
 	let termChoice = $state<string | null>(null);
-	let unverifiedOpen = $state(false);
+	let openDays = $state<Record<string, boolean>>({});
 	let token = 0;
 
 	async function load(term: string | null) {
@@ -30,6 +30,7 @@
 		try {
 			const res = await getAttendance(term);
 			if (mine !== token) return;
+			if (res.active_term !== data?.active_term) openDays = {};
 			data = res;
 			termChoice = res.active_term;
 		} catch (err) {
@@ -67,9 +68,9 @@
 
 	function toneOf(code: string): Tone {
 		const c = code.trim().toLowerCase();
-		if (/tard|^t$/.test(c)) return 'tardy';
-		if (/excus|^e$/.test(c)) return 'excused';
-		if (/unex|absen|^a$|^u$/.test(c)) return 'absent';
+		if (/tard|^t$|^tdy$|^tar$|^te$|^tu$/.test(c)) return 'tardy';
+		if (/excus|^e$|^exc$/.test(c)) return 'excused';
+		if (/unex|unverif|absen|^a$|^u$|^une$|^unx$|^unv$/.test(c)) return 'absent';
 		return 'other';
 	}
 
@@ -82,7 +83,8 @@
 				(data.summary.days_present ?? 0) > 0)
 	);
 
-	const unverifiedMarks = $derived(data ? buildUnverifiedWatchList(data.records) : []);
+	const dayGroups = $derived(data ? groupAttendanceByDay(data.records) : []);
+	const tardyBreakdown = $derived(data ? summarizeTardyBreakdown(data.records) : { excused: 0, unexcused: 0 });
 	const byClassRows = $derived(
 		data
 			? aggregateAttendanceByClass(data.by_class, data.records, studentVueStore.courses)
@@ -95,32 +97,20 @@
 </svelte:head>
 
 <div class="att-page">
-	{#if data && (data.terms.length > 1 || unverifiedMarks.length > 0)}
+	{#if data && data.terms.length > 1}
 		<div class="toolbar">
-			{#if data.terms.length > 1}
-				<select
-					id="term"
-					aria-label="Term"
-					class="select term-select"
-					value={termChoice ?? ''}
-					disabled={loading}
-					onchange={(e) => load(e.currentTarget.value)}
-				>
-					{#each data.terms as t (t)}
-						<option value={t}>{t}</option>
-					{/each}
-				</select>
-			{/if}
-			{#if unverifiedMarks.length > 0}
-				<button
-					type="button"
-					class="btn btn-ghost btn-sm unverified-btn"
-					aria-haspopup="dialog"
-					onclick={() => (unverifiedOpen = true)}
-				>
-					Unverified marks ({unverifiedMarks.length})
-				</button>
-			{/if}
+			<select
+				id="term"
+				aria-label="Term"
+				class="select term-select"
+				value={termChoice ?? ''}
+				disabled={loading}
+				onchange={(e) => load(e.currentTarget.value)}
+			>
+				{#each data.terms as t (t)}
+					<option value={t}>{t}</option>
+				{/each}
+			</select>
 		</div>
 	{/if}
 
@@ -157,13 +147,22 @@
 			<li class="card stat">
 				<span class="stat-label">Absences</span>
 				<span class="stat-value tabular-nums">{data.summary.absences}</span>
-				<span class="stat-sub tabular-nums">
-					{data.summary.excused_absences} excused · {data.summary.unexcused_absences} unexcused
+				<span class="stat-sub stat-split tabular-nums">
+					<span class="stat-part">{data.summary.excused_absences} excused</span>
+					<span class="stat-sep" aria-hidden="true">·</span>
+					<span class="stat-part">{data.summary.unexcused_absences} unexcused</span>
 				</span>
 			</li>
 			<li class="card stat">
 				<span class="stat-label">Tardies</span>
 				<span class="stat-value tabular-nums">{data.summary.tardies}</span>
+				{#if data.summary.tardies > 0 || tardyBreakdown.excused > 0 || tardyBreakdown.unexcused > 0}
+					<span class="stat-sub stat-split tabular-nums">
+						<span class="stat-part">{tardyBreakdown.excused} excused</span>
+						<span class="stat-sep" aria-hidden="true">·</span>
+						<span class="stat-part">{tardyBreakdown.unexcused} unexcused</span>
+					</span>
+				{/if}
 			</li>
 			{#if data.summary.attendance_rate !== null}
 				<li class="card stat">
@@ -190,31 +189,79 @@
 					<p class="list-empty type-body-sm muted">No records for this term.</p>
 				{:else}
 					<ul class="records">
-						{#each data.records as r (r.id)}
-							{@const tone = toneOf(r.code)}
-							<li class="record">
-								<div class="record-body">
-									<span class="record-date tabular-nums">{formatDate(r.date, true)}</span>
-									<div class="record-info">
-										<span class="record-course">
-											{#if r.course_name}
-												<span
-													class="class-dot"
-													style:background-color={resolveClassColorVarByName(r.course_name, studentVueStore.courses, privacyStore.classColors)}
-													aria-hidden="true"
-												></span>
-											{/if}
-											<span>
-												{r.period ? `Period ${r.period} · ` : ''}{r.course_name ?? 'All periods'}
-											</span>
+						{#each dayGroups as day (day.date)}
+							{#if day.collapsible}
+								{@const expanded = !!openDays[day.date]}
+								{@const panelId = `day-${day.date}`}
+								<li class="day">
+									<button
+										type="button"
+										class="day-toggle"
+										aria-expanded={expanded}
+										aria-controls={panelId}
+										onclick={() => (openDays[day.date] = !expanded)}
+									>
+										<span class="day-date tabular-nums">{formatDate(day.date, true)}</span>
+										<span class="day-count type-label-md muted">
+											{day.hasAllPeriods ? 'All periods' : `${day.periodCount} periods`}
 										</span>
-										{#if r.reason}
-											<span class="record-reason">{r.reason}</span>
-										{/if}
+										<span class="day-chevron-slot" aria-hidden="true">
+											<svg class="day-chevron" class:open={expanded} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+												<path d="M6 9l6 6 6-6" />
+											</svg>
+										</span>
+									</button>
+									<div class="day-panel" class:open={expanded} id={panelId} inert={!expanded || undefined}>
+										<ul class="day-records">
+											{#each day.records as r (r.id)}
+												{@const tone = toneOf(r.code)}
+												<li class="day-record">
+													<div class="record-info">
+														<span class="record-course">
+															{#if r.course_name}
+																<span
+																	class="class-dot"
+																	style:background-color={resolveClassColorVarByName(r.course_name, studentVueStore.courses, privacyStore.classColors)}
+																	aria-hidden="true"
+																></span>
+															{/if}
+															<span>{r.period ? `Period ${r.period} · ` : ''}{r.course_name ?? 'All periods'}</span>
+														</span>
+														{#if r.reason}
+															<span class="record-reason">{r.reason}</span>
+														{/if}
+													</div>
+													<span class={['att-pill', tone === 'absent' && 'att-pill-solid']}>{r.code}</span>
+												</li>
+											{/each}
+										</ul>
 									</div>
-								</div>
-								<span class={['att-pill', tone === 'absent' && 'att-pill-solid']}>{r.code}</span>
-							</li>
+								</li>
+							{:else}
+								{@const r = day.records[0]}
+								{@const tone = toneOf(r.code)}
+								<li class="day record">
+									<div class="record-body">
+										<span class="record-date tabular-nums">{formatDate(r.date, true)}</span>
+										<div class="record-info">
+											<span class="record-course">
+												{#if r.course_name}
+													<span
+														class="class-dot"
+														style:background-color={resolveClassColorVarByName(r.course_name, studentVueStore.courses, privacyStore.classColors)}
+														aria-hidden="true"
+													></span>
+												{/if}
+												<span>{r.period ? `Period ${r.period} · ` : ''}{r.course_name ?? 'All periods'}</span>
+											</span>
+											{#if r.reason}
+												<span class="record-reason">{r.reason}</span>
+											{/if}
+										</div>
+									</div>
+									<span class={['att-pill', tone === 'absent' && 'att-pill-solid']}>{r.code}</span>
+								</li>
+							{/if}
 						{/each}
 					</ul>
 				{/if}
@@ -259,39 +306,6 @@
 	{/if}
 </div>
 
-{#if unverifiedOpen && unverifiedMarks.length > 0}
-	<Modal title="Unverified marks to clear" width="narrow" onClose={() => (unverifiedOpen = false)}>
-		<p class="watch-note">
-			Contact your school's attendance office with a parent or guardian to clear unverified marks.
-		</p>
-		<ul class="records modal-records">
-			{#each unverifiedMarks as r (r.id)}
-				<li class="record modal-record">
-					<div class="record-body">
-						<span class="record-date tabular-nums">{formatDate(r.date, true)}</span>
-						<div class="record-info">
-							<span class="record-course">
-								{#if r.course_name}
-									<span
-										class="class-dot"
-										style:background-color={resolveClassColorVarByName(r.course_name, studentVueStore.courses, privacyStore.classColors)}
-										aria-hidden="true"
-									></span>
-								{/if}
-								<span>{r.period ? `Period ${r.period} · ` : ''}{r.course_name ?? 'All periods'}</span>
-							</span>
-							{#if r.reason}
-								<span class="record-reason">{r.reason}</span>
-							{/if}
-						</div>
-					</div>
-					<span class="att-pill att-pill-solid">{r.code}</span>
-				</li>
-			{/each}
-		</ul>
-	</Modal>
-{/if}
-
 <style>
 	.att-page {
 		display: flex;
@@ -304,12 +318,6 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-sm);
-	}
-
-	.unverified-btn {
-		margin-left: auto;
-		color: var(--color-on-surface-variant);
-		font-variant-numeric: tabular-nums;
 	}
 
 	.att-skeleton {
@@ -345,6 +353,7 @@
 	}
 
 	.stat {
+		container-type: inline-size;
 		padding: 10px 12px;
 		display: flex;
 		flex-direction: column;
@@ -367,8 +376,35 @@
 	.stat-sub {
 		display: block;
 		font-size: 11px;
-		line-height: 1.25;
+		line-height: 1.3;
 		color: var(--color-on-surface-variant);
+	}
+
+	.stat-split {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+	}
+
+	.stat-part {
+		white-space: nowrap;
+	}
+
+	.stat-sep {
+		display: none;
+	}
+
+	@container (min-width: 175px) {
+		.stat-split {
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-items: baseline;
+			gap: 0 5px;
+		}
+
+		.stat-sep {
+			display: inline;
+		}
 	}
 
 	.columns {
@@ -402,6 +438,107 @@
 		list-style: none;
 		margin: 0;
 		padding: 0;
+	}
+
+	.day {
+		border-top: 1px solid var(--color-outline-variant);
+	}
+
+	.day:first-child {
+		border-top: none;
+	}
+
+	.day-toggle {
+		display: flex;
+		align-items: center;
+		gap: var(--space-sm);
+		width: 100%;
+		min-height: 44px;
+		padding: 8px 16px;
+		border: none;
+		background: transparent;
+		color: var(--color-on-surface);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	.day-toggle:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: -2px;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.day-toggle:hover {
+			background-color: var(--color-surface-container-high);
+		}
+	}
+
+	.day-date {
+		flex-shrink: 0;
+		white-space: nowrap;
+		font-size: 13px;
+		font-weight: 500;
+		color: var(--color-on-surface);
+	}
+
+	.day-count {
+		flex-shrink: 0;
+		white-space: nowrap;
+		font-size: 12px;
+	}
+
+	.day-chevron-slot {
+		margin-left: auto;
+		width: 52px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+	}
+
+	.day-chevron {
+		flex-shrink: 0;
+		color: var(--color-on-surface-variant);
+		transition: transform var(--duration-state) var(--ease-state);
+	}
+
+	.day-chevron.open {
+		transform: rotate(180deg);
+	}
+
+	.day-panel {
+		display: grid;
+		grid-template-rows: 0fr;
+		transition: grid-template-rows var(--duration-state) var(--ease-state);
+	}
+
+	.day-panel.open {
+		grid-template-rows: 1fr;
+	}
+
+	.day-records {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		min-height: 0;
+		overflow: hidden;
+	}
+
+	.day-record {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-sm);
+		padding: 8px 16px 8px 32px;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.day-panel,
+		.day-chevron {
+			transition: none;
+		}
 	}
 
 	.record {
@@ -456,6 +593,7 @@
 	}
 
 	.att-pill {
+		min-width: 52px;
 		padding: 2px 9px;
 		border-radius: var(--radius-md);
 		border: 1px solid var(--color-outline-variant);
@@ -463,7 +601,7 @@
 		font-size: 11px;
 		font-weight: 600;
 		text-align: center;
-		max-width: 40%;
+		white-space: nowrap;
 		flex-shrink: 0;
 	}
 
@@ -517,21 +655,6 @@
 		flex-shrink: 0;
 	}
 
-	.watch-note {
-		margin: 0;
-		font-size: 13px;
-		line-height: 1.4;
-		color: var(--color-on-surface-variant);
-	}
-
-	.modal-records {
-		margin-top: var(--space-sm);
-	}
-
-	.modal-record {
-		padding-inline: 0;
-	}
-
 	@media (min-width: 768px) {
 		.att-page,
 		.att-skeleton {
@@ -561,8 +684,12 @@
 			padding: 14px 20px;
 		}
 
-		.modal-record {
-			padding-inline: 0;
+		.day-toggle {
+			padding-inline: 20px;
+		}
+
+		.day-record {
+			padding-inline: 36px 20px;
 		}
 
 		.record-body {

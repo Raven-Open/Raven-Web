@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatDueCompact } from './format.ts';
+import { formatDelta, formatDueCompact, formatPercent } from './format.ts';
 
 describe('formatDueCompact', () => {
 	// 2026-12-13 18:00 PST (UTC-8)
@@ -67,5 +67,16 @@ describe('formatDueCompact', () => {
 			formatDueCompact('2026-12-15T23:00:00Z', { now, includeDuePrefix: true, dateOnly: true }),
 			'Due Dec 15'
 		);
+	});
+});
+
+describe('formatPercent and formatDelta precision', () => {
+	it('formats up to 3 decimals without trailing zeros', () => {
+		assert.equal(formatPercent(91.90476, 3), '91.905%');
+		assert.equal(formatPercent(90.5, 3), '90.5%');
+		assert.equal(formatPercent(90, 3), '90%');
+		assert.equal(formatDelta(1.23456, 3), '+1.235');
+		assert.equal(formatDelta(-0.0042, 3), '−0.004');
+		assert.equal(formatDelta(0.0001, 3), '0');
 	});
 });

@@ -37,13 +37,13 @@ export function isClassColorId(value: string | null | undefined): value is Class
 }
 
 const SUBJECT_KEYWORDS: readonly [RegExp, ClassColorId][] = [
-	[/\b(bio|chem|physic|sci|science|environment|anatomy|geolog)/i, 'bio'],
+	[/\b(pe|phys\s*ed|physical\s+ed\w*|health|wellness|athlet)/i, 'amber'],
+	[/\b(bio|chem|phys(?:ic)?|sci|science|environment|anatomy|geolog)/i, 'bio'],
 	[/\b(hist|histor|social|gov|econ|geograph|civics|psych)/i, 'history'],
 	[/\b(math|calc|alg|algebra|geometr|stat|trig)/i, 'math'],
-	[/\b(art|music|band|choir|orchestra|drama|theat|dance|photo|design)/i, 'art'],
+	[/\b(art|music|band|choir|orchestra|ensemble|drama|theat|dance|photo|design)/i, 'art'],
 	[/\b(eng|english|lit|writing|compos|journal|speech|lang|language|span|spanish|fren|french|latin|mandarin)/i, 'english'],
-	[/\b(cs|compsci|computer|coding|tech|engineer)/i, 'teal'],
-	[/\b(pe|phys\s*ed|physical\s+education|health|wellness|athlet)/i, 'amber']
+	[/\b(cs|compsci|computer|coding|tech|engineer)/i, 'teal']
 ];
 
 /** Default subject-based color ID for a class name. Falls back to `slate`. */

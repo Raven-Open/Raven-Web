@@ -59,17 +59,41 @@ function compareDueDateThenTitle(a: Pick<DueItemLike, 'due_at' | 'title'>, b: Pi
 	return a.title.localeCompare(b.title);
 }
 
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Resolves the effective due bucket at `nowMs`. Promotes timestamped `'today'` items
+ * whose due time has already passed into `'overdue'` even on cached data.
+ */
+export function effectiveDueBucket(
+	item: Pick<DueItemLike, 'bucket' | 'due_at'>,
+	nowMs?: number
+): DueBucket {
+	if (nowMs === undefined || item.bucket !== 'today' || !item.due_at) {
+		return item.bucket;
+	}
+	const trimmed = item.due_at.trim();
+	if (DATE_ONLY_RE.test(trimmed)) return item.bucket;
+	const ms = Date.parse(trimmed);
+	return Number.isFinite(ms) && ms < nowMs ? 'overdue' : item.bucket;
+}
+
 /**
  * Groups items into strict bucket order (`overdue`, `today`, `tomorrow`, `later`).
  * Empty buckets are omitted. Within each bucket, items sort by due date ascending, then title.
  */
-export function groupDueByBucket<T extends DueItemLike>(items: readonly T[]): DueBucketGroup<T>[] {
+export function groupDueByBucket<T extends DueItemLike>(
+	items: readonly T[],
+	nowMs?: number
+): DueBucketGroup<T>[] {
 	const buckets = new Map<DueBucket, T[]>();
 	for (const bucket of DUE_BUCKETS) {
 		buckets.set(bucket, []);
 	}
-	for (const item of items) {
-		const list = buckets.get(item.bucket);
+	for (const raw of items) {
+		const bucket = effectiveDueBucket(raw, nowMs);
+		const item = bucket === raw.bucket ? raw : { ...raw, bucket };
+		const list = buckets.get(bucket);
 		if (list) list.push(item);
 	}
 	const groups: DueBucketGroup<T>[] = [];
@@ -280,6 +304,82 @@ export function sourceIndicator(sources: readonly DueSource[], multiSourceList: 
 	if (hasGc) return 'Classroom';
 	if (hasSv) return 'StudentVUE';
 	return '';
+}
+
+/**
+ * Builds a lookup mapping every linked StudentVUE and Google Classroom course id
+ * to the canonical StudentVUE course's `{ course_id, class_name }`.
+ */
+export function buildMergedCourseMap(
+	courses: readonly {
+		id: string;
+		source?: string;
+		name: string;
+		linked_course_ids?: readonly string[];
+	}[]
+): Map<string, ClassFilterOption> {
+	const map = new Map<string, ClassFilterOption>();
+	const byId = new Map<string, { id: string; source?: string; name: string }>();
+
+	for (const course of courses) {
+		byId.set(course.id, course);
+	}
+
+	for (const course of courses) {
+		if (course.source !== 'sv') continue;
+		const canonical: ClassFilterOption = { course_id: course.id, class_name: course.name };
+		map.set(course.id, canonical);
+		for (const linkedId of course.linked_course_ids ?? []) {
+			if (linkedId && !map.has(linkedId)) {
+				map.set(linkedId, canonical);
+			}
+		}
+	}
+
+	for (const course of courses) {
+		if (course.source === 'sv' || map.has(course.id)) continue;
+		for (const linkedId of course.linked_course_ids ?? []) {
+			const partner = byId.get(linkedId);
+			if (partner?.source === 'sv') {
+				const canonical: ClassFilterOption = { course_id: partner.id, class_name: partner.name };
+				map.set(course.id, canonical);
+				map.set(partner.id, canonical);
+				break;
+			}
+		}
+	}
+
+	return map;
+}
+
+/**
+ * Normalizes due items so linked Google Classroom and StudentVUE courses share the
+ * canonical StudentVUE `course_id` and `class_name` (leaving `id` and `assignment_href` untouched).
+ */
+export function normalizeDueItemsForMerges<T extends Pick<DueItemLike, 'course_id' | 'class_name'>>(
+	items: readonly T[],
+	courseMap: ReadonlyMap<string, ClassFilterOption>
+): T[] {
+	return items.map((item) => {
+		const canonical = courseMap.get(item.course_id);
+		if (!canonical) return item;
+		if (item.course_id === canonical.course_id && item.class_name === canonical.class_name) {
+			return item;
+		}
+		return {
+			...item,
+			course_id: canonical.course_id,
+			class_name: canonical.class_name
+		};
+	});
+}
+
+/** Resolves a raw course id (e.g. from `?course=`) to its canonical StudentVUE id when linked. */
+export function resolveCanonicalCourseId(
+	courseId: string,
+	courseMap: ReadonlyMap<string, ClassFilterOption>
+): string {
+	return courseMap.get(courseId)?.course_id ?? courseId;
 }
 
 /** Distinct classes present in a due list, sorted by class name. */

@@ -172,3 +172,114 @@ export function aggregateAttendanceByClass(
 			a.courseName.localeCompare(b.courseName)
 	);
 }
+
+export interface AttendanceDayGroup<T extends AttendanceRecordLike = AttendanceRecordLike> {
+	date: string;
+	records: T[];
+	/** Distinct non-empty codes on this day with counts, in first-seen order. */
+	codeCounts: { code: string; count: number }[];
+	/** True when this day has multiple events or an all-periods event and should render collapsible. */
+	collapsible: boolean;
+	/** True when at least one record on this day is an all-periods record (`period` and `course_name` both null/empty). */
+	hasAllPeriods: boolean;
+	/** Count of period-specific records (excluding all-periods summary rows). */
+	periodCount: number;
+}
+
+/** True when an attendance record represents an all-periods (full-day) entry rather than a single period. */
+export function isAllPeriodsRecord(
+	r: Pick<AttendanceRecordLike, 'period' | 'course_name'>
+): boolean {
+	return !r.period?.trim() && !r.course_name?.trim();
+}
+
+function periodSortKey(period: string | null): number {
+	if (period === null) return Number.POSITIVE_INFINITY;
+	const n = Number.parseInt(period, 10);
+	return Number.isNaN(n) ? Number.POSITIVE_INFINITY : n;
+}
+
+/**
+ * Groups records by date, keeping the first-seen order of dates (newest first when the input is)
+ * and sorting each day's records by numeric period ascending (all-period / non-numeric last).
+ */
+export function groupAttendanceByDay<T extends AttendanceRecordLike>(
+	records: readonly T[]
+): AttendanceDayGroup<T>[] {
+	const byDate = new Map<string, T[]>();
+	for (const r of records) {
+		const list = byDate.get(r.date);
+		if (list) list.push(r);
+		else byDate.set(r.date, [r]);
+	}
+	const groups: AttendanceDayGroup<T>[] = [];
+	for (const [date, list] of byDate) {
+		const sorted = list
+			.map((r, i) => ({ r, i }))
+			.sort((a, b) => periodSortKey(a.r.period) - periodSortKey(b.r.period) || a.i - b.i)
+			.map((x) => x.r);
+		const periodCodes = new Set<string>();
+		let periodCount = 0;
+		let hasAllPeriods = false;
+		for (const r of sorted) {
+			if (isAllPeriodsRecord(r)) {
+				hasAllPeriods = true;
+			} else {
+				periodCount += 1;
+				const code = r.code.trim();
+				if (code) periodCodes.add(code);
+			}
+		}
+		const counts = new Map<string, number>();
+		for (const r of sorted) {
+			const code = r.code.trim();
+			if (!code) continue;
+			// Don't double-count an All-periods summary row whose code already appears on period rows.
+			if (isAllPeriodsRecord(r) && periodCount > 0 && periodCodes.has(code)) continue;
+			counts.set(code, (counts.get(code) ?? 0) + 1);
+		}
+		groups.push({
+			date,
+			records: sorted,
+			codeCounts: Array.from(counts, ([code, count]) => ({ code, count })),
+			collapsible: sorted.length > 1 || hasAllPeriods,
+			hasAllPeriods,
+			periodCount
+		});
+	}
+	return groups;
+}
+
+/**
+ * Classifies tardy records into excused vs unexcused counts.
+ * Recognizes Synergy codes (`TDY`/`TE` excused, `TAR`/`TU` unexcused) and reason text.
+ * Skips redundant all-periods tardy rows on dates that already have period-specific tardies.
+ */
+export function summarizeTardyBreakdown(
+	records: readonly AttendanceRecordLike[]
+): { excused: number; unexcused: number } {
+	const datesWithPeriodTardy = new Set<string>();
+	for (const r of records) {
+		if (!isAllPeriodsRecord(r) && classifyAttendanceMark(r.code, r.reason) === 'tardy') {
+			datesWithPeriodTardy.add(r.date);
+		}
+	}
+
+	let excused = 0;
+	let unexcused = 0;
+	for (const r of records) {
+		if (classifyAttendanceMark(r.code, r.reason) !== 'tardy') continue;
+		if (isAllPeriodsRecord(r) && datesWithPeriodTardy.has(r.date)) continue;
+		const c = r.code.trim().toLowerCase();
+		const reason = (r.reason ?? '').trim().toLowerCase();
+		const isExplicitUnexcused =
+			/unex|unverif|^tu$/.test(c) || /\b(unexcused|unverified)\b/.test(reason);
+		const isExcused =
+			!isExplicitUnexcused &&
+			(/^tdy$|^te$|excus/.test(c) ||
+				/\b(excused|illness|medical|school(\s+activity)?|field\s*trip|approved)\b/.test(reason));
+		if (isExcused) excused += 1;
+		else unexcused += 1;
+	}
+	return { excused, unexcused };
+}

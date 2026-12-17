@@ -27,6 +27,9 @@
 	const defaultLabel = $derived(
 		CLASS_COLOR_OPTIONS.find((o) => o.id === defaultId)?.label ?? 'Slate'
 	);
+	const activeLabel = $derived(
+		CLASS_COLOR_OPTIONS.find((o) => o.id === activeId)?.label ?? defaultLabel
+	);
 
 	async function pick(colorId: ClassColorId | null) {
 		error = null;
@@ -106,7 +109,7 @@
 	<div class="footer">
 		<span class="type-body-sm muted">
 			{#if hasOverride}
-				Custom color
+				{activeLabel}
 			{:else}
 				Default ({defaultLabel})
 			{/if}

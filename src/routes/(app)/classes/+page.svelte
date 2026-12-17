@@ -377,7 +377,7 @@
 				{@const label = mixedSources ? sourceLabel(course) : null}
 				{@const accent = resolveClassColorVar(course.id, course.name, privacyStore.classColors)}
 				{@const transitionName = classTitleTransitionName(course.id)}
-				{@const upcoming = upcomingDueForCourse(course, dueItems)}
+				{@const upcoming = upcomingDueForCourse(course, dueItems, Date.now())}
 				<li
 					class="grid-item class-card"
 					style:--accent={accent}
@@ -445,7 +445,7 @@
 							{#if upcoming.length > 2}
 								<a
 									class="upcoming-more type-body-sm"
-									href={`/classes/${encodeURIComponent(course.id)}`}
+									href={`/classes/due?course=${encodeURIComponent(course.id)}`}
 									data-sveltekit-preload-data="hover"
 								>+{upcoming.length - 2} more</a>
 							{/if}
@@ -763,7 +763,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-sm);
-		padding: var(--space-md) var(--space-section) var(--space-md) var(--space-md);
+		padding: var(--space-md);
 		border-radius: var(--radius-lg);
 		border: 1px solid var(--color-outline-variant);
 		border-top: 2px solid var(--accent);
@@ -812,6 +812,7 @@
 		align-items: flex-start;
 		justify-content: space-between;
 		gap: var(--space-sm);
+		padding-right: var(--space-xl);
 		min-width: 0;
 	}
 
@@ -881,12 +882,12 @@
 
 	@media (hover: hover) and (pointer: fine) {
 		.upcoming-entry:hover {
-			background-color: var(--color-surface-container-low);
+			background-color: var(--color-surface-container-high);
 		}
 	}
 
 	.upcoming-entry:active {
-		background-color: var(--color-surface-container-low);
+		background-color: var(--color-surface-container-high);
 		transform: scale(var(--press-scale));
 	}
 

@@ -6,8 +6,11 @@
 	 * inline editor; edited and added rows keep the real score visible and muted beside it.
 	 */
 	import { tick, type Snippet } from 'svelte';
-	import { fade } from 'svelte/transition';
-	import { fadeDuration } from '$lib/ui/motion';
+	import { cubicOut } from 'svelte/easing';
+	import { fade, slide } from 'svelte/transition';
+	import NumberFlow from '@number-flow/svelte';
+	import { fadeDuration, flipDuration, prefersReducedMotion } from '$lib/ui/motion';
+	import { CELL_SPIN_TIMING, GRADE_OPACITY_TIMING, GRADE_TRANSFORM_TIMING } from '$lib/ui/numberFlow';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { ignoredDueStore } from '$lib/stores/ignoredDue.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -153,8 +156,15 @@
 		}
 	}
 
+	const UNCATEGORIZED_FILTER = '__uncategorized__';
+	const declaredCategoryIds = $derived(new Set(data.categories.map((c) => c.id)));
+
 	function matchesCategory(r: Row, cat: string): boolean {
 		if (!cat || cat === 'all') return true;
+		if (cat === UNCATEGORIZED_FILTER) {
+			const id = r.sv?.category_id || r.calc.categoryId;
+			return !id || !declaredCategoryIds.has(id);
+		}
 		return r.sv?.category_id === cat || r.category === cat || r.calc.categoryId === cat;
 	}
 
@@ -264,12 +274,122 @@
 		return `${formatPoints(c.pointsEarned)} / ${formatPoints(c.pointsPossible)}`;
 	}
 
-	function rowPercent(r: Row): string | null {
+	function rowPercentValue(r: Row): number | null {
 		if (r.status !== 'counted' && r.status !== 'dropped') return null;
 		const result = live.assignments[r.id];
 		if (!result || result.possible <= 0) return null;
-		return formatPercent((result.earned / result.possible) * 100, 1);
+		return (result.earned / result.possible) * 100;
 	}
+
+	function rowPercent(r: Row): string | null {
+		const val = rowPercentValue(r);
+		return val === null ? null : formatPercent(val, 1);
+	}
+
+	// ---- Layout transition when toggling Hypothetical mode (rows widen & grow) ----
+
+	let asgSurfaceEl = $state<HTMLElement | null>(null);
+	let lastHypoOn: boolean | null = null;
+	let hypoFlipSnap: {
+		surfaceHeight: number;
+		rows: Map<string, { top: number; scoreLeft: number; scoreWidth: number; nameWidth: number }>;
+	} | null = null;
+
+	$effect.pre(() => {
+		const next = hypoOn;
+		if (lastHypoOn === null) {
+			lastHypoOn = next;
+			return;
+		}
+		if (lastHypoOn === next) return;
+		lastHypoOn = next;
+		if (!asgSurfaceEl || prefersReducedMotion()) {
+			hypoFlipSnap = null;
+			return;
+		}
+		const vh = typeof window !== 'undefined' ? window.innerHeight : 900;
+		const rowsMap = new Map<string, { top: number; scoreLeft: number; scoreWidth: number; nameWidth: number }>();
+		for (const row of asgSurfaceEl.querySelectorAll<HTMLTableRowElement>('tr.asg-row[id]')) {
+			const rect = row.getBoundingClientRect();
+			if (rect.bottom < -300 || rect.top > vh + 400) continue;
+			const scoreEl = row.querySelector<HTMLElement>('td.score-cell');
+			const nameEl = row.querySelector<HTMLElement>('th.name-cell');
+			const scoreRect = scoreEl?.getBoundingClientRect();
+			const nameRect = nameEl?.getBoundingClientRect();
+			rowsMap.set(row.id, {
+				top: rect.top,
+				scoreLeft: scoreRect?.left ?? rect.right,
+				scoreWidth: scoreRect?.width ?? 0,
+				nameWidth: nameRect?.width ?? 0
+			});
+		}
+		hypoFlipSnap = {
+			surfaceHeight: asgSurfaceEl.getBoundingClientRect().height,
+			rows: rowsMap
+		};
+	});
+
+	$effect(() => {
+		// Track `hypoOn` so this runs immediately after Svelte updates the DOM for the toggle.
+		const isHypo = hypoOn;
+		const snap = hypoFlipSnap;
+		if (!snap || !asgSurfaceEl) return;
+		hypoFlipSnap = null;
+
+		const surface = asgSurfaceEl;
+		const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+		const newHeight = surface.getBoundingClientRect().height;
+		if (Math.abs(newHeight - snap.surfaceHeight) > 1 && typeof surface.animate === 'function') {
+			surface.style.overflow = 'hidden';
+			const anim = surface.animate(
+				[{ height: `${snap.surfaceHeight}px` }, { height: `${newHeight}px` }],
+				{ duration: 340, easing }
+			);
+			anim.onfinish = () => {
+				surface.style.overflow = '';
+			};
+			anim.oncancel = () => {
+				surface.style.overflow = '';
+			};
+		}
+
+		for (const [id, prev] of snap.rows) {
+			const row = document.getElementById(id);
+			if (!row || typeof row.animate !== 'function') continue;
+			const rect = row.getBoundingClientRect();
+			const dy = prev.top - rect.top;
+			if (Math.abs(dy) > 1) {
+				row.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], {
+					duration: 360,
+					easing
+				});
+			}
+
+			const scoreEl = row.querySelector<HTMLElement>('td.score-cell');
+			const scoreContent = scoreEl?.firstElementChild as HTMLElement | null;
+			if (scoreEl && scoreContent && typeof scoreContent.animate === 'function') {
+				const newScoreRect = scoreEl.getBoundingClientRect();
+				const rawDx = prev.scoreLeft - newScoreRect.left;
+				const dx = Math.max(-28, Math.min(28, rawDx || (isHypo ? 14 : -14)));
+				scoreContent.animate(
+					[
+						{ opacity: 0.25, transform: `translateX(${dx}px) scale(0.96)` },
+						{ opacity: 1, transform: 'translateX(0) scale(1)' }
+					],
+					{ duration: 340, easing }
+				);
+			}
+
+			const nameEl = row.querySelector<HTMLElement>('th.name-cell');
+			if (nameEl && prev.nameWidth > 0 && typeof nameEl.animate === 'function') {
+				const newNameWidth = nameEl.getBoundingClientRect().width;
+				const widthDelta = prev.nameWidth - newNameWidth;
+				if (Math.abs(widthDelta) > 4) {
+					nameEl.animate([{ opacity: 0.72 }, { opacity: 1 }], { duration: 280, easing: 'ease-out' });
+				}
+			}
+		}
+	});
 
 	// ---- Categories ----
 
@@ -462,7 +582,7 @@
 	}
 </script>
 
-{#if categoryRows.length > 0}
+{#if data.is_weighting_on && categoryRows.length > 0}
 	<section class="surface" aria-labelledby={`${uid}-cats`}>
 		<button
 			type="button"
@@ -532,14 +652,38 @@
 										<GradeValue value={points} ariaLabel={`Reveal ${c.name} points`} />
 									</td>
 									<td class="num tabular-nums">
-										<GradeValue value={formatPercent(c.percent)} ariaLabel={`Reveal ${c.name} percent`} />
+										<GradeValue value={formatPercent(c.percent)} ariaLabel={`Reveal ${c.name} percent`}>
+											{#if c.percent !== null && Number.isFinite(c.percent)}
+												<NumberFlow
+													value={c.percent / 100}
+													format={{ style: 'percent', maximumFractionDigits: 2 }}
+													spinTiming={CELL_SPIN_TIMING}
+													transformTiming={GRADE_TRANSFORM_TIMING}
+													opacityTiming={GRADE_OPACITY_TIMING}
+												/>
+											{:else}
+												{formatPercent(c.percent)}
+											{/if}
+										</GradeValue>
 									</td>
 									{#if changed}
 										<td class="num tabular-nums" class:hypo-cell={c.differs}>
 											<GradeValue
 												value={formatPercent(c.hypoPercent)}
 												ariaLabel={`Reveal ${c.name} what-if percent`}
-											/>
+											>
+												{#if c.hypoPercent !== null && Number.isFinite(c.hypoPercent)}
+													<NumberFlow
+														value={c.hypoPercent / 100}
+														format={{ style: 'percent', maximumFractionDigits: 2 }}
+														spinTiming={CELL_SPIN_TIMING}
+														transformTiming={GRADE_TRANSFORM_TIMING}
+														opacityTiming={GRADE_OPACITY_TIMING}
+													/>
+												{:else}
+													{formatPercent(c.hypoPercent)}
+												{/if}
+											</GradeValue>
 										</td>
 									{/if}
 								</tr>
@@ -554,7 +698,7 @@
 
 {@render between?.()}
 
-<section class="surface" aria-labelledby="asg-h">
+<section bind:this={asgSurfaceEl} class="surface" aria-labelledby="asg-h">
 	<header class="section-head">
 		<h2 id="asg-h" class="section-title type-subtitle" tabindex="-1">Assignments</h2>
 		{#if hasActiveFilters}
@@ -584,7 +728,8 @@
 				{#each visibleRows as r (r.id)}
 					{@const title = assignmentTitle(r.name)}
 					{@const score = shownScore(r)}
-					{@const pct = rowPercent(r)}
+					{@const pctVal = rowPercentValue(r)}
+					{@const pct = pctVal === null ? null : formatPercent(pctVal, 1)}
 					{@const hypo = r.edited || r.added}
 					{@const expandable = r.sv !== null}
 					{@const isExpanded = expandable && expandedId === r.id}
@@ -742,7 +887,19 @@
 									{/if}
 									{#if pct}
 										<span class="pct-inline muted">
-											<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`} />
+											<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`}>
+												{#if pctVal !== null}
+													<NumberFlow
+														value={pctVal / 100}
+														format={{ style: 'percent', maximumFractionDigits: 1 }}
+														spinTiming={CELL_SPIN_TIMING}
+														transformTiming={GRADE_TRANSFORM_TIMING}
+														opacityTiming={GRADE_OPACITY_TIMING}
+													/>
+												{:else}
+													{pct}
+												{/if}
+											</GradeValue>
 										</span>
 									{/if}
 									{#if rowErrors[r.id]}
@@ -760,14 +917,40 @@
 									/>
 									{#if pct}
 										<span class="pct-inline muted">
-											<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`} />
+											<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`}>
+												{#if pctVal !== null}
+													<NumberFlow
+														value={pctVal / 100}
+														format={{ style: 'percent', maximumFractionDigits: 1 }}
+														spinTiming={CELL_SPIN_TIMING}
+														transformTiming={GRADE_TRANSFORM_TIMING}
+														opacityTiming={GRADE_OPACITY_TIMING}
+													/>
+												{:else}
+													{pct}
+												{/if}
+											</GradeValue>
 										</span>
 									{/if}
 								</span>
 							{/if}
 						</td>
 						<td class="num col-pct tabular-nums">
-							{#if pct}<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`} />{/if}
+							{#if pct}
+								<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`}>
+									{#if hypoOn && pctVal !== null}
+										<NumberFlow
+											value={pctVal / 100}
+											format={{ style: 'percent', maximumFractionDigits: 1 }}
+											spinTiming={CELL_SPIN_TIMING}
+											transformTiming={GRADE_TRANSFORM_TIMING}
+											opacityTiming={GRADE_OPACITY_TIMING}
+										/>
+									{:else}
+										{pct}
+									{/if}
+								</GradeValue>
+							{/if}
 						</td>
 					</tr>
 					{#if isExpanded && r.sv}
@@ -899,7 +1082,7 @@
 	{/if}
 
 	{#if hypoOn}
-	<div class="add">
+	<div class="add" transition:slide={{ duration: flipDuration(260), easing: cubicOut }}>
 		{#if adding}
 			<form class="add-form" onsubmit={submitAdd} aria-labelledby={`${uid}-add-h`} novalidate>
 				<h3 id={`${uid}-add-h`} class="sr-only">Add hypothetical assignment</h3>
@@ -1168,7 +1351,7 @@
 	@media (hover: hover) and (pointer: fine) {
 		.asg-row.expandable:hover > th,
 		.asg-row.expandable:hover > td {
-			background-color: var(--color-surface-container-low);
+			background-color: var(--color-surface-container-high);
 		}
 	}
 

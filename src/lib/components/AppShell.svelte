@@ -1,7 +1,11 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { fade } from 'svelte/transition';
 	import { page } from '$app/state';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+	import NumberFlow, { NumberFlowGroup } from '@number-flow/svelte';
+	import { fadeDuration } from '$lib/ui/motion';
+	import { GRADE_OPACITY_TIMING, GRADE_SPIN_TIMING, GRADE_TRANSFORM_TIMING } from '$lib/ui/numberFlow';
 	import { clearBackRestore, markBackRestore, saveScroll } from '$lib/navigation/restore';
 	import { resolveClassColorVar } from '$lib/styles/classColors';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
@@ -14,6 +18,7 @@
 	import AppFooter from './AppFooter.svelte';
 	import InstallHelp from './InstallHelp.svelte';
 	import GradeValue from './GradeValue.svelte';
+	import InfoTip from './InfoTip.svelte';
 	import Modal from './Modal.svelte';
 	import NotificationBell from './NotificationBell.svelte';
 	import NotificationsControl from './NotificationsControl.svelte';
@@ -272,8 +277,8 @@
 	let online = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
 
 	/** Everything the sync control and the banners show comes from one derivation. */
-	const snapshot = $derived(
-		deriveSyncSnapshot({
+	const snapshot = $derived.by(() => {
+		const base = deriveSyncSnapshot({
 			now,
 			online,
 			loaded: coursesLoaded,
@@ -304,8 +309,23 @@
 			syncResumed,
 			mingaLoginRefused,
 			flexTimeRefusal
-		})
-	);
+		});
+		const sourceLines = base.sources
+			.filter((s) => s.connected)
+			.map((s) => s.line.replace('Google Classroom:', 'Classroom:'));
+		const parts = [...sourceLines];
+		const activeIssue = base.issues.find((i) => i.severity === 'error' || i.severity === 'warning');
+		if (activeIssue) {
+			parts.push(activeIssue.title.replace(/\.$/, ''));
+		}
+		if (base.canSync) {
+			parts.push('Click to sync now');
+		}
+		return {
+			...base,
+			tooltip: parts.length > 0 ? [parts.join(' · ')] : base.tooltip
+		};
+	});
 
 	// Ages tick every 30 s; a rate-limit wait ticks every second so it clears on time.
 	const waiting = $derived(snapshot.issues.some((i) => i.kind === 'rate_limited'));
@@ -545,14 +565,54 @@
 					{@const pg = uiStore.pinnedGrade}
 					<div class="pinned-grade" role="group" aria-label="Class grade">
 						<span class="pinned-dot" style:background-color={pg.accent} aria-hidden="true"></span>
-						<span class="pinned-val tabular-nums">
-							<GradeValue value={`${pg.letter} ${pg.percent}`.trim()} ariaLabel="Reveal grade" />
-						</span>
-						{#if pg.delta}
-							<span class="pinned-delta tabular-nums {pg.deltaSign}">
-								<GradeValue value={pg.delta} ariaLabel="Reveal what-if change" />
+						{#if pg.uncertain && pg.uncertainNotice}
+							<span class="pinned-warn" transition:fade={{ duration: fadeDuration(180) }}>
+								<InfoTip variant="warn" text={pg.uncertainNotice} label="Why Raven's calculation differs" />
 							</span>
 						{/if}
+						<NumberFlowGroup>
+							<span class="pinned-val tabular-nums">
+								<GradeValue value={`${pg.letter} ${pg.percent}`.trim()} ariaLabel="Reveal grade">
+									{#if pg.percentValue !== null && pg.percentValue !== undefined && Number.isFinite(pg.percentValue)}
+										<NumberFlow
+											prefix={pg.letter ? `${pg.letter} ` : ''}
+											value={pg.percentValue / 100}
+											format={{
+												style: 'percent',
+												minimumFractionDigits: pg.hypoPrecision ? 3 : 0,
+												maximumFractionDigits: pg.hypoPrecision ? 3 : 1
+											}}
+											spinTiming={GRADE_SPIN_TIMING}
+											transformTiming={GRADE_TRANSFORM_TIMING}
+											opacityTiming={GRADE_OPACITY_TIMING}
+										/>
+									{:else}
+										{`${pg.letter} ${pg.percent}`.trim()}
+									{/if}
+								</GradeValue>
+							</span>
+							{#if pg.delta}
+								<span class="pinned-delta tabular-nums {pg.deltaSign}">
+									<GradeValue value={pg.delta} ariaLabel="Reveal what-if change">
+										{#if pg.deltaValue !== null && pg.deltaValue !== undefined && Number.isFinite(pg.deltaValue)}
+											<NumberFlow
+												value={pg.deltaValue / 100}
+												format={{
+													style: 'percent',
+													signDisplay: 'exceptZero',
+													maximumFractionDigits: 3
+												}}
+												spinTiming={GRADE_SPIN_TIMING}
+												transformTiming={GRADE_TRANSFORM_TIMING}
+												opacityTiming={GRADE_OPACITY_TIMING}
+											/>
+										{:else}
+											{pg.delta}
+										{/if}
+									</GradeValue>
+								</span>
+							{/if}
+						</NumberFlowGroup>
 					</div>
 				{/if}
 			</div>
@@ -1264,6 +1324,12 @@
 			width: 10px;
 			height: 10px;
 			border-radius: var(--radius-full);
+		}
+
+		.pinned-warn {
+			display: inline-flex;
+			align-items: center;
+			flex-shrink: 0;
 		}
 
 		.pinned-delta {

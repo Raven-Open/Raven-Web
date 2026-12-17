@@ -245,7 +245,7 @@ class StudentVueStore {
 
 	/** Triggers a manual StudentVUE sync (honoring the 1-minute cooldown). */
 	async manualSync(): Promise<void> {
-		if (this.syncing || this.cooling || this.workerNeedsRelogin) return;
+		if (this.syncing || this.cooling) return;
 		try {
 			await this.sync();
 		} catch {

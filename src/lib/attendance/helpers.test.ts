@@ -4,6 +4,9 @@ import {
 	aggregateAttendanceByClass,
 	buildUnverifiedWatchList,
 	classifyAttendanceMark,
+	groupAttendanceByDay,
+	isAllPeriodsRecord,
+	summarizeTardyBreakdown,
 	type AttendanceClassRowLike,
 	type AttendanceRecordLike
 } from './helpers.ts';
@@ -70,4 +73,87 @@ test('aggregateAttendanceByClass sorts by unverified desc then absences desc and
 	assert.equal(agg[2].courseId, undefined);
 	assert.equal(agg[2].absences, 4);
 	assert.equal(agg[2].unverified, 0);
+});
+
+test('groupAttendanceByDay groups same-day records, orders periods, and counts codes', () => {
+	const rec = (id: string, date: string, period: string | null, code: string): AttendanceRecordLike => ({
+		id,
+		date,
+		period,
+		course_name: null,
+		code,
+		reason: null
+	});
+	const groups = groupAttendanceByDay([
+		rec('1', '2026-12-10', '3', 'Unexcused'),
+		rec('2', '2026-12-09', '2', 'Tardy'),
+		rec('3', '2026-12-10', '1', 'Unexcused'),
+		rec('4', '2026-12-10', null, 'Excused'),
+		rec('5', '2026-12-10', '10', 'Tardy')
+	]);
+	assert.deepEqual(groups.map((g) => g.date), ['2026-12-10', '2026-12-09']);
+	assert.deepEqual(groups[0].records.map((r) => r.id), ['3', '1', '5', '4']);
+	assert.deepEqual(groups[0].codeCounts, [
+		{ code: 'Unexcused', count: 2 },
+		{ code: 'Tardy', count: 1 },
+		{ code: 'Excused', count: 1 }
+	]);
+	assert.deepEqual(groups[1].codeCounts, [{ code: 'Tardy', count: 1 }]);
+});
+
+test('groupAttendanceByDay returns empty array for empty input', () => {
+	assert.deepEqual(groupAttendanceByDay([]), []);
+});
+
+test('groupAttendanceByDay only marks days collapsible when multiple events or all periods', () => {
+	const rec = (
+		id: string,
+		date: string,
+		period: string | null,
+		course_name: string | null,
+		code: string
+	): AttendanceRecordLike => ({ id, date, period, course_name, code, reason: null });
+
+	const groups = groupAttendanceByDay([
+		// Single period event -> not collapsible
+		rec('1', '2026-12-07', '1', 'AP Stats', 'TAR'),
+		// Single all-periods event -> collapsible
+		rec('2', '2026-12-06', null, null, 'EXC'),
+		// Multiple periods + redundant all-periods EXC -> collapsible, EXC not double-counted
+		rec('3', '2026-12-15', '1', 'AP Stats', 'EXC'),
+		rec('4', '2026-12-15', '2', 'AP Chem', 'EXC'),
+		rec('5', '2026-12-15', null, null, 'EXC')
+	]);
+
+	assert.equal(isAllPeriodsRecord(groups[1].records[0]), true);
+	assert.equal(groups[0].collapsible, false);
+	assert.equal(groups[1].collapsible, true);
+	assert.equal(groups[1].hasAllPeriods, true);
+	assert.equal(groups[2].collapsible, true);
+	assert.equal(groups[2].hasAllPeriods, true);
+	assert.equal(groups[2].periodCount, 2);
+	assert.deepEqual(groups[2].codeCounts, [{ code: 'EXC', count: 2 }]);
+});
+
+test('summarizeTardyBreakdown separates excused and unexcused tardies', () => {
+	const rec = (id: string, date: string, period: string | null, code: string, reason: string | null = null): AttendanceRecordLike => ({
+		id,
+		date,
+		period,
+		course_name: period ? 'Class' : null,
+		code,
+		reason
+	});
+
+	const counts = summarizeTardyBreakdown([
+		rec('1', '2026-12-01', '1', 'TAR', 'Tardy'),
+		rec('2', '2026-12-02', '1', 'TDY', 'Excused Tardy'),
+		rec('3', '2026-12-03', '2', 'T', 'Medical appointment'),
+		rec('4', '2026-12-04', '3', 'TAR', 'Unexcused Tardy'),
+		// Redundant all-periods tardy on same day as period tardy is skipped
+		rec('5', '2026-12-01', null, 'TAR', 'Tardy'),
+		// Absence ignored
+		rec('6', '2026-12-05', '1', 'EXC', 'Illness')
+	]);
+	assert.deepEqual(counts, { excused: 2, unexcused: 2 });
 });
