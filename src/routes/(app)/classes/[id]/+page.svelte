@@ -767,7 +767,8 @@
 		const parts = splitGradePrecision(official.percent, hypoTargetPct, official.mark, hypoTargetMark, hypoOn);
 		const displayPct = hypoOn ? (hypoTargetPct ?? official.percent) : official.percent;
 		const displayMark = hypoOn ? hypoTargetMark : official.mark;
-		const delta = hypoChanged && rawDelta !== null ? rawDelta : null;
+		// Same rule as the class header: no chip when the edits net to no change.
+		const delta = hypoChanged && rawDelta !== null && Math.abs(rawDelta) >= 0.0005 ? rawDelta : null;
 		const hasPercent = parts.suffix.startsWith('%');
 		uiStore.pinnedGrade = {
 			letter: displayMark ?? '',
