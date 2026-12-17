@@ -44,7 +44,7 @@
 				id={`${uid}-select`}
 				bind:value={selected}
 				{placeholder}
-				options={candidates.map((c) => ({ value: c.id, label: c.meta ? `${c.label} · ${c.meta}` : c.label }))}
+				options={candidates.map((c) => ({ value: c.id, label: c.label }))}
 				disabled={working}
 				ariaDescribedby={failure ? `${uid}-error` : undefined}
 			/>

@@ -569,7 +569,7 @@
 
 	/* One highlight only, set by hover or arrow keys; instant like CardMenu. */
 	.select-option.active:not(:disabled) {
-		background-color: var(--color-surface-container-high);
+		background-color: var(--color-menu-hover);
 	}
 
 	/* The current choice is marked with a check, not a second shade. */

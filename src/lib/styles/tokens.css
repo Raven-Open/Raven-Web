@@ -102,6 +102,8 @@
 
 	--color-card: var(--color-surface-container-lowest);
 	--color-popover: var(--color-surface-container-lowest);
+	/* Row hover inside popovers: an overlay, so it shows on any popover background in both themes. */
+	--color-menu-hover: color-mix(in srgb, var(--color-on-surface) 10%, transparent);
 
 	/* Semantic delta colors (low-saturation, paired with sign/text) */
 	--color-delta-up: #2b6b47;

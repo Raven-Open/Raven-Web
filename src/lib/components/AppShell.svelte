@@ -877,7 +877,7 @@
 
 	.switcher-menu a:hover,
 	.switcher-menu a[aria-current='page'] {
-		background-color: var(--color-surface-container-high);
+		background-color: var(--color-menu-hover);
 	}
 
 	.topbar-title {

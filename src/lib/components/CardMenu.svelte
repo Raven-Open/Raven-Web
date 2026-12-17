@@ -150,7 +150,7 @@
 	}
 
 	.item:hover {
-		background-color: var(--color-surface-container-high);
+		background-color: var(--color-menu-hover);
 	}
 
 	/* Clear of the bottom nav. */
