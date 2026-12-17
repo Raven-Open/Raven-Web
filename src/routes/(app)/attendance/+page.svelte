@@ -9,20 +9,17 @@
 	import { formatDate, formatPercent } from '$lib/format';
 	import {
 		aggregateAttendanceByClass,
-		buildUnverifiedWatchList,
 		groupAttendanceByDay,
 		summarizeTardyBreakdown
 	} from '$lib/attendance/helpers';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
-	import Modal from '$lib/components/Modal.svelte';
 	import { restoreScrollOnBack } from '$lib/navigation/restore';
 
 	let data = $state<AttendanceResponse | null>(null);
 	let loading = $state(true);
 	let loadError = $state<string | null>(null);
 	let termChoice = $state<string | null>(null);
-	let unverifiedOpen = $state(false);
 	let openDays = $state<Record<string, boolean>>({});
 	let token = 0;
 
@@ -86,7 +83,6 @@
 				(data.summary.days_present ?? 0) > 0)
 	);
 
-	const unverifiedMarks = $derived(data ? buildUnverifiedWatchList(data.records) : []);
 	const dayGroups = $derived(data ? groupAttendanceByDay(data.records) : []);
 	const tardyBreakdown = $derived(data ? summarizeTardyBreakdown(data.records) : { excused: 0, unexcused: 0 });
 	const byClassRows = $derived(
@@ -101,32 +97,20 @@
 </svelte:head>
 
 <div class="att-page">
-	{#if data && (data.terms.length > 1 || unverifiedMarks.length > 0)}
+	{#if data && data.terms.length > 1}
 		<div class="toolbar">
-			{#if data.terms.length > 1}
-				<select
-					id="term"
-					aria-label="Term"
-					class="select term-select"
-					value={termChoice ?? ''}
-					disabled={loading}
-					onchange={(e) => load(e.currentTarget.value)}
-				>
-					{#each data.terms as t (t)}
-						<option value={t}>{t}</option>
-					{/each}
-				</select>
-			{/if}
-			{#if unverifiedMarks.length > 0}
-				<button
-					type="button"
-					class="btn btn-ghost btn-sm unverified-btn"
-					aria-haspopup="dialog"
-					onclick={() => (unverifiedOpen = true)}
-				>
-					Unverified marks ({unverifiedMarks.length})
-				</button>
-			{/if}
+			<select
+				id="term"
+				aria-label="Term"
+				class="select term-select"
+				value={termChoice ?? ''}
+				disabled={loading}
+				onchange={(e) => load(e.currentTarget.value)}
+			>
+				{#each data.terms as t (t)}
+					<option value={t}>{t}</option>
+				{/each}
+			</select>
 		</div>
 	{/if}
 
@@ -221,9 +205,11 @@
 										<span class="day-count type-label-md muted">
 											{day.hasAllPeriods ? 'All periods' : `${day.periodCount} periods`}
 										</span>
-										<svg class="day-chevron" class:open={expanded} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-											<path d="M6 9l6 6 6-6" />
-										</svg>
+										<span class="day-chevron-slot" aria-hidden="true">
+											<svg class="day-chevron" class:open={expanded} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+												<path d="M6 9l6 6 6-6" />
+											</svg>
+										</span>
 									</button>
 									<div class="day-panel" class:open={expanded} id={panelId} inert={!expanded || undefined}>
 										<ul class="day-records">
@@ -320,39 +306,6 @@
 	{/if}
 </div>
 
-{#if unverifiedOpen && unverifiedMarks.length > 0}
-	<Modal title="Unverified marks to clear" width="narrow" onClose={() => (unverifiedOpen = false)}>
-		<p class="watch-note">
-			Contact your school's attendance office with a parent or guardian to clear unverified marks.
-		</p>
-		<ul class="records modal-records">
-			{#each unverifiedMarks as r (r.id)}
-				<li class="record modal-record">
-					<div class="record-body">
-						<span class="record-date tabular-nums">{formatDate(r.date, true)}</span>
-						<div class="record-info">
-							<span class="record-course">
-								{#if r.course_name}
-									<span
-										class="class-dot"
-										style:background-color={resolveClassColorVarByName(r.course_name, studentVueStore.courses, privacyStore.classColors)}
-										aria-hidden="true"
-									></span>
-								{/if}
-								<span>{r.period ? `Period ${r.period} · ` : ''}{r.course_name ?? 'All periods'}</span>
-							</span>
-							{#if r.reason}
-								<span class="record-reason">{r.reason}</span>
-							{/if}
-						</div>
-					</div>
-					<span class="att-pill att-pill-solid">{r.code}</span>
-				</li>
-			{/each}
-		</ul>
-	</Modal>
-{/if}
-
 <style>
 	.att-page {
 		display: flex;
@@ -365,12 +318,6 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-sm);
-	}
-
-	.unverified-btn {
-		margin-left: auto;
-		color: var(--color-on-surface-variant);
-		font-variant-numeric: tabular-nums;
 	}
 
 	.att-skeleton {
@@ -542,8 +489,16 @@
 		font-size: 12px;
 	}
 
-	.day-chevron {
+	.day-chevron-slot {
 		margin-left: auto;
+		width: 52px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+	}
+
+	.day-chevron {
 		flex-shrink: 0;
 		color: var(--color-on-surface-variant);
 		transition: transform var(--duration-state) var(--ease-state);
@@ -700,21 +655,6 @@
 		flex-shrink: 0;
 	}
 
-	.watch-note {
-		margin: 0;
-		font-size: 13px;
-		line-height: 1.4;
-		color: var(--color-on-surface-variant);
-	}
-
-	.modal-records {
-		margin-top: var(--space-sm);
-	}
-
-	.modal-record {
-		padding-inline: 0;
-	}
-
 	@media (min-width: 768px) {
 		.att-page,
 		.att-skeleton {
@@ -750,10 +690,6 @@
 
 		.day-record {
 			padding-inline: 36px 20px;
-		}
-
-		.modal-record {
-			padding-inline: 0;
 		}
 
 		.record-body {
