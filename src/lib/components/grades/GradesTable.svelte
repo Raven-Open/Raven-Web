@@ -842,7 +842,6 @@
 											onchange={(v) => onPatch(r.id, { categoryId: v || null })}
 										/>
 									{/if}
-									{@render rowToggles(r, title)}
 								</div>
 							{:else}
 							<div class="name-head">
@@ -904,6 +903,8 @@
 											<span class="badge">Classroom<span class="sr-only">: {title}</span></span>
 										</a>
 									{/each}
+									<!-- Added rows: Extra credit / Remove share the Hypothetical badge's line, on the right. -->
+									{#if r.added}{@render rowToggles(r, title)}{/if}
 								</span>
 							{/if}
 							{#if r.sv?.notes}
@@ -1624,6 +1625,7 @@
 	.badges {
 		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
 		gap: 6px;
 		margin-top: 6px;
 		font-weight: 400;
