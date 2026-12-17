@@ -8,6 +8,7 @@
 	import { tick, type Snippet } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { fade, slide } from 'svelte/transition';
+	import Select from '$lib/components/Select.svelte';
 	import NumberFlow from '@number-flow/svelte';
 	import { fadeDuration, flipDuration, prefersReducedMotion } from '$lib/ui/motion';
 	import { CELL_SPIN_TIMING, GRADE_OPACITY_TIMING, GRADE_TRANSFORM_TIMING } from '$lib/ui/numberFlow';
@@ -740,11 +741,11 @@
 				{#if data.categories.length > 0}
 					<div class="field full">
 						<label class="field-label" for={`${uid}-new-cat`}>Category</label>
-						<select id={`${uid}-new-cat`} class="select" bind:value={newCategory}>
-							{#each data.categories as c (c.id)}
-								<option value={c.id}>{c.name}</option>
-							{/each}
-						</select>
+						<Select
+							id={`${uid}-new-cat`}
+							bind:value={newCategory}
+							options={data.categories.map((c) => ({ value: c.id, label: c.name }))}
+						/>
 					</div>
 				{/if}
 				<div class="field">
@@ -1543,6 +1544,7 @@
 		padding: 0;
 		border: 0;
 		background: transparent;
+		font-family: var(--font-sans);
 		cursor: pointer;
 	}
 
@@ -1866,8 +1868,7 @@
 			padding-inline: var(--space-compact);
 		}
 
-		.input,
-		.select {
+		.input {
 			font-size: 16px;
 		}
 	}

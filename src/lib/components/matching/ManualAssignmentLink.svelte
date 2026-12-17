@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Select from '$lib/components/Select.svelte';
+
 	interface Props {
 		candidates: { id: string; label: string; meta?: string | null }[];
 		placeholder?: string;
@@ -38,18 +40,14 @@
 	<form onsubmit={submit}>
 		<div class="row">
 			<label class="sr-only" for={`${uid}-select`}>{placeholder.replace(/…$/, '')}</label>
-			<select
+			<Select
 				id={`${uid}-select`}
-				class="select"
 				bind:value={selected}
+				{placeholder}
+				options={candidates.map((c) => ({ value: c.id, label: c.meta ? `${c.label} · ${c.meta}` : c.label }))}
 				disabled={working}
-				aria-describedby={failure ? `${uid}-error` : undefined}
-			>
-				<option value="">{placeholder}</option>
-				{#each candidates as c (c.id)}
-					<option value={c.id}>{c.meta ? `${c.label} · ${c.meta}` : c.label}</option>
-				{/each}
-			</select>
+				ariaDescribedby={failure ? `${uid}-error` : undefined}
+			/>
 			<button type="submit" class="btn btn-secondary" disabled={!valid || working}>
 				{working ? 'Linking…' : 'Link'}
 			</button>
@@ -72,9 +70,5 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
 		gap: var(--space-sm);
-	}
-
-	.select {
-		text-overflow: ellipsis;
 	}
 </style>

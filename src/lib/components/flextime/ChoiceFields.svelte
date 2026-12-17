@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { MingaPick } from '$lib/api/minga';
+	import Select from '$lib/components/Select.svelte';
 
 	interface Props {
 		idPrefix: string;
@@ -32,19 +33,18 @@
 {#each labels as label, i (label)}
 	<div class="field">
 		<label class="field-label" for={`${idPrefix}-${i}`}>{label}</label>
-		<select
+		<Select
 			id={`${idPrefix}-${i}`}
-			class="select"
 			bind:value={values[i]}
+			placeholder={i === 0 || options.length === 0 ? placeholder : 'No backup'}
+			options={optionsFor(i).map((o) => ({
+				value: String(o.activity_id),
+				label: `${o.name}${o.teacher ? ` · ${o.teacher}` : ''}`
+			}))}
 			onchange={onChange}
 			disabled={options.length === 0 || (i > 0 && !values[0])}
-			aria-describedby={i === 0 && warning ? `${idPrefix}-warning` : undefined}
-		>
-			<option value="">{i === 0 || options.length === 0 ? placeholder : 'No backup'}</option>
-			{#each optionsFor(i) as o (o.activity_id)}
-				<option value={String(o.activity_id)}>{o.name}{o.teacher ? ` · ${o.teacher}` : ''}</option>
-			{/each}
-		</select>
+			ariaDescribedby={i === 0 && warning ? `${idPrefix}-warning` : undefined}
+		/>
 		{#if i === 0}
 			<p id={`${idPrefix}-warning`} class="warning" role="status">{warning}</p>
 		{/if}

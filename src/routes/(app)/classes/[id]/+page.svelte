@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import Select from '$lib/components/Select.svelte';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
 	import { ApiError } from '$lib/api/client';
@@ -880,16 +881,15 @@
 
 {#snippet classroomSwitch()}
 	{#if linkedGcIds.length > 1}
-		<select
-			class="select gc-switch"
-			aria-label="Classroom class"
-			value={classroomId}
-			onchange={(e) => (gcPick = e.currentTarget.value)}
-		>
-			{#each linkedGcIds as id (id)}
-				<option value={id}>{classroomName(id)}</option>
-			{/each}
-		</select>
+		<div class="gc-switch-wrap">
+			<Select
+				class="gc-switch"
+				ariaLabel="Classroom class"
+				value={classroomId ?? ''}
+				options={linkedGcIds.map((id) => ({ value: id, label: classroomName(id) }))}
+				onchange={(v) => (gcPick = v)}
+			/>
+		</div>
 	{/if}
 {/snippet}
 
@@ -1140,29 +1140,18 @@
 					<!-- Grading period, filter and suggestions. -->
 					<div class="grades-toolbar">
 						{#if data.periods.length > 1}
-							<select
+							<Select
 								id="period"
-								aria-label="Grading period"
-								class="select period-select"
+								ariaLabel="Grading period"
+								class="period-select"
 								value={periodChoice ?? data.active_period_gu}
+								groups={periodGroups.map(([group, periods]) => ({
+									label: group && periodGroups.length > 1 ? group : '',
+									options: periods.map((p) => ({ value: p.period_gu, label: p.name }))
+								}))}
 								disabled={loading || periodSwitching}
-								aria-busy={periodSwitching}
-								onchange={(e) => changePeriod(e.currentTarget.value)}
-							>
-								{#each periodGroups as [group, periods] (group)}
-									{#if group && periodGroups.length > 1}
-										<optgroup label={group}>
-											{#each periods as p (p.period_gu)}
-												<option value={p.period_gu}>{p.name}</option>
-											{/each}
-										</optgroup>
-									{:else}
-										{#each periods as p (p.period_gu)}
-											<option value={p.period_gu}>{p.name}</option>
-										{/each}
-									{/if}
-								{/each}
-							</select>
+								onchange={(v) => changePeriod(v)}
+							/>
 							{#if periodSwitching}
 								<span class="type-body-sm muted" role="status">Loading grading period…</span>
 							{:else if periodError}
@@ -1491,11 +1480,9 @@
 		display: none;
 	}
 
-	.gc-switch {
-		display: block;
+	.gc-switch-wrap {
 		max-width: 360px;
 		margin-bottom: var(--space-md);
-		text-overflow: ellipsis;
 	}
 
 	.suggest-slot:has(:global(.suggest-btn)) {
@@ -1541,17 +1528,16 @@
 		max-width: 20rem;
 	}
 
-	.period-select {
+	.grades-toolbar :global(.period-select) {
 		width: auto;
 		max-width: 13rem;
 		--select-height: 44px;
 		min-height: 44px;
-		padding: 4px 28px 4px 10px;
 		font-size: 13px;
 	}
 
 	@media (max-width: 639px) {
-		.period-select {
+		.grades-toolbar :global(.period-select) {
 			font-size: 16px;
 		}
 	}

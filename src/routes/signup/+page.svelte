@@ -8,6 +8,7 @@
 		type District
 	} from '$lib/api/auth';
 	import { ApiError } from '$lib/api/client';
+	import Select from '$lib/components/Select.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { evaluatePasswordStrength } from '$lib/auth/passwordStrength';
 	import {
@@ -328,18 +329,13 @@
 						<p class="district-line">{districtLabel(onlyDistrict)}</p>
 					{:else}
 						<label for="signup-district" class="field-label">School district</label>
-						<select
+						<Select
 							id="signup-district"
 							name="district"
-							class="select"
 							bind:value={districtId}
-							required
+							options={districts.map((district) => ({ value: district.id, label: district.name }))}
 							disabled={submitting}
-						>
-							{#each districts as district (district.id)}
-								<option value={district.id}>{district.name}</option>
-							{/each}
-						</select>
+						/>
 					{/if}
 				</div>
 

@@ -4,6 +4,7 @@
 	 * of the current what-if edits, but always with the real grade's check, so a mismatch with
 	 * StudentVUE gives no precise answer (#1).
 	 */
+	import Select from '$lib/components/Select.svelte';
 	import {
 		solveTargetScore,
 		type CalcAssignment,
@@ -147,41 +148,33 @@
 
 			<div class="field wide">
 				<label class="field-label" for={`${uid}-on`}>On</label>
-				<select id={`${uid}-on`} class="select" bind:value={pick}>
-					<option value={NEW}>A new assignment</option>
-					{#if ungraded.length > 0}
-						<optgroup label="Not graded yet">
-							{#each ungraded as a (a.id)}
-								<option value={a.id}>{assignmentTitle(a.name)}</option>
-							{/each}
-						</optgroup>
-					{/if}
-					{#if added.length > 0}
-						<optgroup label="Hypothetical">
-							{#each added as a (a.id)}
-								<option value={a.id}>{assignmentTitle(a.name)}</option>
-							{/each}
-						</optgroup>
-					{/if}
-					{#if graded.length > 0}
-						<optgroup label="Graded">
-							{#each graded as a (a.id)}
-								<option value={a.id}>{assignmentTitle(a.name)}</option>
-							{/each}
-						</optgroup>
-					{/if}
-				</select>
+				<Select
+					id={`${uid}-on`}
+					bind:value={pick}
+					options={[{ value: NEW, label: 'A new assignment' }]}
+					groups={[
+						...(ungraded.length > 0
+							? [{ label: 'Not graded yet', options: ungraded.map((a) => ({ value: a.id, label: assignmentTitle(a.name) })) }]
+							: []),
+						...(added.length > 0
+							? [{ label: 'Hypothetical', options: added.map((a) => ({ value: a.id, label: assignmentTitle(a.name) })) }]
+							: []),
+						...(graded.length > 0
+							? [{ label: 'Graded', options: graded.map((a) => ({ value: a.id, label: assignmentTitle(a.name) })) }]
+							: [])
+					]}
+				/>
 			</div>
 
 			{#if pick === NEW}
 				{#if categories.length > 0}
 					<div class="field wide">
 						<label class="field-label" for={`${uid}-cat`}>Category</label>
-						<select id={`${uid}-cat`} class="select" bind:value={newCategory}>
-							{#each categories as c (c.id)}
-								<option value={c.id}>{c.name}</option>
-							{/each}
-						</select>
+						<Select
+							id={`${uid}-cat`}
+							bind:value={newCategory}
+							options={categories.map((c) => ({ value: c.id, label: c.name }))}
+						/>
 					</div>
 				{/if}
 				<div class="field">
@@ -366,8 +359,7 @@
 	}
 
 	@media (max-width: 639px) {
-		.input,
-		.select {
+		.input {
 			font-size: 16px;
 		}
 	}

@@ -619,116 +619,6 @@ a.link {
 	flex-shrink: 0;
 }
 
-/* Styled native dropdowns (customizable <select>). Desktop with a fine pointer only:
- * phones keep the OS picker, which is better there. The closed control keeps the
- * .input/.select look; only the chevron and the open list are restyled. */
-@media (hover: hover) and (pointer: fine) {
-	@supports (appearance: base-select) {
-		select,
-		select::picker(select) {
-			appearance: base-select;
-		}
-
-		/* Single line of text inside a flex container so the label never wraps out of
-		 * sight and the chevron stays pinned at the end. `:root` outranks page-level
-		 * `.select` padding rules meant for the OS arrow. */
-		:root select.select {
-			display: inline-flex;
-			align-items: center;
-			justify-content: space-between;
-			gap: 8px;
-			height: var(--select-height, 44px);
-			min-height: 0;
-			padding: 0 10px 0 12px;
-			line-height: 20px;
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			cursor: pointer;
-		}
-
-		/* Material Icons "expand_more", centred in a square box so it spins in place. */
-		select::picker-icon {
-			content: '';
-			flex-shrink: 0;
-			margin-inline-start: auto;
-			width: 20px;
-			height: 20px;
-			background-color: var(--color-on-surface-variant);
-			mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 .3 24 24'%3E%3Cpath d='M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z'/%3E%3C/svg%3E")
-				center / contain no-repeat;
-			transition: rotate var(--duration-state) var(--ease-state);
-		}
-
-		select:open::picker-icon {
-			rotate: 180deg;
-		}
-
-		select::picker(select) {
-			line-height: 20px;
-			white-space: normal;
-			margin-block: 6px;
-			padding: 4px;
-			border: 1px solid var(--color-outline-variant);
-			border-radius: var(--radius-lg);
-			background-color: var(--color-popover);
-			color: var(--color-on-surface);
-			box-shadow: var(--shadow-floating);
-			opacity: 0;
-			transform: translateY(-4px) scale(0.98);
-			transform-origin: top center;
-			transition:
-				opacity 150ms var(--ease-state),
-				transform 150ms var(--ease-state),
-				overlay 150ms allow-discrete,
-				display 150ms allow-discrete;
-		}
-
-		select:open::picker(select) {
-			opacity: 1;
-			transform: translateY(0) scale(1);
-		}
-
-		@starting-style {
-			select:open::picker(select) {
-				opacity: 0;
-				transform: translateY(-4px) scale(0.98);
-			}
-		}
-
-		select option {
-			padding: 8px 12px;
-			border-radius: var(--radius-md);
-			cursor: pointer;
-		}
-
-		/* The highlight already marks the selected one. */
-		select option::checkmark {
-			display: none;
-		}
-
-		select option:hover,
-		select option:focus-visible {
-			background-color: var(--color-surface-container-high);
-			outline: none;
-		}
-
-		select option:checked {
-			background-color: var(--color-surface-variant);
-			color: var(--color-on-surface);
-			font-weight: 600;
-		}
-
-		select optgroup > legend,
-		select optgroup {
-			padding: 8px 12px 2px;
-			font-size: 12px;
-			font-weight: 600;
-			color: var(--color-on-surface-variant);
-		}
-	}
-}
-
 /* Reduced motion (DESIGN.md §7): keep opacity fades, drop movement and scale. */
 @media (prefers-reduced-motion: reduce) {
 	*,
@@ -742,15 +632,6 @@ a.link {
 	.btn:active:not(:disabled),
 	.card-interactive:active {
 		transform: none !important;
-	}
-
-	select::picker-icon {
-		transition: none;
-	}
-
-	select::picker(select) {
-		transform: none;
-		transition-property: opacity, overlay, display;
 	}
 
 	.btn,

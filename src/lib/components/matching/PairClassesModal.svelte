@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import Select from '$lib/components/Select.svelte';
 	import { getClassroomStatus } from '$lib/api/classroom';
 	import {
 		getCourseMatching,
@@ -139,10 +140,8 @@
 		if (gc) changeRow('link', sv, gc);
 	}
 
-	function linkClassroomOnly(event: Event, gc: MatchGcCourse) {
-		const select = event.currentTarget as HTMLSelectElement;
-		const sv = unlinkedSv.find((c) => c.id === select.value);
-		select.value = '';
+	function linkClassroomOnly(svId: string, gc: MatchGcCourse) {
+		const sv = unlinkedSv.find((c) => c.id === svId);
 		if (sv) void change('link', sv, gc, gc.id, () => document.getElementById('classroom-only-h'));
 	}
 </script>
@@ -304,17 +303,17 @@
 										<label class="sr-only" for={`pick-${course.id}`}>
 											Classroom class for {course.name}
 										</label>
-										<select
+										<Select
 											id={`pick-${course.id}`}
-											class="select"
 											disabled={busy !== null}
-											bind:value={() => picks[course.id] ?? '', (v) => (picks[course.id] = v)}
-										>
-											<option value="">No Classroom class</option>
-											{#each available as gc (gc.id)}
-												<option value={gc.id}>{gc.name}{gc.room ? ` · Room ${gc.room}` : ''}</option>
-											{/each}
-										</select>
+											placeholder="No Classroom class"
+											value={picks[course.id] ?? ''}
+											options={available.map((gc) => ({
+												value: gc.id,
+												label: `${gc.name}${gc.room ? ` · Room ${gc.room}` : ''}`
+											}))}
+											onchange={(v) => (picks[course.id] = v)}
+										/>
 										<button
 											type="submit"
 											class="btn btn-secondary"
@@ -351,17 +350,18 @@
 								</div>
 							</div>
 							{#if unlinkedSv.length > 0}
-								<select
-									class="select only-select"
-									aria-label={`Link ${gc.name} to StudentVUE class`}
+								<Select
+									class="only-select"
+									ariaLabel={`Link ${gc.name} to StudentVUE class`}
 									disabled={busy !== null}
-									onchange={(e) => linkClassroomOnly(e, gc)}
-								>
-									<option value="">Link to…</option>
-									{#each data ? rankSvForGc(gc.id, unlinkedSv, data) : unlinkedSv as sv (sv.id)}
-										<option value={sv.id}>{sv.name}{sv.period ? ` (P${sv.period})` : ''}</option>
-									{/each}
-								</select>
+									value=""
+									placeholder="Link to…"
+									options={(data ? rankSvForGc(gc.id, unlinkedSv, data) : unlinkedSv).map((sv) => ({
+										value: sv.id,
+										label: `${sv.name}${sv.period ? ` (P${sv.period})` : ''}`
+									}))}
+									onchange={(v) => linkClassroomOnly(v, gc)}
+								/>
 							{/if}
 							{#if failure?.where === gc.id}
 								<div class="alert-error row-error" role="alert">{failure.message}</div>
@@ -524,10 +524,6 @@
 		gap: var(--space-sm);
 	}
 
-	.picker .select {
-		text-overflow: ellipsis;
-	}
-
 	.row-error {
 		grid-column: 1 / -1;
 	}
@@ -581,7 +577,7 @@
 		text-underline-offset: 3px;
 	}
 
-	.only-select {
+	.only :global(.only-select) {
 		width: auto;
 		max-width: 100%;
 		flex: 0 1 220px;

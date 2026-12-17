@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import Select from '$lib/components/Select.svelte';
 	import { getAttendance, type AttendanceResponse } from '$lib/api/studentvue';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -99,18 +100,15 @@
 <div class="att-page">
 	{#if data && data.terms.length > 1}
 		<div class="toolbar">
-			<select
+			<Select
 				id="term"
-				aria-label="Term"
-				class="select term-select"
+				ariaLabel="Term"
+				class="term-select"
 				value={termChoice ?? ''}
+				options={data.terms.map((t) => ({ value: t, label: t }))}
 				disabled={loading}
-				onchange={(e) => load(e.currentTarget.value)}
-			>
-				{#each data.terms as t (t)}
-					<option value={t}>{t}</option>
-				{/each}
-			</select>
+				onchange={(v) => load(v)}
+			/>
 		</div>
 	{/if}
 
@@ -326,11 +324,10 @@
 		gap: var(--space-md);
 	}
 
-	.term-select {
+	.toolbar :global(.term-select) {
 		width: auto;
 		--select-height: 36px;
 		min-height: 36px;
-		padding: 4px 28px 4px 10px;
 		font-size: 13px;
 		font-weight: 500;
 	}

@@ -4,6 +4,7 @@
 	import { fade } from 'svelte/transition';
 	import type { MergedDueItem } from '$lib/api/today';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import Select from '$lib/components/Select.svelte';
 	import { isIgnorableOverdueSv } from '$lib/due/ignored';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -106,17 +107,16 @@
 				{#if classOptions.length > 1}
 					<div class="filter-field">
 						<label for="due-class-filter" class="sr-only">Filter by class</label>
-						<select
+						<Select
 							id="due-class-filter"
-							class="select filter-select"
+							class="filter-select"
 							value={activeClassFilter}
-							onchange={(e) => setClassFilter((e.currentTarget as HTMLSelectElement).value)}
-						>
-							<option value="all">All classes</option>
-							{#each classOptions as option (option.course_id)}
-								<option value={option.course_id}>{option.class_name}</option>
-							{/each}
-						</select>
+							options={[
+								{ value: 'all', label: 'All classes' },
+								...classOptions.map((option) => ({ value: option.course_id, label: option.class_name }))
+							]}
+							onchange={(v) => setClassFilter(v)}
+						/>
 					</div>
 				{/if}
 
@@ -338,15 +338,14 @@
 		flex: 0 1 220px;
 	}
 
-	.filter-select {
+	.filter-field :global(.filter-select) {
 		min-height: 44px;
 	}
 
 	@media (min-width: 768px) {
-		.filter-select {
+		.filter-field :global(.filter-select) {
 			--select-height: 38px;
 			min-height: 38px;
-			padding-block: 6px;
 		}
 	}
 

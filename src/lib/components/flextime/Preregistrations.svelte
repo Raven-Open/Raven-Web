@@ -8,6 +8,7 @@
 		type MingaPreregistration
 	} from '$lib/api/minga';
 	import CardMenu from '$lib/components/CardMenu.svelte';
+	import Select from '$lib/components/Select.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import {
 		PREREG_DAYS,
@@ -262,12 +263,15 @@
 
 			<div class="field">
 				<label class="field-label" for="prereg-backup">Backup (optional)</label>
-				<select id="prereg-backup" class="select" bind:value={backup} disabled={!first}>
-					<option value="">No backup</option>
-					{#each options.filter((o) => String(o.activity_id) !== first) as o (o.activity_id)}
-						<option value={String(o.activity_id)}>{o.name}{o.teacher ? ` · ${o.teacher}` : ''}</option>
-					{/each}
-				</select>
+				<Select
+					id="prereg-backup"
+					bind:value={backup}
+					placeholder="No backup"
+					options={options
+						.filter((o) => String(o.activity_id) !== first)
+						.map((o) => ({ value: String(o.activity_id), label: `${o.name}${o.teacher ? ` · ${o.teacher}` : ''}` }))}
+					disabled={!first}
+				/>
 				<p class="field-hint form-note">Spots go first come, first served.</p>
 			</div>
 
