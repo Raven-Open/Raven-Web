@@ -1,8 +1,10 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { fade } from 'svelte/transition';
 	import { page } from '$app/state';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import NumberFlow, { NumberFlowGroup } from '@number-flow/svelte';
+	import { fadeDuration } from '$lib/ui/motion';
 	import { GRADE_OPACITY_TIMING, GRADE_SPIN_TIMING, GRADE_TRANSFORM_TIMING } from '$lib/ui/numberFlow';
 	import { clearBackRestore, markBackRestore, saveScroll } from '$lib/navigation/restore';
 	import { resolveClassColorVar } from '$lib/styles/classColors';
@@ -562,6 +564,20 @@
 					{@const pg = uiStore.pinnedGrade}
 					<div class="pinned-grade" role="group" aria-label="Class grade">
 						<span class="pinned-dot" style:background-color={pg.accent} aria-hidden="true"></span>
+						{#if pg.uncertain}
+							<span
+								class="pinned-warn"
+								role="img"
+								title={pg.uncertainNotice ?? undefined}
+								aria-label={pg.uncertainNotice ?? "StudentVUE's calculation differs from Raven's"}
+								transition:fade={{ duration: fadeDuration(180) }}
+							>
+								<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<circle cx="12" cy="12" r="9" />
+									<path d="M12 8v5M12 16.5v.01" />
+								</svg>
+							</span>
+						{/if}
 						<NumberFlowGroup>
 							<span class="pinned-val tabular-nums">
 								<GradeValue value={`${pg.letter} ${pg.percent}`.trim()} ariaLabel="Reveal grade">
@@ -1316,6 +1332,13 @@
 			width: 10px;
 			height: 10px;
 			border-radius: var(--radius-full);
+		}
+
+		.pinned-warn {
+			display: inline-flex;
+			align-items: center;
+			flex-shrink: 0;
+			color: var(--color-warn);
 		}
 
 		.pinned-delta {

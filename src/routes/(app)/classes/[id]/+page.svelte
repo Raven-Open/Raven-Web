@@ -467,10 +467,11 @@
 	const addedIds = $derived(new Set(activeAdditions.map((a) => a.id)));
 	const notice = $derived(mismatchNotice(whatIf.check, whatIf.uncertain));
 	const canWhatIf = $derived((data?.assignments.length ?? 0) > 0 || (data?.categories.length ?? 0) > 0);
-	/** Unrounded real percent for hypothetical 3-decimal display (never contradicts StudentVUE when uncertain). */
+	/** Raven's own unrounded baseline percent & letter for Hypothetical mode (falls back to StudentVUE only if uncomputable). */
 	const hypoRealPercent = $derived(
-		!whatIf.uncertain && whatIf.real.rawPercent !== null ? whatIf.real.rawPercent : official.percent
+		whatIf.real.rawPercent ?? whatIf.real.percent ?? official.percent
 	);
+	const hypoRealLetter = $derived(whatIf.real.letter ?? official.mark);
 	const hypoPercent = $derived(whatIf.hypothetical.rawPercent ?? whatIf.hypothetical.percent);
 	const rawDelta = $derived(
 		whatIf.changed && whatIf.hypothetical.rawPercent !== null && whatIf.real.rawPercent !== null
@@ -587,7 +588,9 @@
 	function toggleHypo() {
 		hypoOn = !hypoOn;
 		announcement = hypoOn
-			? 'Hypothetical mode on. Your real grades are not changed.'
+			? whatIf.uncertain
+				? 'Hypothetical mode on. Showing Raven’s estimate; StudentVUE’s calculation differs.'
+				: 'Hypothetical mode on. Your real grades are not changed.'
 			: 'Hypothetical mode off. Showing your StudentVUE grades.';
 	}
 
@@ -752,16 +755,19 @@
 		}
 		const hypoChanged = hypoOn && whatIf.changed;
 		const hypoTargetPct = hypoChanged ? hypoPercent : hypoRealPercent;
-		const hypoTargetMark = hypoChanged ? whatIf.hypothetical.letter : official.mark;
+		const hypoTargetMark = hypoChanged ? whatIf.hypothetical.letter : hypoRealLetter;
 		const parts = splitGradePrecision(official.percent, hypoTargetPct, official.mark, hypoTargetMark, hypoOn);
 		const displayPct = hypoOn ? (hypoTargetPct ?? official.percent) : official.percent;
+		const displayMark = hypoOn ? hypoTargetMark : official.mark;
 		const delta = hypoChanged && rawDelta !== null ? rawDelta : null;
 		const hasPercent = parts.suffix.startsWith('%');
 		uiStore.pinnedGrade = {
-			letter: (hypoChanged ? whatIf.hypothetical.letter : official.mark) ?? '',
+			letter: displayMark ?? '',
 			percent: hasPercent ? `${parts.head}${parts.expanded ? parts.extra : ''}%` : '',
 			percentValue: hasPercent && typeof displayPct === 'number' && Number.isFinite(displayPct) ? displayPct : null,
 			hypoPrecision: hypoOn,
+			uncertain: hypoOn && whatIf.uncertain,
+			uncertainNotice: notice,
 			delta: delta !== null ? deltaText(delta, 3) : null,
 			deltaValue: delta,
 			deltaSign: delta !== null && delta > 0.0005 ? 'up' : delta !== null && delta < -0.0005 ? 'down' : 'flat',
@@ -978,12 +984,13 @@
 	{@const accent = resolveClassColorVar(courseId, data.class_name, privacyStore.classColors)}
 	{@const hypoChanged = hypoOn && whatIf.changed && hypoPercent !== null}
 	{@const heroTargetPct = hypoOn ? (hypoChanged ? hypoPercent : hypoRealPercent) : official.percent}
-	{@const heroLetter = ((hypoChanged ? whatIf.hypothetical.letter : official.mark) ?? '').trim()}
+	{@const heroTargetMark = hypoOn ? (hypoChanged ? whatIf.hypothetical.letter : hypoRealLetter) : official.mark}
+	{@const heroLetter = (heroTargetMark ?? '').trim()}
 	{@const heroParts = splitGradePrecision(
 		official.percent,
 		hypoChanged ? hypoPercent : hypoRealPercent,
 		official.mark,
-		hypoChanged ? whatIf.hypothetical.letter : official.mark,
+		hypoChanged ? whatIf.hypothetical.letter : hypoRealLetter,
 		hypoOn
 	)}
 	{@const headDelta = hypoOn && whatIf.changed ? deltaText(rawDelta, 3) : null}
@@ -1005,6 +1012,20 @@
 				{#key pulseKey}
 					<span class="head-pulse" class:run={pulseKey > 0} aria-hidden="true"></span>
 				{/key}
+				{#if hypoOn && whatIf.uncertain}
+					<span
+						class="hypo-warn"
+						role="img"
+						title={notice ?? undefined}
+						aria-label={notice ?? "StudentVUE's calculation differs from Raven's"}
+						transition:fade={{ duration: fadeDuration(180) }}
+					>
+						<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<circle cx="12" cy="12" r="9" />
+							<path d="M12 8v5M12 16.5v.01" />
+						</svg>
+					</span>
+				{/if}
 				<NumberFlowGroup>
 					<GradeValue value={heroParts.text} ariaLabel="Reveal grade" class="overall-val tabular-nums">
 						{#if typeof heroTargetPct === 'number' && Number.isFinite(heroTargetPct)}
@@ -1299,9 +1320,16 @@
 	.overall-inline {
 		position: relative;
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		gap: var(--space-sm);
 		flex-shrink: 0;
+	}
+
+	.hypo-warn {
+		display: inline-flex;
+		align-items: center;
+		flex-shrink: 0;
+		color: var(--color-warn);
 	}
 
 	.head-pulse {
