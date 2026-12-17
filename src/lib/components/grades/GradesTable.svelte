@@ -1778,16 +1778,19 @@
 	/* Title and hypothetical chips share one line (wrapping only when narrow). */
 	.name-main {
 		display: flex;
+		flex: 1 1 auto;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-xs) var(--space-sm);
 		min-width: 0;
 	}
 
+	/* Pushed to the far side of the name cell (beside the chevron), not against the title. */
 	.toggles {
 		display: inline-flex;
 		flex-wrap: wrap;
 		gap: var(--space-xs);
+		margin-left: auto;
 	}
 
 	/* Compact beside the name, so they never make the row taller. */
