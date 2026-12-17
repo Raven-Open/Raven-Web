@@ -209,7 +209,7 @@
 							<EmptyState message={projected.summary} />
 						{:else if !projected.isClear}
 							<div class="summary type-body">
-								<span>{projected.summary}</span>
+								<span class="summary-text">{projected.summary}</span>
 								<a class="all" href="/classes/due" data-sveltekit-preload-data="hover" data-sveltekit-preload-code="viewport">See all due</a>
 							</div>
 							<TodayDueList
@@ -453,13 +453,20 @@
 		font-variant-numeric: tabular-nums;
 	}
 
+	.summary-text {
+		min-width: 0;
+	}
+
 	.all {
 		display: inline-flex;
 		align-items: center;
 		min-height: 44px;
+		flex-shrink: 0;
 		color: var(--color-primary);
 		font-weight: 600;
 		text-decoration: none;
+		/* Keeps its full width; the summary wraps instead. */
+		white-space: nowrap;
 	}
 
 	.all:hover {
