@@ -112,19 +112,17 @@
 		overflow-wrap: anywhere;
 	}
 
+	/* Sits directly in the Grade card: no box of its own (no card in a card). */
 	.detail {
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
 		justify-content: space-between;
-		gap: var(--space-sm);
+		gap: var(--space-md);
 		min-width: 0;
-		padding: var(--space-compact) var(--space-md);
-		border: 1px solid var(--color-outline-variant);
-		border-radius: var(--radius-lg);
-		background-color: var(--color-card);
 	}
 
 	.text {
+		flex: 1 1 auto;
 		min-width: 0;
 		overflow-wrap: anywhere;
 	}
@@ -142,6 +140,8 @@
 		font-weight: 600;
 		line-height: 28px;
 		color: var(--color-on-surface);
+		/* "10 / 10 · 100%" never splits across lines. */
+		white-space: nowrap;
 	}
 
 	.big.ungraded {
@@ -157,11 +157,14 @@
 	.unlink {
 		flex-shrink: 0;
 		min-height: 44px;
+		/* Lines the button up with the score line. */
+		margin-top: -8px;
 	}
 
 	@media (min-width: 768px) {
 		.unlink {
 			min-height: 36px;
+			margin-top: -4px;
 		}
 	}
 </style>
