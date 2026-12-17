@@ -221,14 +221,14 @@
 										<span class="day-count type-label-md muted">
 											{day.hasAllPeriods ? 'All periods' : `${day.periodCount} periods`}
 										</span>
+										<svg class="day-chevron" class:open={expanded} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+											<path d="M6 9l6 6 6-6" />
+										</svg>
 										<span class="day-codes">
 											{#each day.codeCounts as cc (cc.code)}
 												<span class={['att-pill', toneOf(cc.code) === 'absent' && 'att-pill-solid']}>{cc.count > 1 ? `${cc.count} ` : ''}{cc.code}</span>
 											{/each}
 										</span>
-										<svg class="day-chevron" class:open={expanded} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-											<path d="M6 9l6 6 6-6" />
-										</svg>
 									</button>
 									<div class="day-panel" class:open={expanded} id={panelId} inert={!expanded || undefined}>
 										<ul class="day-records">
@@ -250,10 +250,7 @@
 															<span class="record-reason">{r.reason}</span>
 														{/if}
 													</div>
-													<span class="day-record-end">
-														<span class={['att-pill', tone === 'absent' && 'att-pill-solid']}>{r.code}</span>
-														<span class="day-chevron-spacer" aria-hidden="true"></span>
-													</span>
+													<span class={['att-pill', tone === 'absent' && 'att-pill-solid']}>{r.code}</span>
 												</li>
 											{/each}
 										</ul>
@@ -281,10 +278,7 @@
 											{/if}
 										</div>
 									</div>
-									<span class="day-record-end">
-										<span class={['att-pill', tone === 'absent' && 'att-pill-solid']}>{r.code}</span>
-										<span class="day-chevron-spacer" aria-hidden="true"></span>
-									</span>
+									<span class={['att-pill', tone === 'absent' && 'att-pill-solid']}>{r.code}</span>
 								</li>
 							{/if}
 						{/each}
@@ -558,26 +552,14 @@
 		flex-wrap: wrap;
 		justify-content: flex-end;
 		gap: 4px;
-		margin-left: auto;
 		flex-shrink: 0;
 	}
 
 	.day-chevron {
+		margin-left: auto;
 		flex-shrink: 0;
 		color: var(--color-on-surface-variant);
 		transition: transform var(--duration-state) var(--ease-state);
-	}
-
-	.day-chevron-spacer {
-		width: 18px;
-		flex-shrink: 0;
-	}
-
-	.day-record-end {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-sm);
-		flex-shrink: 0;
 	}
 
 	.day-chevron.open {
