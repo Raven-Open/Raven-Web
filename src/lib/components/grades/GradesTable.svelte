@@ -526,7 +526,7 @@
 
 	// ---- Add a hypothetical assignment ----
 
-	let adding = $state(false);
+	let adding = $state<false | 'top' | 'bottom'>(false);
 	let newName = $state('');
 	let newCategory = $state('');
 	let newEarned = $state('');
@@ -538,21 +538,26 @@
 		if (!data.categories.some((c) => c.id === newCategory)) newCategory = data.categories[0]?.id ?? '';
 	});
 
-	async function startAdding() {
-		adding = true;
+	$effect(() => {
+		if (!hypoOn && adding) adding = false;
+	});
+
+	async function startAdding(where: 'top' | 'bottom' = 'bottom') {
+		adding = where;
 		addError = null;
 		await tick();
 		document.getElementById(`${uid}-new-name`)?.focus();
 	}
 
 	function stopAdding() {
+		const from = adding;
 		adding = false;
 		addError = null;
 		newName = '';
 		newEarned = '';
 		newPossible = '';
 		newExtra = false;
-		void tick().then(() => document.getElementById(`${uid}-add`)?.focus());
+		void tick().then(() => document.getElementById(from === 'top' ? `${uid}-add-top` : `${uid}-add`)?.focus());
 	}
 
 	function submitAdd(event: SubmitEvent) {
@@ -701,10 +706,93 @@
 <section bind:this={asgSurfaceEl} class="surface" aria-labelledby="asg-h">
 	<header class="section-head">
 		<h2 id="asg-h" class="section-title type-subtitle" tabindex="-1">Assignments</h2>
-		{#if hasActiveFilters}
-			<span class="type-label-md muted tabular-nums" role="status">{visibleRows.length} of {rows.length}</span>
+		{#if hasActiveFilters || hypoOn}
+			<div class="section-head-actions">
+				{#if hasActiveFilters}
+					<span class="type-label-md muted tabular-nums" role="status">{visibleRows.length} of {rows.length}</span>
+				{/if}
+				{#if hypoOn}
+					<button
+						type="button"
+						id={`${uid}-add-top`}
+						class="btn btn-ghost btn-sm head-add-btn"
+						aria-label="Add hypothetical assignment"
+						aria-expanded={adding === 'top'}
+						onclick={() => (adding === 'top' ? stopAdding() : startAdding('top'))}
+					>
+						<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+							<path d="M12 5v14M5 12h14" />
+						</svg>
+					</button>
+				{/if}
+			</div>
 		{/if}
 	</header>
+
+	{#snippet addForm()}
+		<form class="add-form" onsubmit={submitAdd} aria-labelledby={`${uid}-add-h`} novalidate>
+			<h3 id={`${uid}-add-h`} class="sr-only">Add hypothetical assignment</h3>
+			<div class="add-grid">
+				<div class="field full">
+					<label class="field-label" for={`${uid}-new-name`}>Name</label>
+					<input id={`${uid}-new-name`} class="input" type="text" placeholder="Final exam" bind:value={newName} />
+				</div>
+				{#if data.categories.length > 0}
+					<div class="field full">
+						<label class="field-label" for={`${uid}-new-cat`}>Category</label>
+						<select id={`${uid}-new-cat`} class="select" bind:value={newCategory}>
+							{#each data.categories as c (c.id)}
+								<option value={c.id}>{c.name}</option>
+							{/each}
+						</select>
+					</div>
+				{/if}
+				<div class="field">
+					<label class="field-label" for={`${uid}-new-earned`}>Earned</label>
+					<input
+						id={`${uid}-new-earned`}
+						class="input tabular-nums"
+						type="text"
+						inputmode="text"
+						autocomplete="off"
+						aria-invalid={addError ? 'true' : undefined}
+						aria-describedby={addError ? `${uid}-add-err` : undefined}
+						bind:value={newEarned}
+					/>
+				</div>
+				<div class="field">
+					<label class="field-label" for={`${uid}-new-possible`}>Possible</label>
+					<input
+						id={`${uid}-new-possible`}
+						class="input tabular-nums"
+						type="text"
+						inputmode="decimal"
+						autocomplete="off"
+						aria-invalid={addError ? 'true' : undefined}
+						aria-describedby={addError ? `${uid}-add-err` : undefined}
+						bind:value={newPossible}
+					/>
+				</div>
+			</div>
+			<label class="check-row">
+				<input type="checkbox" bind:checked={newExtra} />
+				<span>Extra credit</span>
+			</label>
+			{#if addError}
+				<p id={`${uid}-add-err`} class="field-error type-body-sm" role="alert">{addError}</p>
+			{/if}
+			<div class="add-actions">
+				<button type="submit" class="btn btn-primary btn-sm">Add assignment</button>
+				<button type="button" class="btn btn-ghost btn-sm" onclick={stopAdding}>Cancel</button>
+			</div>
+		</form>
+	{/snippet}
+
+	{#if hypoOn && adding === 'top'}
+		<div class="add" transition:slide={{ duration: flipDuration(260), easing: cubicOut }}>
+			{@render addForm()}
+		</div>
+	{/if}
 
 	{#if rows.length === 0 && !adding}
 		<p class="empty type-body muted">No assignments this grading period yet.</p>
@@ -1083,65 +1171,10 @@
 
 	{#if hypoOn}
 	<div class="add" transition:slide={{ duration: flipDuration(260), easing: cubicOut }}>
-		{#if adding}
-			<form class="add-form" onsubmit={submitAdd} aria-labelledby={`${uid}-add-h`} novalidate>
-				<h3 id={`${uid}-add-h`} class="sr-only">Add hypothetical assignment</h3>
-				<div class="add-grid">
-					<div class="field full">
-						<label class="field-label" for={`${uid}-new-name`}>Name</label>
-						<input id={`${uid}-new-name`} class="input" type="text" placeholder="Final exam" bind:value={newName} />
-					</div>
-					{#if data.categories.length > 0}
-						<div class="field full">
-							<label class="field-label" for={`${uid}-new-cat`}>Category</label>
-							<select id={`${uid}-new-cat`} class="select" bind:value={newCategory}>
-								{#each data.categories as c (c.id)}
-									<option value={c.id}>{c.name}</option>
-								{/each}
-							</select>
-						</div>
-					{/if}
-					<div class="field">
-						<label class="field-label" for={`${uid}-new-earned`}>Earned</label>
-						<input
-							id={`${uid}-new-earned`}
-							class="input tabular-nums"
-							type="text"
-							inputmode="text"
-							autocomplete="off"
-							aria-invalid={addError ? 'true' : undefined}
-							aria-describedby={addError ? `${uid}-add-err` : undefined}
-							bind:value={newEarned}
-						/>
-					</div>
-					<div class="field">
-						<label class="field-label" for={`${uid}-new-possible`}>Possible</label>
-						<input
-							id={`${uid}-new-possible`}
-							class="input tabular-nums"
-							type="text"
-							inputmode="decimal"
-							autocomplete="off"
-							aria-invalid={addError ? 'true' : undefined}
-							aria-describedby={addError ? `${uid}-add-err` : undefined}
-							bind:value={newPossible}
-						/>
-					</div>
-				</div>
-				<label class="check-row">
-					<input type="checkbox" bind:checked={newExtra} />
-					<span>Extra credit</span>
-				</label>
-				{#if addError}
-					<p id={`${uid}-add-err`} class="field-error type-body-sm" role="alert">{addError}</p>
-				{/if}
-				<div class="add-actions">
-					<button type="submit" class="btn btn-primary btn-sm">Add assignment</button>
-					<button type="button" class="btn btn-ghost btn-sm" onclick={stopAdding}>Cancel</button>
-				</div>
-			</form>
+		{#if adding === 'bottom'}
+			{@render addForm()}
 		{:else}
-			<button type="button" id={`${uid}-add`} class="btn btn-ghost btn-sm add-btn" onclick={startAdding}>
+			<button type="button" id={`${uid}-add`} class="btn btn-ghost btn-sm add-btn" onclick={() => startAdding('bottom')}>
 				<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
 					<path d="M12 5v14M5 12h14" />
 				</svg>
@@ -1165,6 +1198,19 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-sm);
+	}
+
+	.section-head-actions {
+		display: flex;
+		align-items: center;
+		gap: var(--space-sm);
+	}
+
+	.head-add-btn {
+		min-width: 44px;
+		min-height: 44px;
+		padding: 0;
+		margin: -6px calc(var(--space-compact) * -1) -6px 0;
 	}
 
 	.section-title,

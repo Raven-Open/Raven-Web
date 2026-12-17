@@ -1045,17 +1045,19 @@
 							<span class="sr-only">{whatIfLabel(whatIf.uncertain)} change</span>
 							<GradeValue value={headDelta} ariaLabel="Reveal what-if change">
 								{#if rawDelta !== null && Number.isFinite(rawDelta)}
-									<NumberFlow
-										value={rawDelta / 100}
-										format={{
-											style: 'percent',
-											signDisplay: 'exceptZero',
-											maximumFractionDigits: 3
-										}}
-										spinTiming={GRADE_SPIN_TIMING}
-										transformTiming={GRADE_TRANSFORM_TIMING}
-										opacityTiming={GRADE_OPACITY_TIMING}
-									/>
+									{#key headSign}
+										<NumberFlow
+											value={rawDelta / 100}
+											format={{
+												style: 'percent',
+												signDisplay: 'exceptZero',
+												maximumFractionDigits: 3
+											}}
+											spinTiming={GRADE_SPIN_TIMING}
+											transformTiming={GRADE_TRANSFORM_TIMING}
+											opacityTiming={GRADE_OPACITY_TIMING}
+										/>
+									{/key}
 								{:else}
 									{headDelta}
 								{/if}

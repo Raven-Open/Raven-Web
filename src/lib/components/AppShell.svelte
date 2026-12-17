@@ -595,17 +595,19 @@
 								<span class="pinned-delta tabular-nums {pg.deltaSign}">
 									<GradeValue value={pg.delta} ariaLabel="Reveal what-if change">
 										{#if pg.deltaValue !== null && pg.deltaValue !== undefined && Number.isFinite(pg.deltaValue)}
-											<NumberFlow
-												value={pg.deltaValue / 100}
-												format={{
-													style: 'percent',
-													signDisplay: 'exceptZero',
-													maximumFractionDigits: 3
-												}}
-												spinTiming={GRADE_SPIN_TIMING}
-												transformTiming={GRADE_TRANSFORM_TIMING}
-												opacityTiming={GRADE_OPACITY_TIMING}
-											/>
+											{#key pg.deltaSign}
+												<NumberFlow
+													value={pg.deltaValue / 100}
+													format={{
+														style: 'percent',
+														signDisplay: 'exceptZero',
+														maximumFractionDigits: 3
+													}}
+													spinTiming={GRADE_SPIN_TIMING}
+													transformTiming={GRADE_TRANSFORM_TIMING}
+													opacityTiming={GRADE_OPACITY_TIMING}
+												/>
+											{/key}
 										{:else}
 											{pg.delta}
 										{/if}
