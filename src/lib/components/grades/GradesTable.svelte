@@ -1795,11 +1795,9 @@
 		margin-left: auto;
 	}
 
-	/* Compact beside the name, so they never make the row taller. */
-	.toggles .chip {
-		min-height: 28px;
-		padding: 0 10px;
-		font-size: 12px;
+	/* Added rows: right after the Hypothetical badge, not pushed to the far side. */
+	.badges .toggles {
+		margin-left: 0;
 	}
 
 	.field-error {
