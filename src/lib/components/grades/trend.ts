@@ -248,3 +248,52 @@ export function buildGradeTrend(input: GradeTrendInput): GradeTrendSeries {
 		uncertain
 	};
 }
+
+export interface ImpactOptions {
+	isWeightingOn: boolean;
+	roundingOn: boolean;
+	roundingPlaces: number;
+}
+
+/**
+ * How much each graded assignment moved the class grade, in percentage points:
+ * the grade with every assignment up to and including it (by due date) minus the
+ * grade just before it. Works on edited assignments, so it follows hypothetical
+ * changes. Undated assignments (hypothetical additions) count as the newest, in
+ * the order given. The first graded assignment has no previous grade, so it gets
+ * no entry; nor do ungraded, excused or not-for-grading ones.
+ */
+export function assignmentImpacts(
+	categories: readonly CalcCategory[],
+	assignments: readonly CalcAssignment[],
+	options: ImpactOptions
+): Map<string, number> {
+	const graded = assignments
+		.map((a, index) => ({ a, index, date: normalizeTrendDate(a.dueDate) }))
+		.filter(
+			({ a }) =>
+				a.isForGrading &&
+				!a.isExcused &&
+				((typeof a.pointsEarned === 'number' && Number.isFinite(a.pointsEarned)) || a.isMissing)
+		)
+		.sort((x, y) => {
+			if (x.date && y.date) return x.date.localeCompare(y.date) || compareGradebookIds(x.a.id, y.a.id);
+			if (x.date) return -1;
+			if (y.date) return 1;
+			return x.index - y.index;
+		});
+
+	// Rounding off: the change of one assignment is often smaller than a rounding step.
+	const calcOptions = { ...options, roundingOn: false };
+	const out = new Map<string, number>();
+	const cumulative: CalcAssignment[] = [];
+	let previous: number | null = null;
+	for (const { a } of graded) {
+		cumulative.push(a);
+		const percent = calculateGrade([...categories], cumulative, calcOptions).rawPercent;
+		if (percent === null || !Number.isFinite(percent)) continue;
+		if (previous !== null) out.set(a.id, percent - previous);
+		previous = percent;
+	}
+	return out;
+}

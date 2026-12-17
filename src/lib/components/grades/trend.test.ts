@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { CalcAssignment } from '../../grades/calcs.ts';
 import {
+	assignmentImpacts,
 	buildGradeTrend,
 	normalizeTrendDate,
 	type TrendAssignmentInput,
@@ -295,4 +297,45 @@ test('buildGradeTrend applies category drop_scores dynamically as dates progress
 	assert.equal(series.points[0].percent, 100);
 	assert.equal(series.points[1].date, '2026-09-10');
 	assert.equal(series.points[1].percent, 90);
+});
+
+function calc(id: string, earned: number | null, possible: number, dueDate: string | null): CalcAssignment {
+	return {
+		id,
+		name: id,
+		categoryId: 'hw',
+		pointsEarned: earned,
+		pointsPossible: possible,
+		isMissing: false,
+		isExcused: false,
+		isForGrading: true,
+		isExtraCredit: false,
+		weight: null,
+		penaltyPct: null,
+		dueDate
+	};
+}
+
+const impactOptions = { isWeightingOn: false, roundingOn: true, roundingPlaces: 0 };
+const hw = [{ id: 'hw', name: 'HW', weight: 100, dropScores: 0 }];
+
+test('assignmentImpacts: change from the grade before each assignment, by due date', () => {
+	const impacts = assignmentImpacts(
+		hw,
+		[calc('b', 5, 10, '2026-12-02'), calc('a', 10, 10, '2026-12-01'), calc('c', 10, 10, '2026-12-03')],
+		impactOptions
+	);
+	assert.equal(impacts.has('a'), false);
+	assert.ok(Math.abs((impacts.get('b') ?? 0) - (75 - 100)) < 1e-9);
+	assert.ok(Math.abs((impacts.get('c') ?? 0) - (25 / 30 * 100 - 75)) < 1e-9);
+});
+
+test('assignmentImpacts: ungraded items are skipped and undated ones count as newest', () => {
+	const impacts = assignmentImpacts(
+		hw,
+		[calc('added', 0, 10, null), calc('a', 10, 10, '2026-12-01'), calc('todo', null, 10, '2026-12-05')],
+		impactOptions
+	);
+	assert.equal(impacts.has('todo'), false);
+	assert.ok(Math.abs((impacts.get('added') ?? 0) - (50 - 100)) < 1e-9);
 });

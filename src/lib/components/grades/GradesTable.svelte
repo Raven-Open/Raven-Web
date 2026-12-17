@@ -28,9 +28,10 @@
 		type HypotheticalEdit,
 		type WhatIfResult
 	} from '$lib/grades/calcs';
-	import { assignmentTitle, formatDate, formatPercent, formatPoints } from '$lib/format';
+	import { assignmentTitle, formatDate, formatDelta, formatPercent, formatPoints } from '$lib/format';
 	import { readCategoriesCollapsed, writeCategoriesCollapsed } from './categoriesCollapse';
 	import { dropRuleText, parseScoreInput, type GradeFilter } from './helpers';
+	import { assignmentImpacts } from './trend';
 	import { isEffectiveTest, toSchoolDateKey } from '$lib/components/today/weekAhead';
 
 	interface Props {
@@ -98,6 +99,25 @@
 	const changed = $derived(whatIf.changed);
 	const live = $derived(changed ? whatIf.hypothetical : whatIf.real);
 	const current = $derived(applyHypothetical(base, edits, additions));
+
+	/** Per-assignment change to the class grade, with hypothetical edits applied. */
+	const impacts = $derived(
+		assignmentImpacts(
+			data.categories.map((c) => ({ id: c.id, name: c.name, weight: c.weight, dropScores: c.drop_scores })),
+			current,
+			{
+				isWeightingOn: data.is_weighting_on,
+				roundingOn: data.percentage_rounding_on,
+				roundingPlaces: data.percentage_rounding_places
+			}
+		)
+	);
+
+	/** Badge rows that appear after the row (Classroom links arrive later) grow in instead of jumping. */
+	function growIn(node: Element) {
+		const s = slide(node, { duration: flipDuration(200), easing: cubicOut });
+		return { ...s, css: (t: number, u: number) => `${s.css?.(t, u) ?? ''};opacity:${t};` };
+	}
 
 	interface Row {
 		id: string;
@@ -588,6 +608,28 @@
 	}
 </script>
 
+<!-- How much this assignment moved the class grade from the one before it; follows hypothetical edits. -->
+{#snippet impactValue(impact: number | null, title: string)}
+	{#if impact !== null && Math.abs(impact) >= 0.005}
+		<span class="impact tabular-nums" class:up={impact > 0} class:down={impact < 0}>
+			<GradeValue value={`${formatDelta(impact, 2)}%`} ariaLabel={`Reveal grade change for ${title}`}>
+				{#if hypoOn}
+					<NumberFlow
+						value={impact / 100}
+						format={{ style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2 }}
+						spinTiming={CELL_SPIN_TIMING}
+						transformTiming={GRADE_TRANSFORM_TIMING}
+						opacityTiming={GRADE_OPACITY_TIMING}
+					/>
+				{:else}
+					{formatDelta(impact, 2)}%
+				{/if}
+			</GradeValue>
+			<span class="sr-only"> change to class grade</span>
+		</span>
+	{/if}
+{/snippet}
+
 {#if data.is_weighting_on && categoryRows.length > 0}
 	<section class="surface" aria-labelledby={`${uid}-cats`}>
 		<button
@@ -823,6 +865,7 @@
 					{@const expandable = r.sv !== null}
 					{@const isExpanded = expandable && expandedId === r.id}
 					{@const linkedItems = classroomLinks.get(r.id) ?? []}
+					{@const impact = impacts.get(r.id) ?? null}
 					{@const tName = r.sv ? itemTitleTransitionName('sv', r.sv.gradebook_id) : null}
 					<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_element_interactions -->
 					<tr
@@ -874,7 +917,7 @@
 								</span>
 							{/if}
 							{#if r.added || r.calc.isMissing || r.sv?.is_late || r.calc.isExcused || isDropped(r) || r.calc.isExtraCredit || !r.calc.isForGrading || linkedItems.length > 0}
-								<span class="badges">
+								<span class="badges" in:growIn>
 									{#if r.added}<span class="badge badge-primary">Hypothetical</span>{/if}
 									{#if r.calc.isMissing}<span class="badge badge-error">Missing</span>{/if}
 									{#if r.sv?.is_late}<span class="badge">Late{r.sv.penalty_pct ? ` −${formatPoints(r.sv.penalty_pct)}%` : ''}</span>{/if}
@@ -884,6 +927,7 @@
 									{#if !r.calc.isForGrading}<span class="badge">Not for grading</span>{/if}
 									{#each linkedItems as link (`${link.gc_course_id}/${link.gc_coursework_id}`)}
 										<a
+											in:fade={{ duration: fadeDuration(160) }}
 											class="classroom-link"
 											href={`/classes/${encodeURIComponent(link.gc_course_id)}/assignments/${encodeURIComponent(link.gc_coursework_id)}`}
 										>
@@ -969,6 +1013,7 @@
 											</button>
 										{/if}
 									</div>
+									{@render impactValue(impact, title)}
 									{#if r.edited}
 										<span class="real-score muted">
 											Real <GradeValue value={realScore(r)} ariaLabel={`Reveal real score for ${title}`} />
@@ -997,13 +1042,16 @@
 								</div>
 							{:else}
 								<span class="score-stack">
-									<GradeValue
-										value={score}
-										ariaLabel={`Reveal score for ${title}`}
-										class={['score', r.calc.isMissing && 'score-missing', isDropped(r) && 'score-dropped']
-											.filter(Boolean)
-											.join(' ')}
-									/>
+									<span class="score-line">
+										{@render impactValue(impact, title)}
+										<GradeValue
+											value={score}
+											ariaLabel={`Reveal score for ${title}`}
+											class={['score', r.calc.isMissing && 'score-missing', isDropped(r) && 'score-dropped']
+												.filter(Boolean)
+												.join(' ')}
+										/>
+									</span>
 									{#if pct}
 										<span class="pct-inline muted">
 											<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`}>
@@ -1673,6 +1721,28 @@
 		flex-direction: column;
 		align-items: flex-end;
 		gap: 2px;
+	}
+
+	.score-line {
+		display: inline-flex;
+		align-items: baseline;
+		gap: var(--space-sm);
+	}
+
+	/* Low-saturation grade change: text only, no pill, so it never outweighs the score. */
+	.impact {
+		font-size: 12px;
+		font-weight: 500;
+		line-height: 1.3;
+		white-space: nowrap;
+	}
+
+	.impact.up {
+		color: var(--color-delta-up);
+	}
+
+	.impact.down {
+		color: var(--color-delta-down);
 	}
 
 	.score-stack :global(.score) {
