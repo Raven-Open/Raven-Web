@@ -118,6 +118,10 @@ export interface AttendanceSummary {
 	tardies: number;
 	/** `null` when the portal calendar isn't summarized for this view. */
 	days_present: number | null;
+	/** Class meetings attended, and attended + missed; `null` until a sync has stored them. */
+	classes_present?: number | null;
+	classes_total?: number | null;
+	/** Share of class meetings attended. */
 	attendance_rate: number | null;
 }
 

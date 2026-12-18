@@ -166,8 +166,8 @@
 				<li class="card stat">
 					<span class="stat-label">Present</span>
 					<span class="stat-value tabular-nums">{formatPercent(data.summary.attendance_rate, 1)}</span>
-					{#if data.summary.days_present !== null}
-						<span class="stat-sub tabular-nums">{data.summary.days_present} days</span>
+					{#if data.summary.classes_present != null && data.summary.classes_total != null}
+						<span class="stat-sub tabular-nums">{data.summary.classes_present} of {data.summary.classes_total} classes</span>
 					{/if}
 				</li>
 			{:else if data.summary.days_present !== null}

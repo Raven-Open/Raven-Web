@@ -43,7 +43,7 @@ test('buildUnverifiedWatchList filters and sorts newest first', () => {
 	assert.equal(watch[1].id, '1');
 });
 
-test('aggregateAttendanceByClass sorts by unverified desc then absences desc and links courseId', () => {
+test('aggregateAttendanceByClass orders by period, skips all-periods records and links courseId', () => {
 	const byClass: AttendanceClassRowLike[] = [
 		{ course_name: 'English 10', period: '1', absences: 4, excused: 4, unexcused: 0, tardies: 1 },
 		{ course_name: 'Biology', period: '4', absences: 2, excused: 1, unexcused: 1, tardies: 0 },
@@ -52,7 +52,8 @@ test('aggregateAttendanceByClass sorts by unverified desc then absences desc and
 	const records: AttendanceRecordLike[] = [
 		{ id: '1', date: '2026-10-01', period: '2', course_name: 'Algebra 2', code: 'U', reason: null },
 		{ id: '2', date: '2026-10-02', period: '2', course_name: 'Algebra 2', code: 'U', reason: null },
-		{ id: '3', date: '2026-10-03', period: '4', course_name: 'Biology', code: 'U', reason: null }
+		{ id: '3', date: '2026-10-03', period: '4', course_name: 'Biology', code: 'U', reason: null },
+		{ id: '4', date: '2026-10-04', period: null, course_name: null, code: 'U', reason: null }
 	];
 	const courses = [
 		{ id: 'c-alg', name: 'Algebra 2' },
@@ -63,16 +64,16 @@ test('aggregateAttendanceByClass sorts by unverified desc then absences desc and
 	assert.equal(agg.length, 3);
 	assert.deepEqual(
 		agg.map((r) => r.courseName),
-		['Algebra 2', 'Biology', 'English 10']
+		['English 10', 'Algebra 2', 'Biology']
 	);
-	assert.equal(agg[0].courseId, 'c-alg');
-	assert.equal(agg[0].unverified, 2);
-	assert.equal(agg[0].tardies, 3);
-	assert.equal(agg[1].courseId, 'c-bio');
-	assert.equal(agg[1].unverified, 1);
-	assert.equal(agg[2].courseId, undefined);
-	assert.equal(agg[2].absences, 4);
-	assert.equal(agg[2].unverified, 0);
+	assert.equal(agg[0].courseId, undefined);
+	assert.equal(agg[0].absences, 4);
+	assert.equal(agg[0].unverified, 0);
+	assert.equal(agg[1].courseId, 'c-alg');
+	assert.equal(agg[1].unverified, 2);
+	assert.equal(agg[1].tardies, 3);
+	assert.equal(agg[2].courseId, 'c-bio');
+	assert.equal(agg[2].unverified, 1);
 });
 
 test('groupAttendanceByDay groups same-day records, orders periods, and counts codes', () => {

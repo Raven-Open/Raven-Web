@@ -96,7 +96,8 @@ export function buildUnverifiedWatchList<T extends AttendanceRecordLike>(
 }
 
 /**
- * Aggregates per-class attendance counts sorted by unverified desc, then absences desc.
+ * Aggregates per-class attendance counts in class-period order. All-periods (full-day) records
+ * aren't a class and are left out.
  */
 export function aggregateAttendanceByClass(
 	byClass: readonly AttendanceClassRowLike[],
@@ -136,8 +137,8 @@ export function aggregateAttendanceByClass(
 	// Count unverified records per class so watch-list items are always reflected.
 	const recordUnverified = new Map<string, { courseName: string; period: string | null; count: number }>();
 	for (const r of records) {
-		if (classifyAttendanceMark(r.code, r.reason) !== 'unverified') continue;
-		const courseName = r.course_name ?? 'All periods';
+		if (isAllPeriodsRecord(r) || classifyAttendanceMark(r.code, r.reason) !== 'unverified') continue;
+		const courseName = r.course_name ?? `Period ${r.period}`;
 		const key = keyOf(courseName, r.period);
 		const prev = recordUnverified.get(key);
 		if (prev) {
@@ -166,9 +167,7 @@ export function aggregateAttendanceByClass(
 
 	return Array.from(map.values()).sort(
 		(a, b) =>
-			b.unverified - a.unverified ||
-			b.absences - a.absences ||
-			b.tardies - a.tardies ||
+			comparePeriods(a.period, b.period) ||
 			a.courseName.localeCompare(b.courseName)
 	);
 }
@@ -197,6 +196,13 @@ function periodSortKey(period: string | null): number {
 	if (period === null) return Number.POSITIVE_INFINITY;
 	const n = Number.parseInt(period, 10);
 	return Number.isNaN(n) ? Number.POSITIVE_INFINITY : n;
+}
+
+/** Numeric period order; missing or non-numeric periods last. */
+function comparePeriods(a: string | null, b: string | null): number {
+	const x = periodSortKey(a);
+	const y = periodSortKey(b);
+	return x === y ? 0 : x - y;
 }
 
 /**
