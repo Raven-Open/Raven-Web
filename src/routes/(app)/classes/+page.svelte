@@ -235,7 +235,7 @@
 	/** StudentVUE's own grade only: a marks-only class never shows Raven's calculated percent here. */
 	function cardGrade(course: CourseListItem): string {
 		const official = officialDisplay(course);
-		const text = gradeText(official.percent, official.mark);
+		const text = gradeText(official.percent, official.mark, 2);
 		return text === '—' ? '' : text;
 	}
 </script>

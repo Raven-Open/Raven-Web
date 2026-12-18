@@ -1033,7 +1033,7 @@
 								format={{
 									style: 'percent',
 									minimumFractionDigits: hypoOn ? 3 : 0,
-									maximumFractionDigits: hypoOn ? 3 : 1
+									maximumFractionDigits: hypoOn ? 3 : 2
 								}}
 								suffix={heroLetter ? ` ${heroLetter}` : ''}
 								spinTiming={GRADE_SPIN_TIMING}

@@ -100,7 +100,7 @@ export function splitGradePrecision(
 		return { head: fallback, extra: '', suffix: '', expanded: false, text: fallback };
 	}
 
-	const officialFormatted = hasOfficial ? formatPercent(officialPercent, 1).slice(0, -1) : null;
+	const officialFormatted = hasOfficial ? formatPercent(officialPercent, 2).slice(0, -1) : null;
 	const officialDot = officialFormatted ? officialFormatted.indexOf('.') : -1;
 	const officialDecimals = officialDot >= 0 && officialFormatted ? officialFormatted.length - officialDot - 1 : 0;
 

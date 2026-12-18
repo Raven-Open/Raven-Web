@@ -580,7 +580,7 @@
 											format={{
 												style: 'percent',
 												minimumFractionDigits: pg.hypoPrecision ? 3 : 0,
-												maximumFractionDigits: pg.hypoPrecision ? 3 : 1
+												maximumFractionDigits: pg.hypoPrecision ? 3 : 2
 											}}
 											spinTiming={GRADE_SPIN_TIMING}
 											transformTiming={GRADE_TRANSFORM_TIMING}

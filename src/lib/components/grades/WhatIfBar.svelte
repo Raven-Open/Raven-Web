@@ -24,7 +24,7 @@
 
 	let { official, hypothetical, delta, uncertain, notice, pulseKey, onReset }: Props = $props();
 
-	const officialText = $derived(gradeText(official.percent, official.mark));
+	const officialText = $derived(gradeText(official.percent, official.mark, 2));
 	const hypoText = $derived(hypothetical ? gradeText(hypothetical.percent, hypothetical.letter) : '');
 	const change = $derived(deltaText(delta));
 	const label = $derived(whatIfLabel(uncertain));

@@ -285,7 +285,8 @@
 	function realScore(r: Row): string {
 		const a = r.real;
 		if (!a) return '—';
-		if (a.isMissing) return `0 / ${formatPoints(a.pointsPossible)}`;
+		// StudentVUE can keep the Missing flag after a score is entered; the score wins.
+		if (a.isMissing && a.pointsEarned === null) return `0 / ${formatPoints(a.pointsPossible)}`;
 		if (a.pointsEarned === null && r.sv?.score) return r.sv.score;
 		if (a.pointsEarned === null) return `— / ${formatPoints(a.pointsPossible)}`;
 		return `${formatPoints(a.pointsEarned)} / ${formatPoints(a.pointsPossible)}`;
@@ -1003,7 +1004,7 @@
 									<GradeValue
 										value={score}
 										ariaLabel={`Reveal score for ${title}`}
-										class={['score', r.calc.isMissing && 'score-missing', isDropped(r) && 'score-dropped']
+										class={['score', r.calc.isMissing && !r.calc.pointsEarned && 'score-missing', isDropped(r) && 'score-dropped']
 											.filter(Boolean)
 											.join(' ')}
 									/>
