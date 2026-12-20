@@ -59,15 +59,14 @@ export function isIgnorableOverdueSv(item: IgnorableDueItemLike): boolean {
 }
 
 /**
- * Broadened ignore eligibility:
- * - Any Google Classroom item UNLESS explicitly flagged Missing in StudentVUE (SV data always wins).
+ * Manual Ignore eligibility:
+ * - Any missing assignment (including StudentVUE Missing).
+ * - Any Google Classroom item.
  * - Overdue StudentVUE items without a Classroom turn-in URL.
+ * (Automatic Classroom pattern rules still never hide StudentVUE Missing.)
  */
 export function isIgnorableDueItem(item: IgnorableDueItemLike): boolean {
-	if (item.sources.includes('gc')) {
-		return !(item.sources.includes('sv') && item.is_missing === true);
-	}
-	return isIgnorableOverdueSv(item);
+	return item.is_missing === true || item.sources.includes('gc') || isIgnorableOverdueSv(item);
 }
 
 /** Extracts `course_id` from stable item IDs (`sv:<course>:<id>` or `gc:<course>:<id>`). */
@@ -168,8 +167,8 @@ export function formatIgnoreModeLabel(mode: IgnoreModeLike): string {
 }
 
 /**
- * Concise, deadpan contextual toast copy for a single-action `"Ignore similar"` toast
- * (DESIGN.md §9–10: plain, calm, sentence case, at most one action).
+ * Concise, deadpan contextual toast copy for the Ignore toast when a mined pattern matches
+ * (paired with both `"Ignore similar"` and `"Undo"` per DESIGN.md §9).
  */
 export function formatIgnoreSimilarToast(hint: PatternMatchHintLike): {
 	message: string;

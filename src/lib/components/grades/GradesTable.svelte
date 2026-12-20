@@ -249,7 +249,9 @@
 	}
 
 	function canIgnoreInDue(r: Row): boolean {
-		if (!courseId || !r.sv || r.calc.isMissing || r.status !== 'ungraded' || !r.sv.due_date) return false;
+		if (!courseId || !r.sv) return false;
+		if (r.sv.is_missing) return true;
+		if (r.status !== 'ungraded' || !r.sv.due_date) return false;
 		const linkedItems = classroomLinks.get(r.id) ?? [];
 		if (linkedItems.length > 0 || Boolean(r.sv.google_assignment_url)) return false;
 		const dueKey = toSchoolDateKey(r.sv.due_date);

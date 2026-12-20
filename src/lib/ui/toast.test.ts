@@ -281,3 +281,95 @@ test('a callback that shows another toast is not clobbered', () => {
 	toast.undo();
 	assert.equal(toast.current?.message, 'Shown.');
 });
+
+test('secondary action label requires both onSecondary and non-empty secondaryLabel', () => {
+	const { toast } = setup();
+	toast.show({ message: 'Ignored.', secondaryLabel: 'Ignore similar' });
+	assert.equal(toast.current?.secondaryLabel, null);
+
+	toast.show({ message: 'Ignored.', secondaryLabel: '   ', onSecondary: () => {} });
+	assert.equal(toast.current?.secondaryLabel, null);
+
+	toast.show({
+		message: 'Ignored.',
+		secondaryLabel: 'Ignore similar',
+		onSecondary: () => {},
+		undoLabel: 'Undo',
+		onUndo: () => {}
+	});
+	assert.equal(toast.current?.secondaryLabel, 'Ignore similar');
+	assert.equal(toast.current?.undoLabel, 'Undo');
+});
+
+test('secondary() runs onSecondary once, clears toast, and cancels onUndo and onExpire', () => {
+	const { clock, toast } = setup();
+	const ran: string[] = [];
+	toast.show({
+		message: 'Ignored.',
+		secondaryLabel: 'Ignore similar',
+		onSecondary: () => void ran.push('secondary'),
+		undoLabel: 'Undo',
+		onUndo: () => void ran.push('undo'),
+		onExpire: () => void ran.push('expire')
+	});
+	toast.secondary();
+	toast.secondary(); // double press
+	toast.undo(); // already closed
+	clock.advance(10_000);
+	assert.equal(toast.current, null);
+	assert.equal(clock.pendingCount(), 0);
+	assert.deepEqual(ran, ['secondary']);
+});
+
+test('undo() alongside secondary() runs only onUndo and cancels onSecondary and onExpire', () => {
+	const { clock, toast } = setup();
+	const ran: string[] = [];
+	toast.show({
+		message: 'Ignored.',
+		secondaryLabel: 'Ignore similar',
+		onSecondary: () => void ran.push('secondary'),
+		undoLabel: 'Undo',
+		onUndo: () => void ran.push('undo'),
+		onExpire: () => void ran.push('expire')
+	});
+	toast.undo();
+	toast.secondary();
+	clock.advance(10_000);
+	assert.equal(toast.current, null);
+	assert.deepEqual(ran, ['undo']);
+});
+
+test('secondary() handles throwing, rejecting, and re-entrant callbacks safely', async () => {
+	const { toast } = setup();
+	toast.show({
+		message: 'Ignored.',
+		secondaryLabel: 'Ignore similar',
+		onSecondary: () => {
+			throw new Error('boom');
+		}
+	});
+	assert.doesNotThrow(() => toast.secondary());
+	assert.equal(toast.current, null);
+
+	toast.show({
+		message: 'Ignored.',
+		secondaryLabel: 'Ignore similar',
+		onSecondary: () => Promise.reject(new Error('later'))
+	});
+	assert.doesNotThrow(() => toast.secondary());
+	await new Promise((resolve) => setTimeout(resolve, 5));
+	assert.equal(toast.current, null);
+});
+
+test('a secondary callback that shows another toast is not clobbered', () => {
+	const { toast } = setup();
+	toast.show({
+		message: 'Ignored.',
+		secondaryLabel: 'Ignore similar',
+		onSecondary: () => {
+			toast.show({ message: 'Rule added.', onUndo: () => {} });
+		}
+	});
+	toast.secondary();
+	assert.equal(toast.current?.message, 'Rule added.');
+});

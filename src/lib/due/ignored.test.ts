@@ -119,7 +119,25 @@ describe('isIgnorableDueItem', () => {
 		);
 	});
 
-	test('never allows ignoring items explicitly flagged Missing in StudentVUE', () => {
+	test('allows manually ignoring missing assignments including StudentVUE Missing', () => {
+		assert.equal(
+			isIgnorableDueItem({
+				bucket: 'overdue',
+				sources: ['sv'],
+				classroom_url: null,
+				is_missing: true
+			}),
+			true
+		);
+		assert.equal(
+			isIgnorableDueItem({
+				bucket: 'today',
+				sources: ['sv'],
+				classroom_url: 'https://classroom.google.com/c/1/a/2',
+				is_missing: true
+			}),
+			true
+		);
 		assert.equal(
 			isIgnorableDueItem({
 				bucket: 'overdue',
@@ -127,7 +145,7 @@ describe('isIgnorableDueItem', () => {
 				classroom_url: 'https://classroom.google.com/c/1/a/2',
 				is_missing: true
 			}),
-			false
+			true
 		);
 		assert.equal(
 			isIgnorableDueItem({
@@ -135,11 +153,11 @@ describe('isIgnorableDueItem', () => {
 				sources: ['sv', 'gc'],
 				is_missing: true
 			}),
-			false
+			true
 		);
 	});
 
-	test('allows 7-14 day late GC items in Missing list unless SV flags Missing (M7)', () => {
+	test('allows 7-14 day late items in Missing list including SV Missing for manual Ignore', () => {
 		// GC-only item past 7 days moves to Missing list; still ignorable.
 		assert.equal(
 			isIgnorableDueItem({
@@ -160,7 +178,7 @@ describe('isIgnorableDueItem', () => {
 			}),
 			true
 		);
-		// Linked item in Missing list where SV explicitly flagged Missing -> NOT ignorable.
+		// Linked item in Missing list where SV explicitly flagged Missing -> manually ignorable.
 		assert.equal(
 			isIgnorableDueItem({
 				bucket: 'overdue',
@@ -168,7 +186,7 @@ describe('isIgnorableDueItem', () => {
 				classroom_url: 'https://classroom.google.com/c/1/a/99',
 				is_missing: true
 			}),
-			false
+			true
 		);
 	});
 

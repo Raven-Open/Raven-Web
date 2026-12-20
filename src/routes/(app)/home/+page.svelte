@@ -140,8 +140,8 @@
 			const copy = formatIgnoreSimilarToast(hint);
 			uiStore.showToast({
 				message: copy.message,
-				undoLabel: copy.actionLabel,
-				onUndo: () => {
+				secondaryLabel: copy.actionLabel,
+				onSecondary: () => {
 					const mode = resolveSuggestedModeForHint(hint, data?.suggested_patterns);
 					void ignoredDueStore.savePatternRule(
 						hint.course_id,
@@ -149,6 +149,14 @@
 						mode,
 						hint.display_label
 					);
+				},
+				undoLabel: 'Undo',
+				onUndo: () => {
+					void ignoredDueStore.restoreItem({
+						id: item.id,
+						course_id: ruleCourseId,
+						pattern_sig: patternSig
+					});
 				}
 			});
 		} else {

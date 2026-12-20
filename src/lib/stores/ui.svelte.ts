@@ -143,7 +143,7 @@ class UiStore {
 	 * messages within a 60 s cooldown.
 	 */
 	showStaleToast(message: string): void {
-		if (this.toast?.undoLabel) return;
+		if (this.toast?.undoLabel || this.toast?.secondaryLabel) return;
 		const now = Date.now();
 		if (now - (this.#staleToastAt.get(message) ?? 0) < STALE_TOAST_COOLDOWN_MS) return;
 		this.#staleToastAt.set(message, now);
@@ -164,6 +164,11 @@ class UiStore {
 	/** The student pressed Undo: closes the toast and runs its `onUndo` once. */
 	triggerToastUndo(): void {
 		this.#toasts.undo();
+	}
+
+	/** The student pressed the secondary toast action (e.g. `Ignore similar`): runs `onSecondary` once. */
+	triggerToastSecondary(): void {
+		this.#toasts.secondary();
 	}
 
 	/** Holds the toast's clock while it's hovered or focused (`key` separates the two). */

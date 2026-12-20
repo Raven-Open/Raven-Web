@@ -309,11 +309,29 @@ export function flexTimeView(flex: FlexTimeLike): FlexCardView {
 	}
 
 	if (flex.prereg_status === 'cap_full') {
-		actions.push({ label: 'Pick another class', href: pickHref });
+		const planned = flex.planned_pick?.trim();
+		if (!actions.some((a) => a.label === 'Pick another class')) {
+			actions.push({ label: 'Pick another class', href: pickHref });
+		}
+		if (planned) {
+			if (warning && !actions.some((a) => a.label === 'Pick backup')) {
+				actions.push({ label: 'Pick backup', href: pickHref });
+			}
+			return {
+				kind: 'cap_full',
+				booked: false,
+				headline: date
+					? `Next Flex: ${date} · Queue full — trying default: ${planned}`
+					: `Queue full — trying default: ${planned}`,
+				warning: warning ?? 'Pre-registration queue was full. Your default will try when seats open.',
+				actions,
+				showMingaPrompt: false
+			};
+		}
 		return {
 			kind: 'cap_full',
 			booked: false,
-			headline: date ? `Next Flex: ${date} · Queue full` : 'FlexTime queue full',
+			headline: date ? `Next Flex: ${date} · FlexTime queue full` : 'FlexTime queue full',
 			warning: 'Not retrying and holding no spot. Choose another class in FlexTime.',
 			actions,
 			showMingaPrompt: false

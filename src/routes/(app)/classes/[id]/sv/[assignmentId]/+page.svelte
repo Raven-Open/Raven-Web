@@ -80,7 +80,9 @@
 			(!sv.score || sv.score.trim() === '')
 	);
 	const canIgnoreInDue = $derived.by(() => {
-		if (!sv || sv.is_missing || !ungraded || !sv.due_date) return false;
+		if (!sv) return false;
+		if (sv.is_missing) return true;
+		if (!ungraded || !sv.due_date) return false;
 		if (linkedPair || Boolean(sv.google_assignment_url)) return false;
 		const dueKey = toSchoolDateKey(sv.due_date);
 		const todayKey = toSchoolDateKey(new Date().toISOString());

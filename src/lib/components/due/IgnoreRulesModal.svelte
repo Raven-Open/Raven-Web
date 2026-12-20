@@ -78,8 +78,8 @@
 	const scopedCourseName = $derived(courseId ? classNameFor(courseId) : null);
 	const subtitle = $derived(
 		scopedCourseName
-			? `${scopedCourseName} · StudentVUE Missing flags are never hidden.`
-			: 'Hide repeated Classroom assignments. StudentVUE Missing flags are never hidden.'
+			? `${scopedCourseName} · Automatic rules never hide StudentVUE Missing flags.`
+			: 'Hide repeated Classroom assignments. Automatic rules never hide StudentVUE Missing flags (you can still ignore individual items).'
 	);
 
 	const activeRules = $derived(filterActiveRules(ignoredDueStore.patterns, courseId));

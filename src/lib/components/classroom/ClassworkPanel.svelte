@@ -148,7 +148,8 @@
 					item.submission_state,
 					linkedScores[item.id]?.is_missing ?? false,
 					undefined,
-					Boolean(item.ignored)
+					Boolean(item.ignored),
+					Boolean(item.ignored_by_pattern_id)
 				) === status
 			);
 		})
@@ -327,7 +328,7 @@
 								{@const svMissing = linkedScores[item.id]?.is_missing ?? false}
 								{@const overdue = isOverdue(due, item.submission_state)}
 								{@const gcBadge = classroomDueBadge(due, item.submission_state, svMissing, undefined, hasSvScore(linkedScores[item.id]))}
-								{@const badgeState = resolveClassworkBadgeState(gcBadge, linkedScores[item.id], Boolean(item.ignored))}
+								{@const badgeState = resolveClassworkBadgeState(gcBadge, linkedScores[item.id], Boolean(item.ignored), Boolean(item.ignored_by_pattern_id))}
 								{@const href =
 									itemKind(item.item_type) === 'material'
 										? `/classes/${encodeURIComponent(courseId)}/materials/${encodeURIComponent(item.id)}`
