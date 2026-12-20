@@ -245,24 +245,40 @@ test('formatSyncStatusLine covers all codes and resolved states', () => {
 	);
 	assert.ok(mingaInactive);
 	assert.equal(mingaInactive.source, 'FlexTime');
-	assert.equal(mingaInactive.title, 'FlexTime auto-signup paused');
+	assert.equal(mingaInactive.title, 'Auto-signup turned off');
+	assert.equal(mingaInactive.detail, 'No activity recently. Open FlexTime to turn it back on.');
 	assert.equal(mingaInactive.href, '/flextime');
 	assert.equal(mingaInactive.tone, 'warn');
+
+	const mingaInactiveResumed = formatSyncStatusLine(
+		{ kind: 'sync_status', code: 'minga_inactivity_off', service: 'minga', resolved: true, created_at: ts },
+		NOW
+	);
+	assert.ok(mingaInactiveResumed);
+	assert.equal(mingaInactiveResumed.source, 'FlexTime');
+	assert.equal(mingaInactiveResumed.title, 'FlexTime auto-signup resumed');
+	assert.equal(mingaInactiveResumed.detail, null);
+	assert.equal(mingaInactiveResumed.href, '/flextime');
+	assert.equal(mingaInactiveResumed.tone, 'muted');
 
 	const mingaPaused = formatSyncStatusLine(
 		{ kind: 'sync_status', code: 'minga_restart_paused', service: 'minga', resolved: false, created_at: ts },
 		NOW
 	);
 	assert.ok(mingaPaused);
+	assert.equal(mingaPaused.source, 'FlexTime');
 	assert.equal(mingaPaused.title, 'FlexTime auto-signup paused');
+	assert.equal(mingaPaused.detail, 'Stopped after a restart. Opening Raven resumes it.');
 	assert.equal(mingaPaused.href, '/flextime');
 	assert.equal(mingaPaused.tone, 'warn');
+	assert.notEqual(mingaPaused.title, mingaInactive.title);
 
 	const mingaResumed = formatSyncStatusLine(
 		{ kind: 'sync_status', code: 'minga_restart_paused', service: 'minga', resolved: true, created_at: ts },
 		NOW
 	);
 	assert.ok(mingaResumed);
+	assert.equal(mingaResumed.source, 'FlexTime');
 	assert.equal(mingaResumed.title, 'FlexTime auto-signup resumed');
 	assert.equal(mingaResumed.detail, null);
 	assert.equal(mingaResumed.href, '/flextime');
@@ -273,7 +289,9 @@ test('formatSyncStatusLine covers all codes and resolved states', () => {
 		NOW
 	);
 	assert.ok(mingaPass);
+	assert.equal(mingaPass.source, 'FlexTime');
 	assert.equal(mingaPass.title, 'Minga password needs updating');
+	assert.equal(mingaPass.detail, 'Sign in again in Settings to resume auto-signup.');
 	assert.equal(mingaPass.href, '/settings/minga');
 	assert.equal(mingaPass.tone, 'error');
 });
@@ -309,26 +327,37 @@ test('formatMingaPreregStatusLine covers all outcome statuses with and without n
 
 	const unavailable = formatMingaPreregStatusLine({ ...base, status: 'unavailable', signed_up_name: null }, NOW);
 	assert.ok(unavailable);
-	assert.equal(unavailable.title, 'No seats available for FlexTime');
+	assert.equal(unavailable.title, 'No seats open yet');
 	assert.equal(unavailable.detail, 'Dec 20 · Still retrying.');
+	assert.equal(unavailable.href, '/flextime');
 	assert.equal(unavailable.tone, 'warn');
 
 	const capFull = formatMingaPreregStatusLine({ ...base, status: 'cap_full', signed_up_name: null }, NOW);
 	assert.ok(capFull);
 	assert.equal(capFull.title, 'Pre-registration queue full');
-	assert.equal(capFull.detail, 'Dec 20 · Pick another class in FlexTime.');
+	assert.equal(capFull.detail, 'Dec 20 · Not retrying. Pick another class.');
+	assert.equal(capFull.href, '/flextime');
 	assert.equal(capFull.tone, 'error');
+	assert.notEqual(capFull.title, unavailable.title);
+	assert.notEqual(capFull.detail, unavailable.detail);
+	assert.notEqual(capFull.tone, unavailable.tone);
 
 	const promoted = formatMingaPreregStatusLine({ ...base, status: 'backup_promoted', signed_up_name: 'Art Studio' }, NOW);
 	assert.ok(promoted);
 	assert.equal(promoted.title, 'Backup moved to first choice: Art Studio');
-	assert.equal(promoted.detail, 'Dec 20 · First choice was full.');
+	assert.equal(promoted.detail, 'Dec 20 · Original choice was full.');
+	assert.equal(promoted.href, '/flextime');
 	assert.equal(promoted.tone, 'warn');
+
+	const promotedUnnamed = formatMingaPreregStatusLine({ ...base, status: 'backup_promoted', signed_up_name: null }, NOW);
+	assert.ok(promotedUnnamed);
+	assert.equal(promotedUnnamed.title, 'Backup moved to first choice');
 
 	const already = formatMingaPreregStatusLine({ ...base, status: 'already_signed_up', signed_up_name: 'Math Lab' }, NOW);
 	assert.ok(already);
 	assert.equal(already.title, 'Already signed up: Math Lab');
 	assert.equal(already.detail, 'Dec 20');
+	assert.equal(already.href, '/flextime');
 	assert.equal(already.tone, 'muted');
 
 	const alreadyUnnamed = formatMingaPreregStatusLine({ ...base, status: 'already_signed_up', signed_up_name: '   ' }, NOW);

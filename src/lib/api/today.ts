@@ -1,4 +1,5 @@
 import { apiRequest } from './client';
+import type { MingaPreregistrationStatus } from './minga';
 
 /** Where a due item falls, by the school's (Pacific) calendar date. */
 export type DueBucket = 'overdue' | 'today' | 'tomorrow' | 'later';
@@ -66,6 +67,8 @@ export interface TodayFlexTimeStatus {
 	crowding_warning: string | null;
 	/** The default or pre-registration choice when nothing is confirmed yet. */
 	planned_pick: string | null;
+	/** Optional pre-registration status when the next period has one (e.g. `cap_full`, `unavailable`). */
+	prereg_status?: MingaPreregistrationStatus | null;
 }
 
 /** Whether a data source loaded cleanly for this response. */

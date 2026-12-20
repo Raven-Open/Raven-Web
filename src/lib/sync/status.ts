@@ -537,7 +537,7 @@ export interface FlexTimeAttempt {
 }
 
 /** Mirrors `MingaPreregistrationStatus` without importing the API module. */
-export type FlexTimeStatus = 'waiting' | 'signed_up' | 'used_backup' | 'unavailable' | 'already_signed_up';
+export type FlexTimeStatus = 'waiting' | 'signed_up' | 'used_backup' | 'unavailable' | 'cap_full' | 'already_signed_up';
 
 export interface FlexTimeInput {
 	/** What Raven recorded for the day's pre-registration. */
@@ -665,6 +665,14 @@ export function deriveFlexTimeDisplayState(input: FlexTimeInput): FlexTimeDispla
 	}
 	if (input.status === 'waiting') {
 		return { state: 'waiting', isSignedUp: false, label: 'Waiting for registration to open', issue: null };
+	}
+	if (input.status === 'cap_full') {
+		return {
+			state: 'full',
+			isSignedUp: false,
+			label: 'Not signed up',
+			issue: flexIssue("Raven's queue for this class was full — not retrying. Pick another class.")
+		};
 	}
 	return { state: 'not_signed_up', isSignedUp: false, label: 'Not signed up', issue: null };
 }

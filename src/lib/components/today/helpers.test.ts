@@ -80,6 +80,21 @@ test('planned pick is never booked', () => {
 	assert.ok(!/booked|signed up/i.test(v.headline));
 });
 
+test('cap_full pre-registration never shows as an active queued pick', () => {
+	const v = flexTimeView(flex({ planned_pick: 'AP Bio review', prereg_status: 'cap_full', next_date: '2026-12-15' }));
+	assert.equal(v.booked, false);
+	assert.equal(v.kind, 'cap_full');
+	assert.ok(!/Planned:/i.test(v.headline));
+	assert.ok(!/AP Bio review/.test(v.headline));
+	assert.match(v.headline, /Queue full/i);
+	assert.match(v.warning ?? '', /not retrying/i);
+	assert.deepEqual(v.actions, [{ label: 'Pick another class', href: '/flextime?pick=2026-12-15' }]);
+
+	const withoutDate = flexTimeView(flex({ planned_pick: 'Lab', prereg_status: 'cap_full', next_date: null }));
+	assert.equal(withoutDate.headline, 'FlexTime queue full');
+	assert.deepEqual(withoutDate.actions, [{ label: 'Pick another class', href: '/flextime' }]);
+});
+
 test('booked is false unless confirmed === true, whatever else is set', () => {
 	const truthy = { confirmed: 'yes' as unknown as boolean, activity_name: 'X', planned_pick: 'X' };
 	const v = flexTimeView(flex(truthy));

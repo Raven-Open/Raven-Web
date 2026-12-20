@@ -78,7 +78,9 @@ export function preregStatusText({ status, picks, signed_up_name: got }: MingaPr
 		case 'used_backup':
 			return `${picks[0]?.name ?? 'Your first choice'} wasn’t available. Signed up for ${got ?? 'something else'}.`;
 		case 'unavailable':
-			return 'None of your choices are open. Pick one in Minga; Raven will keep trying.';
+			return 'No seats yet — still trying. You can also pick one in Minga.';
+		case 'cap_full':
+			return 'Queue full — not retrying. Pick another class.';
 		case 'already_signed_up':
 			return `You were already signed up${got ? ` for ${got}` : ''}, so Raven left it.`;
 	}
@@ -170,6 +172,16 @@ export function preregStatusLabel(status: MingaPreregistration['status']): strin
 		signed_up: 'Signed up',
 		used_backup: 'Used backup',
 		unavailable: 'Not open',
+		cap_full: 'Queue full',
 		already_signed_up: 'Already signed up'
 	}[status];
+}
+
+export type PreregStatusTone = 'neutral' | 'warn' | 'error';
+
+/** Semantic tone for a pre-registration status pill and message (always paired with text). */
+export function preregStatusTone(status: MingaPreregistration['status']): PreregStatusTone {
+	if (status === 'cap_full') return 'error';
+	if (status === 'unavailable') return 'warn';
+	return 'neutral';
 }

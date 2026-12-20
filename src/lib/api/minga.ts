@@ -45,6 +45,7 @@ export type MingaPreregistrationStatus =
 	| 'signed_up'
 	| 'used_backup'
 	| 'unavailable'
+	| 'cap_full'
 	| 'already_signed_up';
 
 /** Choices for one date, which come before the default. */

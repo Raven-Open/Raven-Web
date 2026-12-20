@@ -38,6 +38,7 @@ export interface FlexTimeLike {
 	teacher: string | null;
 	crowding_warning: string | null;
 	planned_pick: string | null;
+	prereg_status?: 'waiting' | 'signed_up' | 'used_backup' | 'unavailable' | 'cap_full' | 'already_signed_up' | null;
 }
 
 export interface TodayGroup<T extends DueItemLike = DueItemLike> {
@@ -235,7 +236,7 @@ export function missingLabel(count: number): string | null {
 /* FlexTime card                                                       */
 /* ------------------------------------------------------------------ */
 
-export type FlexCardKind = 'confirmed' | 'planned' | 'open' | 'none' | 'unconnected';
+export type FlexCardKind = 'confirmed' | 'planned' | 'cap_full' | 'open' | 'none' | 'unconnected';
 
 export interface FlexCardAction {
 	label: string;
@@ -302,6 +303,18 @@ export function flexTimeView(flex: FlexTimeLike): FlexCardView {
 			booked: true,
 			headline: `Next Flex: ${join([date, flex.activity_name, room, 'Booked'])}`,
 			warning,
+			actions,
+			showMingaPrompt: false
+		};
+	}
+
+	if (flex.prereg_status === 'cap_full') {
+		actions.push({ label: 'Pick another class', href: pickHref });
+		return {
+			kind: 'cap_full',
+			booked: false,
+			headline: date ? `Next Flex: ${date} · Queue full` : 'FlexTime queue full',
+			warning: 'Not retrying and holding no spot. Choose another class in FlexTime.',
 			actions,
 			showMingaPrompt: false
 		};

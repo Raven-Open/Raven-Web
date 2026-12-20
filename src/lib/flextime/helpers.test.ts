@@ -11,7 +11,9 @@ import {
 	isOversubscribed,
 	isoDate,
 	menuValues,
+	preregStatusLabel,
 	preregStatusText,
+	preregStatusTone,
 	safeFlexImageUrl
 } from './helpers.ts';
 
@@ -77,6 +79,27 @@ test('preregStatusText names what happened', () => {
 		preregStatusText({ ...base, status: 'already_signed_up', signed_up_name: null }),
 		'You were already signed up, so Raven left it.'
 	);
+});
+
+test('cap_full and unavailable are distinct in label, copy, and tone', () => {
+	const base = { date: '2026-12-15', picks: [pick(1, 'Art')], signed_up_name: null };
+
+	assert.equal(preregStatusLabel('unavailable'), 'Not open');
+	assert.equal(preregStatusTone('unavailable'), 'warn');
+	assert.match(preregStatusText({ ...base, status: 'unavailable' }), /still trying/i);
+
+	assert.equal(preregStatusLabel('cap_full'), 'Queue full');
+	assert.equal(preregStatusTone('cap_full'), 'error');
+	assert.match(preregStatusText({ ...base, status: 'cap_full' }), /not retrying/i);
+	assert.match(preregStatusText({ ...base, status: 'cap_full' }), /pick another class/i);
+
+	assert.notEqual(preregStatusLabel('cap_full'), preregStatusLabel('unavailable'));
+	assert.notEqual(preregStatusText({ ...base, status: 'cap_full' }), preregStatusText({ ...base, status: 'unavailable' }));
+	assert.notEqual(preregStatusTone('cap_full'), preregStatusTone('unavailable'));
+
+	for (const status of ['waiting', 'signed_up', 'used_backup', 'already_signed_up'] as const) {
+		assert.equal(preregStatusTone(status), 'neutral');
+	}
 });
 
 test('formatTimeRange reads HH:MM:SS and gives nothing for junk', () => {

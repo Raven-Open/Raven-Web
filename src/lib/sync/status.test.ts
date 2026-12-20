@@ -364,7 +364,7 @@ test('7c. FlexTime is signed up only when Minga confirmed it', () => {
 		assert.equal(confirmed.issue, null);
 	}
 	// Confirmation alone isn't enough when Raven's record says nothing was signed up.
-	for (const status of ['waiting', 'unavailable'] as const) {
+	for (const status of ['waiting', 'unavailable', 'cap_full'] as const) {
 		const state = deriveFlexTimeDisplayState({ status, confirmed: true, loginRefused: false });
 		assert.equal(state.isSignedUp, false);
 	}
@@ -372,6 +372,15 @@ test('7c. FlexTime is signed up only when Minga confirmed it', () => {
 		deriveFlexTimeDisplayState({ status: 'waiting', confirmed: false, loginRefused: false }).label,
 		'Waiting for registration to open'
 	);
+	const unavailable = deriveFlexTimeDisplayState({ status: 'unavailable', confirmed: false, loginRefused: false });
+	const capFull = deriveFlexTimeDisplayState({ status: 'cap_full', confirmed: false, loginRefused: false });
+	assert.equal(unavailable.state, 'not_signed_up');
+	assert.equal(unavailable.issue, null);
+	assert.equal(capFull.state, 'full');
+	assert.equal(capFull.label, 'Not signed up');
+	assert.equal(capFull.issue?.actionLabel, 'Pick another class');
+	assert.equal(capFull.issue?.actionHref, '/flextime');
+	assert.match(capFull.issue?.reason ?? '', /not retrying/i);
 });
 
 /* ---------------- unique ids, collapsed outage, attribution ---------------- */

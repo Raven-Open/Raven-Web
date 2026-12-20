@@ -291,14 +291,23 @@ export function formatSyncStatusLine(
 				tone: 'error'
 			};
 		case 'minga_inactivity_off':
-			return {
-				source: 'FlexTime',
-				title: 'FlexTime auto-signup paused',
-				detail: 'Paused after inactivity. Open FlexTime to turn it back on.',
-				time,
-				href: '/flextime',
-				tone: 'warn'
-			};
+			return item.resolved
+				? {
+						source: 'FlexTime',
+						title: 'FlexTime auto-signup resumed',
+						detail: null,
+						time,
+						href: '/flextime',
+						tone: 'muted'
+					}
+				: {
+						source: 'FlexTime',
+						title: 'Auto-signup turned off',
+						detail: 'No activity recently. Open FlexTime to turn it back on.',
+						time,
+						href: '/flextime',
+						tone: 'warn'
+					};
 		case 'minga_restart_paused':
 			return item.resolved
 				? {
@@ -312,7 +321,7 @@ export function formatSyncStatusLine(
 				: {
 						source: 'FlexTime',
 						title: 'FlexTime auto-signup paused',
-						detail: 'Auto-signup paused after a restart.',
+						detail: 'Stopped after a restart. Opening Raven resumes it.',
 						time,
 						href: '/flextime',
 						tone: 'warn'
@@ -321,7 +330,7 @@ export function formatSyncStatusLine(
 			return {
 				source: 'FlexTime',
 				title: 'Minga password needs updating',
-				detail: 'Update it in Settings to resume auto-signup.',
+				detail: 'Sign in again in Settings to resume auto-signup.',
 				time,
 				href: '/settings/minga',
 				tone: 'error'
@@ -364,7 +373,7 @@ export function formatMingaPreregStatusLine(
 		case 'unavailable':
 			return {
 				source: 'FlexTime',
-				title: 'No seats available for FlexTime',
+				title: 'No seats open yet',
 				detail: withDate('Still retrying.'),
 				time,
 				href: '/flextime',
@@ -374,7 +383,7 @@ export function formatMingaPreregStatusLine(
 			return {
 				source: 'FlexTime',
 				title: 'Pre-registration queue full',
-				detail: withDate('Pick another class in FlexTime.'),
+				detail: withDate('Not retrying. Pick another class.'),
 				time,
 				href: '/flextime',
 				tone: 'error'
@@ -383,7 +392,7 @@ export function formatMingaPreregStatusLine(
 			return {
 				source: 'FlexTime',
 				title: name ? `Backup moved to first choice: ${name}` : 'Backup moved to first choice',
-				detail: withDate('First choice was full.'),
+				detail: withDate('Original choice was full.'),
 				time,
 				href: '/flextime',
 				tone: 'warn'

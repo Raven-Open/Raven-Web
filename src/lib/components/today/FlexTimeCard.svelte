@@ -48,7 +48,7 @@
 	<section class="flex-card" aria-label="FlexTime">
 		<p class="type-body headline">{view.headline}</p>
 		{#if view.warning}
-			<p class="type-body-sm warning">{view.warning}</p>
+			<p class={['type-body-sm', 'warning', view.kind === 'cap_full' && 'warning-error']}>{view.warning}</p>
 		{/if}
 		{#if view.actions.length}
 			<div class="actions">
@@ -78,6 +78,10 @@
 
 	.warning {
 		color: var(--color-on-surface-variant);
+	}
+
+	.warning-error {
+		color: var(--color-error);
 	}
 
 	.actions {

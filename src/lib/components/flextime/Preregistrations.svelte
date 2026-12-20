@@ -17,6 +17,7 @@
 		isoDate,
 		preregStatusLabel,
 		preregStatusText,
+		preregStatusTone,
 		safeFlexImageUrl,
 		searchClasses
 	} from '$lib/flextime/helpers';
@@ -33,9 +34,22 @@
 		/** The message to show for a failed request, or null if the page handled it. */
 		explain: (err: unknown, fallback: string) => Promise<string | null>;
 		onChanged: (items: MingaPreregistration[]) => void;
+		onRefreshActivities?: () => void;
+		refreshingActivities?: boolean;
 	}
 
-	let { items, loadError, onRetry, activities, options, placeholder, explain, onChanged }: Props = $props();
+	let {
+		items,
+		loadError,
+		onRetry,
+		activities,
+		options,
+		placeholder,
+		explain,
+		onChanged,
+		onRefreshActivities,
+		refreshingActivities = false
+	}: Props = $props();
 
 	const today = isoDate(new Date());
 	const latest = isoDate(new Date(), PREREG_DAYS);
@@ -151,6 +165,7 @@
 			{#each items as item (item.date)}
 				{@const pick = item.picks[0]}
 				{@const thumb = safeFlexImageUrl(pick?.image_url)}
+				{@const tone = preregStatusTone(item.status)}
 				<li class="item">
 					{#if thumb && !failedImages[thumb]}
 						<img
@@ -174,10 +189,30 @@
 							<span class="type-body-sm muted">Backup: {item.picks[1].name}</span>
 						{/if}
 						{#if item.status !== 'waiting'}
-							<span class={['type-body-sm', item.status === 'unavailable' && 'bad']}>{preregStatusText(item)}</span>
+							<span class={['type-body-sm', tone === 'error' && 'bad', tone === 'warn' && 'warn']}>
+								{preregStatusText(item)}
+							</span>
+						{/if}
+						{#if item.status === 'cap_full'}
+							<button
+								type="button"
+								class="btn btn-secondary btn-sm pick-another"
+								aria-haspopup="dialog"
+								onclick={() => show(item)}
+							>
+								Pick another class
+							</button>
 						{/if}
 					</div>
-					<span class="state-pill">{preregStatusLabel(item.status)}</span>
+					<span
+						class={[
+							'state-pill',
+							tone === 'warn' && 'state-pill-warn',
+							tone === 'error' && 'state-pill-error'
+						]}
+					>
+						{preregStatusLabel(item.status)}
+					</span>
 					<CardMenu
 						label={`Options for ${formatDate(item.date)}`}
 						actions={[
@@ -222,8 +257,22 @@
 				{/if}
 			</div>
 
-			<fieldset>
-				<legend class="field-label">Flex session</legend>
+			<fieldset aria-labelledby="prereg-session-legend">
+				<div class="fieldset-head">
+					<span id="prereg-session-legend" class="field-label">Flex session</span>
+					{#if onRefreshActivities}
+						<button
+							type="button"
+							class="btn btn-secondary btn-sm update-btn"
+							aria-label="Update available FlexTime classes"
+							aria-busy={refreshingActivities}
+							disabled={refreshingActivities}
+							onclick={onRefreshActivities}
+						>
+							Update
+						</button>
+					{/if}
+				</div>
 				{#if options.length === 0}
 					<p class="type-body-sm muted intro">{placeholder}</p>
 				{:else}
@@ -353,6 +402,45 @@
 		color: var(--color-error);
 	}
 
+	.warn {
+		color: var(--color-warn);
+	}
+
+	.state-pill-warn {
+		border-color: var(--color-warn);
+		background-color: var(--color-warn-bg);
+		color: var(--color-warn);
+	}
+
+	.state-pill-error {
+		border-color: var(--color-error);
+		background-color: var(--color-error-container);
+		color: var(--color-on-error-container);
+	}
+
+	.pick-another {
+		align-self: flex-start;
+		min-height: 44px;
+		margin-top: var(--space-xs);
+	}
+
+	.fieldset-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-sm);
+	}
+
+	.fieldset-head .field-label {
+		margin-bottom: 0;
+	}
+
+	.update-btn {
+		min-height: 44px;
+		min-width: 44px;
+		flex-shrink: 0;
+	}
+
 	.add {
 		align-self: center;
 		gap: var(--space-sm);
@@ -368,11 +456,6 @@
 		padding: 0;
 		border: none;
 		min-width: 0;
-	}
-
-	legend {
-		margin-bottom: 4px;
-		padding: 0;
 	}
 
 	.options {
