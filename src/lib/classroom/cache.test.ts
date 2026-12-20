@@ -1,6 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyCache, isStale, oldestSync, parseCache, STALE_MS } from './cache.ts';
+import {
+	announcementsKey,
+	assignmentKey,
+	classworkKey,
+	deleteClassworkEntries,
+	emptyCache,
+	isStale,
+	oldestSync,
+	parseCache,
+	STALE_MS
+} from './cache.ts';
 
 test('a stored cache is only read back by the student it belongs to', () => {
 	const raw = JSON.stringify(emptyCache('a'));
@@ -29,4 +39,26 @@ test('the older sync time wins, and a source that never synced counts as oldest'
 	assert.equal(oldestSync([late]), late);
 	assert.equal(oldestSync([late, null]), null);
 	assert.equal(oldestSync([]), null);
+});
+
+test('deleteClassworkEntries clears one course or all classwork entries without touching others', () => {
+	const entries = {
+		[classworkKey('c1')]: { at: 1, value: 'cw1' },
+		[classworkKey('c2')]: { at: 2, value: 'cw2' },
+		[announcementsKey('c1')]: { at: 3, value: 'ann1' },
+		[assignmentKey('c1', 'w1')]: { at: 4, value: 'asg1' }
+	};
+
+	assert.equal(deleteClassworkEntries(entries, 'c1'), true);
+	assert.equal(classworkKey('c1') in entries, false);
+	assert.equal(classworkKey('c2') in entries, true);
+	assert.equal(announcementsKey('c1') in entries, true);
+	assert.equal(assignmentKey('c1', 'w1') in entries, true);
+
+	assert.equal(deleteClassworkEntries(entries, 'missing'), false);
+
+	assert.equal(deleteClassworkEntries(entries), true);
+	assert.equal(classworkKey('c2') in entries, false);
+	assert.equal(announcementsKey('c1') in entries, true);
+	assert.equal(assignmentKey('c1', 'w1') in entries, true);
 });

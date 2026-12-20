@@ -16,9 +16,32 @@ export interface ClassroomCache {
 	entries: Record<string, CacheEntry>;
 }
 
-export const classworkKey = (courseId: string) => `classwork:${courseId}`;
+export const CLASSWORK_KEY_PREFIX = 'classwork:';
+export const classworkKey = (courseId: string) => `${CLASSWORK_KEY_PREFIX}${courseId}`;
 export const announcementsKey = (courseId: string) => `announcements:${courseId}`;
 export const assignmentKey = (courseId: string, workId: string) => `assignment:${courseId}/${workId}`;
+
+/** Deletes one course's classwork entry, or all `classwork:*` entries when `courseId` is omitted. */
+export function deleteClassworkEntries(
+	entries: Record<string, CacheEntry>,
+	courseId?: string
+): boolean {
+	const trimmed = courseId?.trim();
+	if (trimmed) {
+		const key = classworkKey(trimmed);
+		if (!(key in entries)) return false;
+		delete entries[key];
+		return true;
+	}
+	let changed = false;
+	for (const key of Object.keys(entries)) {
+		if (key.startsWith(CLASSWORK_KEY_PREFIX)) {
+			delete entries[key];
+			changed = true;
+		}
+	}
+	return changed;
+}
 
 export function emptyCache(userId: string): ClassroomCache {
 	return { userId, syncedAt: null, entries: {} };

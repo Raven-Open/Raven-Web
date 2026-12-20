@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { MergedDueItem } from '$lib/api/today';
 	import GradeValue from '$lib/components/GradeValue.svelte';
+	import { isIgnorableDueItem } from '$lib/due/ignored';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { resolveClassColorVar, transitionNameFromHref } from '$lib/styles/classColors';
@@ -16,6 +17,7 @@
 	interface Props {
 		items: readonly MergedDueItem[];
 		heading?: string;
+		onIgnore?: (item: MergedDueItem) => void;
 		/** Saved collapse state; when given, the parent owns it. */
 		collapsed?: boolean;
 		onCollapsedChange?: (collapsed: boolean) => void;
@@ -24,6 +26,7 @@
 	let {
 		items,
 		heading = 'Missing and fixable',
+		onIgnore,
 		collapsed: collapsedProp,
 		onCollapsedChange
 	}: Props = $props();
@@ -82,6 +85,7 @@
 						{@const ptsText = formatPointsText(item.points_possible)}
 						{@const gainText = formatGainText(item.estimated_gain_pct)}
 						{@const classroomHref = safeHttpUrl(item.classroom_url)}
+						{@const ignorable = !!onIgnore && isIgnorableDueItem(item)}
 						{@const dotColor = resolveClassColorVar(item.course_id, item.class_name, privacyStore.classColors)}
 						{@const tName = transitionNameFromHref(item.assignment_href)}
 						<li>
@@ -130,35 +134,49 @@
 									</div>
 								</div>
 
-								{#if item.turned_in_not_entered}
-									<a class="row-action" href={buildTeacherEmailHref(item)}>
-										Email teacher
-									</a>
-								{:else if classroomHref}
-									<a
-										class="row-action"
-										href={classroomHref}
-										target="_blank"
-										rel="noopener noreferrer"
-									>
-										<span>Open in Classroom</span>
-										<svg
-											viewBox="0 0 24 24"
-											width="16"
-											height="16"
-											fill="none"
-											stroke="currentColor"
-											stroke-width="1.75"
-											stroke-linecap="round"
-											stroke-linejoin="round"
-											aria-hidden="true"
-											class="ext-icon"
-										>
-											<path d="M7 17 17 7" />
-											<path d="M8 7h9v9" />
-										</svg>
-										<span class="sr-only"> (opens in new tab)</span>
-									</a>
+								{#if item.turned_in_not_entered || classroomHref || ignorable}
+									<div class="row-actions">
+										{#if item.turned_in_not_entered}
+											<a class="row-action" href={buildTeacherEmailHref(item)}>
+												Email teacher
+											</a>
+										{:else if classroomHref}
+											<a
+												class="row-action"
+												href={classroomHref}
+												target="_blank"
+												rel="noopener noreferrer"
+											>
+												<span>Open in Classroom</span>
+												<svg
+													viewBox="0 0 24 24"
+													width="16"
+													height="16"
+													fill="none"
+													stroke="currentColor"
+													stroke-width="1.75"
+													stroke-linecap="round"
+													stroke-linejoin="round"
+													aria-hidden="true"
+													class="ext-icon"
+												>
+													<path d="M7 17 17 7" />
+													<path d="M8 7h9v9" />
+												</svg>
+												<span class="sr-only"> (opens in new tab)</span>
+											</a>
+										{/if}
+										{#if ignorable}
+											<button
+												type="button"
+												class="btn btn-ghost btn-sm ignore-btn"
+												aria-label={`Ignore ${item.title}`}
+												onclick={() => onIgnore?.(item)}
+											>
+												Ignore
+											</button>
+										{/if}
+									</div>
 								{/if}
 							</div>
 						</li>
@@ -360,6 +378,15 @@
 		overflow-wrap: anywhere;
 	}
 
+	.row-actions {
+		position: relative;
+		z-index: 1;
+		display: flex;
+		align-items: center;
+		gap: var(--space-sm);
+		flex-shrink: 0;
+	}
+
 	.row-action {
 		position: relative;
 		z-index: 1;
@@ -376,6 +403,15 @@
 		text-underline-offset: 3px;
 		white-space: nowrap;
 		flex-shrink: 0;
+	}
+
+	.ignore-btn {
+		position: relative;
+		z-index: 1;
+		min-height: 44px;
+		padding-inline: var(--space-sm);
+		flex-shrink: 0;
+		white-space: nowrap;
 	}
 
 	@media (hover: hover) and (pointer: fine) {
@@ -404,8 +440,12 @@
 			font-size: 16px;
 		}
 
-		.row-action {
+		.row-actions {
+			flex-wrap: wrap;
 			margin-left: calc(var(--space-sm) + var(--space-compact) - var(--space-sm));
+		}
+
+		.row-action {
 			min-height: 44px;
 			padding-inline: 0;
 		}

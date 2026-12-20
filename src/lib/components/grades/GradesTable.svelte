@@ -14,6 +14,7 @@
 	import { CELL_SPIN_TIMING, GRADE_OPACITY_TIMING, GRADE_TRANSFORM_TIMING } from '$lib/ui/numberFlow';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { ignoredDueStore } from '$lib/stores/ignoredDue.svelte';
+	import { findIgnoredDueItemId, inferCourseIdFromItemId } from '$lib/due/ignored';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { itemTitleTransitionName } from '$lib/styles/classColors';
 	import type { AssignmentLinkDto } from '$lib/api/matching';
@@ -257,16 +258,19 @@
 	}
 
 	function handleIgnoreInDue(itemId: string) {
-		ignoredDueStore.ignore(itemId);
+		void ignoredDueStore.ignore(itemId, { courseId });
 		uiStore.showToast({
 			message: 'Ignored in Due.',
 			undoLabel: 'Undo',
-			onUndo: () => ignoredDueStore.restore(itemId)
+			onUndo: () => {
+				void ignoredDueStore.restore(itemId, { courseId });
+			}
 		});
 	}
 
-	function handleUnignoreInDue(itemId: string) {
-		ignoredDueStore.restore(itemId);
+	function handleUnignoreInDue(targetId: string) {
+		const targetCourseId = inferCourseIdFromItemId(targetId) || courseId;
+		void ignoredDueStore.restore(targetId, { courseId: targetCourseId });
 		uiStore.showToast({ message: 'Restored to Due.' });
 	}
 
@@ -1051,7 +1055,8 @@
 						{@const itemId = svItemId(sv)}
 						{@const testInfo = isTestForRow(r)}
 						{@const hint = testHintText(testInfo.signal)}
-						{@const ignored = courseId !== '' && ignoredDueStore.isIgnored(itemId)}
+						{@const ignoredItemId = courseId !== '' ? findIgnoredDueItemId(itemId, linkedItems, (id) => ignoredDueStore.isIgnored(id)) : null}
+						{@const ignored = ignoredItemId !== null}
 						{@const showIgnore = !ignored && canIgnoreInDue(r)}
 						<tr class="detail-row">
 							<td colspan="4" class="detail-cell">
@@ -1146,11 +1151,11 @@
 												{/if}
 											</div>
 
-											{#if ignored}
+											{#if ignored && ignoredItemId}
 												<button
 													type="button"
 													class="btn btn-ghost btn-sm"
-													onclick={() => handleUnignoreInDue(itemId)}
+													onclick={() => handleUnignoreInDue(ignoredItemId)}
 												>
 													Unignore in Due
 												</button>

@@ -26,6 +26,7 @@
 	import { isEffectiveTest, toSchoolDateKey } from '$lib/components/today/weekAhead';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { assignmentTitle, formatDate, formatPercent, formatPoints } from '$lib/format';
+	import { findIgnoredDueItemId, inferCourseIdFromItemId } from '$lib/due/ignored';
 	import { ignoredDueStore } from '$lib/stores/ignoredDue.svelte';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
@@ -85,7 +86,11 @@
 		const todayKey = toSchoolDateKey(new Date().toISOString());
 		return Boolean(dueKey && todayKey && dueKey < todayKey);
 	});
-	const ignored = $derived(itemId ? ignoredDueStore.isIgnored(itemId) : false);
+	const linkedItems = $derived(linkedPair ? [linkedPair] : []);
+	const ignoredItemId = $derived(
+		itemId ? findIgnoredDueItemId(itemId, linkedItems, (id) => ignoredDueStore.isIgnored(id)) : null
+	);
+	const ignored = $derived(ignoredItemId !== null);
 
 	const scoreLabel = $derived.by(() => {
 		if (!sv) return '—';
@@ -242,17 +247,21 @@
 
 	function handleIgnoreInDue() {
 		if (!itemId) return;
-		ignoredDueStore.ignore(itemId);
+		void ignoredDueStore.ignore(itemId, { courseId });
 		uiStore.showToast({
 			message: 'Ignored in Due.',
 			undoLabel: 'Undo',
-			onUndo: () => ignoredDueStore.restore(itemId)
+			onUndo: () => {
+				void ignoredDueStore.restore(itemId, { courseId });
+			}
 		});
 	}
 
 	function handleUnignoreInDue() {
-		if (!itemId) return;
-		ignoredDueStore.restore(itemId);
+		const targetId = ignoredItemId ?? itemId;
+		if (!targetId) return;
+		const targetCourseId = inferCourseIdFromItemId(targetId) || courseId;
+		void ignoredDueStore.restore(targetId, { courseId: targetCourseId });
 		uiStore.showToast({ message: 'Restored to Due.' });
 	}
 

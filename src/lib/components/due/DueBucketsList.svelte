@@ -5,7 +5,7 @@
 	import type { MergedDueItem } from '$lib/api/today';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import Select from '$lib/components/Select.svelte';
-	import { isIgnorableOverdueSv } from '$lib/due/ignored';
+	import { isIgnorableDueItem } from '$lib/due/ignored';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { resolveClassColorVar, transitionNameFromHref } from '$lib/styles/classColors';
@@ -34,6 +34,9 @@
 		/** Controlled class filter value; when omitted, internal state is used. */
 		classFilter?: string;
 		onClassFilterChange?: (courseId: string) => void;
+		/** Controlled source filter value; when omitted, internal state is used. */
+		sourceFilter?: 'all' | DueSource;
+		onSourceFilterChange?: (source: 'all' | DueSource) => void;
 		/** Optional override for class filter options (e.g. include classes only in missing/ignored). */
 		classOptionsOverride?: readonly ClassFilterOption[];
 	}
@@ -47,18 +50,26 @@
 		onCollapsedChange,
 		classFilter: classFilterProp,
 		onClassFilterChange,
+		sourceFilter: sourceFilterProp,
+		onSourceFilterChange,
 		classOptionsOverride
 	}: Props = $props();
 
 	let localClassFilter = $state('all');
 	const activeClassFilter = $derived(classFilterProp ?? localClassFilter);
-	let sourceFilter = $state<'all' | DueSource>('all');
+	let localSourceFilter = $state<'all' | DueSource>('all');
+	const activeSourceFilter = $derived(sourceFilterProp ?? localSourceFilter);
 	let localCollapsed = $state<Record<string, boolean>>({});
 	const collapsedBuckets = $derived(collapsedProp ?? localCollapsed);
 
 	function setClassFilter(next: string) {
 		localClassFilter = next;
 		onClassFilterChange?.(next);
+	}
+
+	function setSourceFilter(next: 'all' | DueSource) {
+		localSourceFilter = next;
+		onSourceFilterChange?.(next);
 	}
 
 	function toggleBucket(bucket: string) {
@@ -88,13 +99,13 @@
 		};
 	});
 
-	const filtered = $derived(filterDueItems(items, activeClassFilter, sourceFilter));
+	const filtered = $derived(filterDueItems(items, activeClassFilter, activeSourceFilter));
 	const groups = $derived(groupDueByBucket(filtered, nowMs));
-	const hasActiveFilter = $derived(activeClassFilter !== 'all' || sourceFilter !== 'all');
+	const hasActiveFilter = $derived(activeClassFilter !== 'all' || activeSourceFilter !== 'all');
 
 	function clearFilters() {
 		setClassFilter('all');
-		sourceFilter = 'all';
+		setSourceFilter('all');
 	}
 </script>
 
@@ -124,22 +135,22 @@
 					<div class="segmented" role="group" aria-label="Filter by source">
 						<button
 							type="button"
-							aria-pressed={sourceFilter === 'all'}
-							onclick={() => (sourceFilter = 'all')}
+							aria-pressed={activeSourceFilter === 'all'}
+							onclick={() => setSourceFilter('all')}
 						>
 							All
 						</button>
 						<button
 							type="button"
-							aria-pressed={sourceFilter === 'gc'}
-							onclick={() => (sourceFilter = 'gc')}
+							aria-pressed={activeSourceFilter === 'gc'}
+							onclick={() => setSourceFilter('gc')}
 						>
 							Classroom
 						</button>
 						<button
 							type="button"
-							aria-pressed={sourceFilter === 'sv'}
-							onclick={() => (sourceFilter = 'sv')}
+							aria-pressed={activeSourceFilter === 'sv'}
+							onclick={() => setSourceFilter('sv')}
 						>
 							StudentVUE
 						</button>
@@ -206,7 +217,7 @@
 										{@const srcText = sourceIndicator(item.sources, multiSource)}
 										{@const status = dueRowStatusLabel(item)}
 										{@const classroomHref = safeHttpUrl(item.classroom_url)}
-										{@const ignorable = !!onIgnore && isIgnorableOverdueSv(item)}
+										{@const ignorable = !!onIgnore && isIgnorableDueItem(item)}
 										{@const dotColor = resolveClassColorVar(item.course_id, item.class_name, privacyStore.classColors)}
 										{@const tName = transitionNameFromHref(item.assignment_href)}
 										<li
@@ -269,40 +280,45 @@
 													</div>
 												</div>
 
-												{#if classroomHref}
-													<a
-														class="row-action"
-														href={classroomHref}
-														target="_blank"
-														rel="noopener noreferrer"
-													>
-														<span>Open in Classroom</span>
-														<svg
-															viewBox="0 0 24 24"
-															width="16"
-															height="16"
-															fill="none"
-															stroke="currentColor"
-															stroke-width="1.75"
-															stroke-linecap="round"
-															stroke-linejoin="round"
-															aria-hidden="true"
-															class="ext-icon"
-														>
-															<path d="M7 17 17 7" />
-															<path d="M8 7h9v9" />
-														</svg>
-														<span class="sr-only"> (opens in new tab)</span>
-													</a>
-												{:else if ignorable}
-													<button
-														type="button"
-														class="btn btn-ghost btn-sm ignore-btn"
-														aria-label={`Ignore ${item.title}`}
-														onclick={() => onIgnore?.(item)}
-													>
-														Ignore
-													</button>
+												{#if classroomHref || ignorable}
+													<div class="row-actions">
+														{#if classroomHref}
+															<a
+																class="row-action"
+																href={classroomHref}
+																target="_blank"
+																rel="noopener noreferrer"
+															>
+																<span>Open in Classroom</span>
+																<svg
+																	viewBox="0 0 24 24"
+																	width="16"
+																	height="16"
+																	fill="none"
+																	stroke="currentColor"
+																	stroke-width="1.75"
+																	stroke-linecap="round"
+																	stroke-linejoin="round"
+																	aria-hidden="true"
+																	class="ext-icon"
+																>
+																	<path d="M7 17 17 7" />
+																	<path d="M8 7h9v9" />
+																</svg>
+																<span class="sr-only"> (opens in new tab)</span>
+															</a>
+														{/if}
+														{#if ignorable}
+															<button
+																type="button"
+																class="btn btn-ghost btn-sm ignore-btn"
+																aria-label={`Ignore ${item.title}`}
+																onclick={() => onIgnore?.(item)}
+															>
+																Ignore
+															</button>
+														{/if}
+													</div>
 												{/if}
 											</div>
 										</li>
@@ -551,6 +567,15 @@
 		font-weight: 600;
 	}
 
+	.row-actions {
+		position: relative;
+		z-index: 1;
+		display: flex;
+		align-items: center;
+		gap: var(--space-sm);
+		flex-shrink: 0;
+	}
+
 	.row-action {
 		position: relative;
 		z-index: 1;
@@ -603,8 +628,12 @@
 			flex: 1 1 100%;
 		}
 
-		.row-action {
+		.row-actions {
+			flex-wrap: wrap;
 			margin-left: calc(var(--space-sm) + var(--space-compact) - var(--space-sm));
+		}
+
+		.row-action {
 			min-height: 44px;
 			padding-inline: 0;
 		}

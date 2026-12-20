@@ -1,4 +1,5 @@
 import { apiRequest } from './client';
+import type { DuePatternMatchHint, SuggestedPatternDto } from './ignores';
 
 /** `GET /api/v1/classroom/status`. */
 export interface ClassroomStatus {
@@ -102,12 +103,17 @@ export interface GcClassworkItemWithPartial {
 	updated_at?: string | null;
 	has_partial: boolean;
 	partial: PartialDto | null;
+	ignored?: boolean;
+	ignored_by_pattern_id?: string | null;
+	pattern_label?: string | null;
+	pattern_match?: DuePatternMatchHint | null;
 }
 
 export interface ClassworkResponse {
 	course_id: string;
 	topics: GcTopic[];
 	items: GcClassworkItemWithPartial[];
+	suggested_patterns?: SuggestedPatternDto[];
 }
 
 export interface GcMaterial {

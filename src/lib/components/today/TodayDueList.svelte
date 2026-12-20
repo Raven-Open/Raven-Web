@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { resolveClassColorVar, transitionNameFromHref } from '$lib/styles/classColors';
-	import { isIgnorableOverdueSv } from '$lib/due/ignored';
+	import { isIgnorableDueItem } from '$lib/due/ignored';
 	import { formatDueCompact } from '$lib/format';
 	import { resolveDueItemHref } from '$lib/components/due/helpers';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
+	import type { DuePatternMatchHint } from '$lib/api/ignores';
 	import type { TestSignalDto } from '$lib/api/today';
 	import { isEffectiveTest } from './weekAhead';
 	import { groupDue, type DueItemLike, type TodayGroup } from './helpers';
@@ -16,6 +17,7 @@
 		gc_coursework_id?: string | null;
 		sv_assignment_id?: string | null;
 		category_name?: string | null;
+		pattern_match?: DuePatternMatchHint | null;
 	};
 
 	interface Props {
@@ -47,10 +49,11 @@
 				{@const tName = transitionNameFromHref(href)}
 				{@const ignorable =
 					!!onIgnore &&
-					isIgnorableOverdueSv({
+					isIgnorableDueItem({
 						bucket: group.bucket,
 						sources: item.sources ?? [],
-						classroom_url: item.classroom_url
+						classroom_url: item.classroom_url,
+						is_missing: item.is_missing
 					})}
 				<li>
 					<div class="row">

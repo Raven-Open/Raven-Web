@@ -3,6 +3,7 @@ import { onClassroomRefresh, onPartialChange, refreshClassroomCourses, type Clas
 import {
 	assignmentKey,
 	classworkKey,
+	deleteClassworkEntries,
 	emptyCache,
 	isStale,
 	parseCache,
@@ -117,6 +118,17 @@ class ClassroomStore {
 		this.update((cache) => {
 			delete cache.entries[assignmentKey(courseId, workId)];
 			delete cache.entries[classworkKey(courseId)];
+		});
+	}
+
+	/**
+	 * Drops cached classwork for one course (or all `classwork:*` entries when `courseId` is
+	 * omitted) so Classwork never shows stale ignore badges (M4).
+	 */
+	invalidateClasswork(courseId?: string): void {
+		this.epoch += 1;
+		this.update((cache) => {
+			deleteClassworkEntries(cache.entries, courseId);
 		});
 	}
 
