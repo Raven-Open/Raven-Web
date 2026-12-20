@@ -6,10 +6,28 @@
 	import { afterNavigate } from '$app/navigation';
 	import EmptyState from './EmptyState.svelte';
 	import GradeValue from './GradeValue.svelte';
-	import { formatGradeChangeLine } from '$lib/notifications/helpers';
+	import { isGradeChangeItem } from '$lib/api/notifications';
+	import {
+		formatGradeChangeLine,
+		formatStatusNotificationLine,
+		type NotificationTone
+	} from '$lib/notifications/helpers';
 	import { notificationsStore } from '$lib/stores/notifications.svelte';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { resolveClassColorVar } from '$lib/styles/classColors';
+
+	function statusDotColor(tone: NotificationTone): string {
+		switch (tone) {
+			case 'error':
+				return 'var(--color-error)';
+			case 'warn':
+				return 'var(--color-warn)';
+			case 'primary':
+				return 'var(--color-primary)';
+			case 'muted':
+				return 'var(--color-on-surface-variant)';
+		}
+	}
 
 	let open = $state(false);
 	let rootEl = $state<HTMLElement | null>(null);
@@ -19,7 +37,11 @@
 	let nowMs = $state(Date.now());
 
 	const unreadCount = $derived(notificationsStore.unreadCount);
-	const items = $derived(notificationsStore.items);
+	const items = $derived(
+		notificationsStore.items.filter(
+			(item) => isGradeChangeItem(item) || formatStatusNotificationLine(item, nowMs) !== null
+		)
+	);
 	const buttonLabel = $derived(
 		unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'
 	);
@@ -53,7 +75,7 @@
 			void notificationsStore.markAllRead();
 			void notificationsStore.load(true).then(() => {
 				if (open) {
-					captureUnreadIds(notificationsStore.items);
+					captureUnreadIds(items);
 					void notificationsStore.markAllRead();
 				}
 			});
@@ -136,7 +158,7 @@
 	</button>
 
 	{#if open}
-		<div bind:this={popoverEl} class="popover" role="dialog" aria-label="Grade change notifications">
+		<div bind:this={popoverEl} class="popover" role="dialog" aria-label="Notifications">
 			<header class="popover-head">
 				<h2 class="popover-title">Notifications</h2>
 			</header>
@@ -147,78 +169,124 @@
 
 			{#if items.length === 0}
 				<div class="empty-wrap">
-					<EmptyState message="No recent grade changes." />
+					<EmptyState message="No recent notifications." />
 				</div>
 			{:else}
 				<ul class="item-list">
 					{#each items as item, index (item.id)}
-						{@const line = formatGradeChangeLine(item, nowMs)}
 						{@const isUnread = item.unread || viewingUnreadIds.has(item.id)}
-						{@const dotColor = resolveClassColorVar(
-							item.course_id ?? item.course_gu,
-							item.class_name,
-							privacyStore.classColors
-						)}
-						{@const href = item.course_id
-							? `/classes/${encodeURIComponent(item.course_id)}`
-							: null}
 						<li
 							class="item-row"
 							class:unread={isUnread}
 							out:fade={{ duration: prefersReducedMotion.current ? 0 : 150 }}
 							animate:flip={{ duration: prefersReducedMotion.current ? 0 : 200 }}
 						>
-							{#if href}
-								<a
-									class="notif-link"
-									{href}
-									data-sveltekit-preload-data="hover"
-									onclick={() => close(false)}
-								>
-									<span class="sr-only">Open {item.class_name}: {line.title}</span>
-								</a>
-							{/if}
-							<span class="class-dot" style:background-color={dotColor} aria-hidden="true"></span>
-							<span class="item-body">
-								<span class="item-top">
-									<span class="item-class">{item.class_name}</span>
-									{#if line.time}
-										<span class="item-time tabular-nums">{line.time}</span>
-									{/if}
-								</span>
-								<span class="item-title">
-									{line.title}{#if line.score}{' · '}<span class="grade-slot"><GradeValue value={line.score} ariaLabel="Reveal score" /></span>{/if}
-								</span>
-								{#if line.diff || line.why}
-									<span class="item-meta">
-										{#if line.diff}
-											<span class="grade-slot"><GradeValue value={line.diff} ariaLabel="Reveal percent change" /></span>
-										{/if}
-										{#if line.diff && line.why}{' '}{/if}
-										{#if line.why}
-											<span>{line.why}</span>
+							{#if isGradeChangeItem(item)}
+								{@const line = formatGradeChangeLine(item, nowMs)}
+								{@const dotColor = resolveClassColorVar(
+									item.course_id ?? item.course_gu,
+									item.class_name,
+									privacyStore.classColors
+								)}
+								{@const href = item.course_id
+									? `/classes/${encodeURIComponent(item.course_id)}`
+									: null}
+								{#if href}
+									<a
+										class="notif-link"
+										{href}
+										data-sveltekit-preload-data="hover"
+										onclick={() => close(false)}
+									>
+										<span class="sr-only">Open {item.class_name}: {line.title}</span>
+									</a>
+								{/if}
+								<span class="class-dot" style:background-color={dotColor} aria-hidden="true"></span>
+								<span class="item-body">
+									<span class="item-top">
+										<span class="item-class">{item.class_name}</span>
+										{#if line.time}
+											<span class="item-time tabular-nums">{line.time}</span>
 										{/if}
 									</span>
+									<span class="item-title">
+										{line.title}{#if line.score}{' · '}<span class="grade-slot"><GradeValue value={line.score} ariaLabel="Reveal score" /></span>{/if}
+									</span>
+									{#if line.diff || line.why}
+										<span class="item-meta">
+											{#if line.diff}
+												<span class="grade-slot"><GradeValue value={line.diff} ariaLabel="Reveal percent change" /></span>
+											{/if}
+											{#if line.diff && line.why}{' '}{/if}
+											{#if line.why}
+												<span>{line.why}</span>
+											{/if}
+										</span>
+									{/if}
+								</span>
+								{#if isUnread}
+									<span class="row-unread-dot" aria-hidden="true"></span>
+									<span class="sr-only">Unread</span>
 								{/if}
-							</span>
-							{#if isUnread}
-								<span class="row-unread-dot" aria-hidden="true"></span>
-								<span class="sr-only">Unread</span>
+								<button
+									type="button"
+									class="dismiss-btn"
+									data-dismiss-id={item.id}
+									aria-label={`Dismiss ${item.class_name}: ${line.title}`}
+									onclick={(e) => {
+										e.stopPropagation();
+										void dismissItem(index, item.id);
+									}}
+								>
+									<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
+										<path d="M6 6l12 12M18 6L6 18" />
+									</svg>
+								</button>
+							{:else}
+								{@const line = formatStatusNotificationLine(item, nowMs)}
+								{#if line}
+									{@const dotColor = statusDotColor(line.tone)}
+									<a
+										class="notif-link"
+										href={line.href}
+										data-sveltekit-preload-data="hover"
+										onclick={() => close(false)}
+									>
+										<span class="sr-only">Open {line.source}: {line.title}</span>
+									</a>
+									<span class="class-dot" style:background-color={dotColor} aria-hidden="true"></span>
+									<span class="item-body">
+										<span class="item-top">
+											<span class="item-class">{line.source}</span>
+											{#if line.time}
+												<span class="item-time tabular-nums">{line.time}</span>
+											{/if}
+										</span>
+										<span class="item-title">{line.title}</span>
+										{#if line.detail}
+											<span class="item-meta">{line.detail}</span>
+										{/if}
+									</span>
+									{#if isUnread}
+										<span class="row-unread-dot" aria-hidden="true"></span>
+										<span class="sr-only">Unread</span>
+									{/if}
+									<button
+										type="button"
+										class="dismiss-btn"
+										data-dismiss-id={item.id}
+										aria-label={`Dismiss ${line.source}: ${line.title}`}
+										onclick={(e) => {
+											e.stopPropagation();
+											void dismissItem(index, item.id);
+										}}
+									>
+										<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
+											<path d="M6 6l12 12M18 6L6 18" />
+										</svg>
+									</button>
+								{/if}
 							{/if}
-							<button
-								type="button"
-								class="dismiss-btn"
-								data-dismiss-id={item.id}
-								aria-label={`Dismiss ${item.class_name}: ${line.title}`}
-								onclick={(e) => {
-									e.stopPropagation();
-									void dismissItem(index, item.id);
-								}}
-							>
-								<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
-									<path d="M6 6l12 12M18 6L6 18" />
-								</svg>
-							</button>
 						</li>
 					{/each}
 				</ul>
