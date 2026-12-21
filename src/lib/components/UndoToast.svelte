@@ -76,10 +76,23 @@
 				onfocusout={onFocusOut}
 			>
 				<span class="message">{shown.message}</span>
-				{#if shown.undoLabel}
-					<button type="button" class="undo" onclick={() => uiStore.triggerToastUndo()}>
-						{shown.undoLabel}
-					</button>
+				{#if shown.secondaryLabel || shown.undoLabel}
+					<div class="toast-actions">
+						{#if shown.secondaryLabel}
+							<button
+								type="button"
+								class="toast-action secondary"
+								onclick={() => uiStore.triggerToastSecondary()}
+							>
+								{shown.secondaryLabel}
+							</button>
+						{/if}
+						{#if shown.undoLabel}
+							<button type="button" class="toast-action undo" onclick={() => uiStore.triggerToastUndo()}>
+								{shown.undoLabel}
+							</button>
+						{/if}
+					</div>
 				{/if}
 			</div>
 		{/key}
@@ -109,8 +122,10 @@
 	.toast {
 		pointer-events: auto;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-xs);
+		justify-content: space-between;
+		gap: var(--space-xs) var(--space-sm);
 		max-width: 100%;
 		min-height: 48px;
 		padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-md);
@@ -142,35 +157,56 @@
 	}
 
 	.message {
+		flex: 1 1 auto;
 		min-width: 0;
 		font-size: 14px;
 		line-height: 20px;
 		overflow-wrap: anywhere;
 	}
 
-	.undo {
+	.toast-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: flex-end;
+		gap: var(--space-sm);
+		margin-left: auto;
+		max-width: 100%;
+	}
+
+	.toast-action {
 		flex-shrink: 0;
 		min-width: 44px;
 		min-height: 44px;
+		max-width: 100%;
 		padding: 0 var(--space-compact);
 		border: none;
 		border-radius: var(--radius-md);
 		background: transparent;
-		color: var(--color-inverse-primary);
 		font-family: var(--font-sans);
 		font-size: 14px;
 		font-weight: 600;
+		text-align: center;
+		overflow-wrap: anywhere;
 		cursor: pointer;
 		transition: background-color var(--duration-state) var(--ease-state);
 	}
 
+	.toast-action.secondary {
+		color: var(--color-inverse-on-surface);
+	}
+
+	.toast-action.undo {
+		color: var(--color-inverse-primary);
+	}
+
 	@media (hover: hover) and (pointer: fine) {
-		.undo:hover {
+		.toast-action:hover {
 			background-color: color-mix(in srgb, var(--color-inverse-on-surface) 12%, transparent);
 		}
 	}
 
-	.undo:focus-visible {
+	.toast-action:focus-visible {
 		outline: 2px solid var(--color-inverse-primary);
 		outline-offset: 0;
 	}

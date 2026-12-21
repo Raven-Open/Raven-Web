@@ -335,6 +335,72 @@ test('itemStatusKey covers all 6 statuses and returns null for materials', async
 	assert.equal(itemStatusKey(null, 'CREATED', false, now), 'not_turned_in');
 	// Materials / no submission state and no due date -> null
 	assert.equal(itemStatusKey(null, null, false, now), null);
+
+	// Manual ignore classifies under 'ignored' (even with SV Missing) unless done.
+	assert.equal(itemStatusKey(new Date(now - 2 * day).toISOString(), 'CREATED', false, now, true), 'ignored');
+	assert.equal(itemStatusKey(new Date(now - 8 * day).toISOString(), 'CREATED', false, now, true), 'ignored');
+	assert.equal(itemStatusKey(new Date(now + 2 * day).toISOString(), 'NEW', false, now, true), 'ignored');
+	assert.equal(itemStatusKey(new Date(now - 2 * day).toISOString(), 'CREATED', true, now, true, false), 'ignored');
+	assert.equal(itemStatusKey(new Date(now - 2 * day).toISOString(), 'TURNED_IN', false, now, true), 'turned_in');
+	assert.equal(itemStatusKey(new Date(now - 2 * day).toISOString(), 'RETURNED', false, now, true), 'returned');
+
+	// Automatic rule ignore never hides SV Missing.
+	assert.equal(itemStatusKey(new Date(now - 2 * day).toISOString(), 'CREATED', true, now, true, true), 'missing');
+	assert.equal(itemStatusKey(new Date(now - 2 * day).toISOString(), 'CREATED', false, now, true, true), 'ignored');
+});
+
+test('resolveClassworkBadgeState distinguishes manual vs rule ignore while preserving SV Late/Excused and done pills', async () => {
+	const { resolveClassworkBadgeState } = await import('./helpers.ts');
+
+	// Overdue + SV Late while ignored -> shows Ignored AND leaves SV Late pill visible.
+	assert.deepEqual(
+		resolveClassworkBadgeState({ label: 'Overdue', tone: 'error' }, { is_late: true }, true),
+		{ badge: { label: 'Ignored', tone: 'muted' }, hideSvFlags: false, suppressed: true }
+	);
+
+	// GC Missing + SV Excused while ignored -> shows Ignored AND leaves SV Excused pill visible.
+	assert.deepEqual(
+		resolveClassworkBadgeState({ label: 'Missing', tone: 'error' }, { is_excused: true }, true),
+		{ badge: { label: 'Ignored', tone: 'muted' }, hideSvFlags: false, suppressed: true }
+	);
+
+	// Due soon without SV flags while ignored -> Ignored only.
+	assert.deepEqual(
+		resolveClassworkBadgeState({ label: 'Due soon', tone: 'warn' }, null, true),
+		{ badge: { label: 'Ignored', tone: 'muted' }, hideSvFlags: true, suppressed: true }
+	);
+
+	// Manual ignore (ignoredByRule=false) shows Ignored even when SV flags Missing.
+	assert.deepEqual(
+		resolveClassworkBadgeState({ label: 'Missing', tone: 'error' }, { is_missing: true }, true, false),
+		{ badge: { label: 'Ignored', tone: 'muted' }, hideSvFlags: true, suppressed: true }
+	);
+	assert.deepEqual(
+		resolveClassworkBadgeState({ label: 'Missing', tone: 'error' }, { is_missing: true, is_late: true }, true, false),
+		{ badge: { label: 'Ignored', tone: 'muted' }, hideSvFlags: false, suppressed: true }
+	);
+
+	// Automatic rule ignore (ignoredByRule=true) NEVER hides SV Missing.
+	assert.deepEqual(
+		resolveClassworkBadgeState({ label: 'Missing', tone: 'error' }, { is_missing: true }, true, true),
+		{ badge: { label: 'Missing', tone: 'error' }, hideSvFlags: true, suppressed: false }
+	);
+	assert.deepEqual(
+		resolveClassworkBadgeState({ label: 'Overdue', tone: 'error' }, { is_late: true }, true, true),
+		{ badge: { label: 'Ignored', tone: 'muted' }, hideSvFlags: false, suppressed: true }
+	);
+
+	// Turned in / Returned are never replaced by Ignored.
+	assert.deepEqual(
+		resolveClassworkBadgeState({ label: 'Turned in', tone: 'done' }, { is_late: true }, true),
+		{ badge: { label: 'Late', tone: 'warn' }, hideSvFlags: true, suppressed: false }
+	);
+
+	// Non-ignored item keeps unified single-pill behavior.
+	assert.deepEqual(
+		resolveClassworkBadgeState({ label: 'Overdue', tone: 'error' }, { is_late: true }, false),
+		{ badge: { label: 'Overdue', tone: 'error' }, hideSvFlags: true, suppressed: false }
+	);
 });
 
 test('singleMaterialUrl returns normalised URL only for exact length 1 valid link', async () => {

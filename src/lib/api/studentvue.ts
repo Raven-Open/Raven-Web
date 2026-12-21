@@ -51,6 +51,14 @@ export interface GradeCategory {
 	mark: string | null;
 }
 
+export interface AssignmentHistoryEntry {
+	date: string;
+	points_earned: number | null;
+	points_possible: number | null;
+	score: string | null;
+	notes: string | null;
+}
+
 export interface SvAssignment {
 	gradebook_id: string;
 	name: string;
@@ -74,6 +82,7 @@ export interface SvAssignment {
 	penalty_pct: number | null;
 	notes: string | null;
 	google_assignment_url: string | null;
+	history?: AssignmentHistoryEntry[];
 }
 
 export interface GradeTestSignal {

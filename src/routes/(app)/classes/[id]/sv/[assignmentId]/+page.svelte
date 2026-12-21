@@ -4,6 +4,7 @@
 	import { ApiError } from '$lib/api/client';
 	import {
 		getCourseGrades,
+		type AssignmentHistoryEntry,
 		type CourseGradesResponse,
 		type SvAssignment
 	} from '$lib/api/studentvue';
@@ -25,6 +26,7 @@
 	import { isEffectiveTest, toSchoolDateKey } from '$lib/components/today/weekAhead';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { assignmentTitle, formatDate, formatPercent, formatPoints } from '$lib/format';
+	import { findIgnoredDueItemId, inferCourseIdFromItemId } from '$lib/due/ignored';
 	import { ignoredDueStore } from '$lib/stores/ignoredDue.svelte';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
@@ -78,13 +80,19 @@
 			(!sv.score || sv.score.trim() === '')
 	);
 	const canIgnoreInDue = $derived.by(() => {
-		if (!sv || sv.is_missing || !ungraded || !sv.due_date) return false;
+		if (!sv) return false;
+		if (sv.is_missing) return true;
+		if (!ungraded || !sv.due_date) return false;
 		if (linkedPair || Boolean(sv.google_assignment_url)) return false;
 		const dueKey = toSchoolDateKey(sv.due_date);
 		const todayKey = toSchoolDateKey(new Date().toISOString());
 		return Boolean(dueKey && todayKey && dueKey < todayKey);
 	});
-	const ignored = $derived(itemId ? ignoredDueStore.isIgnored(itemId) : false);
+	const linkedItems = $derived(linkedPair ? [linkedPair] : []);
+	const ignoredItemId = $derived(
+		itemId ? findIgnoredDueItemId(itemId, linkedItems, (id) => ignoredDueStore.isIgnored(id)) : null
+	);
+	const ignored = $derived(ignoredItemId !== null);
 
 	const scoreLabel = $derived.by(() => {
 		if (!sv) return '—';
@@ -97,6 +105,22 @@
 	});
 
 	const percentLabel = $derived(sv?.percent !== null && sv?.percent !== undefined ? formatPercent(sv.percent) : null);
+
+	const historyEntries = $derived.by(() => {
+		const list = sv?.history ?? [];
+		if (list.length < 2) return [];
+		return [...list].sort((a, b) => b.date.localeCompare(a.date));
+	});
+
+	function formatHistoryScore(entry: AssignmentHistoryEntry): string {
+		const raw = entry.score?.trim();
+		if (raw) return raw;
+		if (entry.points_earned !== null && entry.points_possible !== null) {
+			return `${formatPoints(entry.points_earned)} / ${formatPoints(entry.points_possible)}`;
+		}
+		if (entry.points_earned !== null) return formatPoints(entry.points_earned);
+		return '—';
+	}
 
 	const gcCandidates = $derived.by(() => {
 		if (!matching || !sv) return [];
@@ -225,17 +249,21 @@
 
 	function handleIgnoreInDue() {
 		if (!itemId) return;
-		ignoredDueStore.ignore(itemId);
+		void ignoredDueStore.ignore(itemId, { courseId });
 		uiStore.showToast({
 			message: 'Ignored in Due.',
 			undoLabel: 'Undo',
-			onUndo: () => ignoredDueStore.restore(itemId)
+			onUndo: () => {
+				void ignoredDueStore.restore(itemId, { courseId });
+			}
 		});
 	}
 
 	function handleUnignoreInDue() {
-		if (!itemId) return;
-		ignoredDueStore.restore(itemId);
+		const targetId = ignoredItemId ?? itemId;
+		if (!targetId) return;
+		const targetCourseId = inferCourseIdFromItemId(targetId) || courseId;
+		void ignoredDueStore.restore(targetId, { courseId: targetCourseId });
 		uiStore.showToast({ message: 'Restored to Due.' });
 	}
 
@@ -414,6 +442,29 @@
 				{/if}
 			</div>
 		</section>
+
+		{#if historyEntries.length >= 2}
+			<section class="card history-card" aria-labelledby="sv-history-h">
+				<h2 id="sv-history-h" class="section-heading">Score history</h2>
+				<ul class="history-list">
+					{#each historyEntries as entry (entry.date)}
+						{@const entryScore = formatHistoryScore(entry)}
+						{@const entryNotes = entry.notes?.trim() || null}
+						<li class="history-row">
+							<div class="history-main">
+								<span class="history-date tabular-nums">{formatDate(entry.date, true)}</span>
+								<span class="history-score tabular-nums">
+									<GradeValue value={entryScore} ariaLabel="Reveal score" />
+								</span>
+							</div>
+							{#if entryNotes}
+								<p class="history-notes">{entryNotes}</p>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 
 		{#if matching && matching.linked_courses.length > 0}
 			<section class="card pair-card" aria-labelledby="sv-pair-h">
@@ -679,6 +730,65 @@
 	.belt-test {
 		color: var(--color-primary);
 		background-color: var(--color-secondary-container);
+	}
+
+	.history-card {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-sm);
+	}
+
+	.history-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.history-list > li + li {
+		border-top: 1px solid var(--color-outline-variant);
+	}
+
+	.history-row {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-xs);
+		padding: var(--space-sm) 0;
+	}
+
+	.history-row:first-child {
+		padding-top: 0;
+	}
+
+	.history-row:last-child {
+		padding-bottom: 0;
+	}
+
+	.history-main {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--space-md);
+	}
+
+	.history-date {
+		font-size: 13px;
+		color: var(--color-on-surface-variant);
+	}
+
+	.history-score {
+		font-size: 14px;
+		font-weight: 600;
+		color: var(--color-on-surface);
+	}
+
+	.history-notes {
+		margin: 0;
+		font-size: 13px;
+		line-height: 1.45;
+		max-width: 65ch;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		color: var(--color-on-surface-variant);
 	}
 
 	.pair-card {

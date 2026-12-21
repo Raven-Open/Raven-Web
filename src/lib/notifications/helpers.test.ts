@@ -4,10 +4,15 @@ import {
 	formatCategoryWhy,
 	formatChangedTodaySummary,
 	formatGradeChangeLine,
+	formatMingaPreregStatusLine,
 	formatPercentDiff,
 	formatPercentValue,
 	formatRelativeTime,
+	formatShortSchoolDate,
+	formatStatusNotificationLine,
+	formatSyncStatusLine,
 	groupGradeChangesByCourse,
+	isGradeChangeItem,
 	recentGradeChanges
 } from './helpers.ts';
 
@@ -22,16 +27,25 @@ test('formatRelativeTime handles seconds, minutes, hours, and days', () => {
 	assert.equal(formatRelativeTime('not-a-date', NOW), '');
 });
 
-test('formatPercentValue trims .0 and handles decimals and null', () => {
+test('formatPercentValue trims trailing zeros and preserves up to 2 decimals', () => {
 	assert.equal(formatPercentValue(91), '91%');
+	assert.equal(formatPercentValue(90), '90%');
+	assert.equal(formatPercentValue(89.5), '89.5%');
 	assert.equal(formatPercentValue(88.5), '88.5%');
+	assert.equal(formatPercentValue(89.46), '89.46%');
+	assert.equal(formatPercentValue(89.95), '89.95%');
+	assert.equal(formatPercentValue(88.86), '88.86%');
+	assert.equal(formatPercentValue(88.91), '88.91%');
 	assert.equal(formatPercentValue(null), null);
 	assert.equal(formatPercentValue(undefined), null);
 	assert.equal(formatPercentValue(Number.NaN), null);
 });
 
-test('formatPercentDiff omits missing or unchanged percents', () => {
+test('formatPercentDiff preserves StudentVUE precision and omits missing or unchanged percents', () => {
 	assert.equal(formatPercentDiff(91, 88), '91% → 88%');
+	assert.equal(formatPercentDiff(90, 89.5), '90% → 89.5%');
+	assert.equal(formatPercentDiff(89.46, 89.95), '89.46% → 89.95%');
+	assert.equal(formatPercentDiff(88.86, 88.91), '88.86% → 88.91%');
 	assert.equal(formatPercentDiff(91.0, 91.0), null);
 	assert.equal(formatPercentDiff(null, 88), null);
 	assert.equal(formatPercentDiff(91, null), null);
@@ -116,4 +130,293 @@ test('recentGradeChanges filters to items within 48 hours', () => {
 		result.map((r) => r.id),
 		['1']
 	);
+});
+
+test('isGradeChangeItem accepts explicit grade_change and missing kind, rejects other kinds', () => {
+	type TestNotification =
+		| { kind?: 'grade_change'; id: string }
+		| { kind: 'sync_status'; id: string }
+		| { kind: 'minga_prereg_status'; id: string };
+
+	const explicit: TestNotification = { kind: 'grade_change', id: '1' };
+	const legacy: TestNotification = { id: '2' };
+	const syncStatus: TestNotification = { kind: 'sync_status', id: '3' };
+	const mingaPrereg: TestNotification = { kind: 'minga_prereg_status', id: '4' };
+
+	assert.equal(isGradeChangeItem(explicit), true);
+	assert.equal(isGradeChangeItem(legacy), true);
+	assert.equal(isGradeChangeItem(syncStatus), false);
+	assert.equal(isGradeChangeItem(mingaPrereg), false);
+
+	const filtered = [explicit, legacy, syncStatus, mingaPrereg].filter(isGradeChangeItem);
+	assert.deepEqual(
+		filtered.map((item) => item.id),
+		['1', '2']
+	);
+});
+
+test('filtering unified notifications for Changed today excludes sync_status and minga_prereg_status', () => {
+	const ts = new Date(NOW - 2 * 3_600_000).toISOString();
+	const unified = [
+		{
+			kind: 'grade_change' as const,
+			id: 'g1',
+			course_id: 'c1',
+			course_gu: 'CHEM',
+			class_name: 'Chem',
+			created_at: ts
+		},
+		{
+			id: 'g2',
+			course_id: 'c2',
+			course_gu: 'ALG',
+			class_name: 'Algebra',
+			created_at: ts
+		},
+		{
+			kind: 'sync_status' as const,
+			id: 's1',
+			code: 'worker_restart_paused' as const,
+			service: 'studentvue' as const,
+			resolved: false,
+			created_at: ts
+		},
+		{
+			kind: 'minga_prereg_status' as const,
+			id: 'm1',
+			date: '2026-12-20',
+			revision: 1,
+			status: 'signed_up' as const,
+			signed_up_activity_id: 42,
+			signed_up_name: 'AP Chem Help',
+			created_at: ts
+		}
+	];
+	const grouped = groupGradeChangesByCourse(recentGradeChanges(unified.filter(isGradeChangeItem), NOW, 48));
+	assert.deepEqual(
+		grouped.map((g) => g.course_id),
+		['c1', 'c2']
+	);
+});
+
+test('formatShortSchoolDate formats YYYY-MM-DD without timezone shift', () => {
+	assert.equal(formatShortSchoolDate('2026-12-19'), 'Dec 19');
+	assert.equal(formatShortSchoolDate('2026-01-01'), 'Jan 1');
+	assert.equal(formatShortSchoolDate('invalid'), 'invalid');
+	assert.equal(formatShortSchoolDate(null), '');
+});
+
+test('formatSyncStatusLine covers all codes and resolved states', () => {
+	const ts = new Date(NOW - 30 * 60_000).toISOString();
+
+	const svPaused = formatSyncStatusLine(
+		{ kind: 'sync_status', code: 'worker_restart_paused', service: 'studentvue', resolved: false, created_at: ts },
+		NOW
+	);
+	assert.ok(svPaused);
+	assert.equal(svPaused.source, 'StudentVUE');
+	assert.equal(svPaused.title, 'StudentVUE sync paused');
+	assert.equal(svPaused.href, '/settings/studentvue');
+	assert.equal(svPaused.tone, 'warn');
+	assert.equal(svPaused.time, '30m ago');
+
+	const svResumed = formatSyncStatusLine(
+		{ kind: 'sync_status', code: 'worker_restart_paused', service: 'studentvue', resolved: true, created_at: ts },
+		NOW
+	);
+	assert.ok(svResumed);
+	assert.equal(svResumed.title, 'StudentVUE sync resumed');
+	assert.equal(svResumed.detail, null);
+	assert.equal(svResumed.href, '/home');
+	assert.equal(svResumed.tone, 'muted');
+
+	const svPass = formatSyncStatusLine(
+		{ kind: 'sync_status', code: 'sv_password_failed', service: 'studentvue', resolved: false, created_at: ts },
+		NOW
+	);
+	assert.ok(svPass);
+	assert.equal(svPass.title, 'StudentVUE password needs updating');
+	assert.equal(svPass.href, '/settings/studentvue');
+	assert.equal(svPass.tone, 'error');
+
+	const mingaInactive = formatSyncStatusLine(
+		{ kind: 'sync_status', code: 'minga_inactivity_off', service: 'minga', resolved: false, created_at: ts },
+		NOW
+	);
+	assert.ok(mingaInactive);
+	assert.equal(mingaInactive.source, 'FlexTime');
+	assert.equal(mingaInactive.title, 'Auto-signup turned off');
+	assert.equal(mingaInactive.detail, 'No activity recently. Open FlexTime to turn it back on.');
+	assert.equal(mingaInactive.href, '/flextime');
+	assert.equal(mingaInactive.tone, 'warn');
+
+	const mingaInactiveResumed = formatSyncStatusLine(
+		{ kind: 'sync_status', code: 'minga_inactivity_off', service: 'minga', resolved: true, created_at: ts },
+		NOW
+	);
+	assert.ok(mingaInactiveResumed);
+	assert.equal(mingaInactiveResumed.source, 'FlexTime');
+	assert.equal(mingaInactiveResumed.title, 'FlexTime auto-signup resumed');
+	assert.equal(mingaInactiveResumed.detail, null);
+	assert.equal(mingaInactiveResumed.href, '/flextime');
+	assert.equal(mingaInactiveResumed.tone, 'muted');
+
+	const mingaPaused = formatSyncStatusLine(
+		{ kind: 'sync_status', code: 'minga_restart_paused', service: 'minga', resolved: false, created_at: ts },
+		NOW
+	);
+	assert.ok(mingaPaused);
+	assert.equal(mingaPaused.source, 'FlexTime');
+	assert.equal(mingaPaused.title, 'FlexTime auto-signup paused');
+	assert.equal(mingaPaused.detail, 'Stopped after a restart. Opening Raven resumes it.');
+	assert.equal(mingaPaused.href, '/flextime');
+	assert.equal(mingaPaused.tone, 'warn');
+	assert.notEqual(mingaPaused.title, mingaInactive.title);
+
+	const mingaResumed = formatSyncStatusLine(
+		{ kind: 'sync_status', code: 'minga_restart_paused', service: 'minga', resolved: true, created_at: ts },
+		NOW
+	);
+	assert.ok(mingaResumed);
+	assert.equal(mingaResumed.source, 'FlexTime');
+	assert.equal(mingaResumed.title, 'FlexTime auto-signup resumed');
+	assert.equal(mingaResumed.detail, null);
+	assert.equal(mingaResumed.href, '/flextime');
+	assert.equal(mingaResumed.tone, 'muted');
+
+	const mingaPass = formatSyncStatusLine(
+		{ kind: 'sync_status', code: 'minga_login_refused', service: 'minga', resolved: false, created_at: ts },
+		NOW
+	);
+	assert.ok(mingaPass);
+	assert.equal(mingaPass.source, 'FlexTime');
+	assert.equal(mingaPass.title, 'Minga password needs updating');
+	assert.equal(mingaPass.detail, 'Sign in again in Settings to resume auto-signup.');
+	assert.equal(mingaPass.href, '/settings/minga');
+	assert.equal(mingaPass.tone, 'error');
+});
+
+test('formatMingaPreregStatusLine covers all outcome statuses with and without names', () => {
+	const ts = new Date(NOW - 10 * 60_000).toISOString();
+	const base = {
+		kind: 'minga_prereg_status' as const,
+		date: '2026-12-20',
+		revision: 2,
+		signed_up_activity_id: 101,
+		created_at: ts
+	};
+
+	const signedUp = formatMingaPreregStatusLine({ ...base, status: 'signed_up', signed_up_name: 'Band Practice' }, NOW);
+	assert.ok(signedUp);
+	assert.equal(signedUp.source, 'FlexTime');
+	assert.equal(signedUp.title, 'Signed up for Band Practice');
+	assert.equal(signedUp.detail, 'Dec 20');
+	assert.equal(signedUp.href, '/flextime');
+	assert.equal(signedUp.tone, 'primary');
+	assert.equal(signedUp.time, '10m ago');
+
+	const signedUpUnnamed = formatMingaPreregStatusLine({ ...base, status: 'signed_up', signed_up_name: null }, NOW);
+	assert.ok(signedUpUnnamed);
+	assert.equal(signedUpUnnamed.title, 'FlexTime signup confirmed');
+
+	const usedBackup = formatMingaPreregStatusLine({ ...base, status: 'used_backup', signed_up_name: 'Study Hall' }, NOW);
+	assert.ok(usedBackup);
+	assert.equal(usedBackup.title, 'Signed up for backup: Study Hall');
+	assert.equal(usedBackup.detail, "Dec 20 · First choice wasn't available.");
+	assert.equal(usedBackup.tone, 'warn');
+
+	const unavailable = formatMingaPreregStatusLine({ ...base, status: 'unavailable', signed_up_name: null }, NOW);
+	assert.ok(unavailable);
+	assert.equal(unavailable.title, 'No seats open yet');
+	assert.equal(unavailable.detail, 'Dec 20 · Still retrying.');
+	assert.equal(unavailable.href, '/flextime');
+	assert.equal(unavailable.tone, 'warn');
+
+	const capFull = formatMingaPreregStatusLine({ ...base, status: 'cap_full', signed_up_name: null }, NOW);
+	assert.ok(capFull);
+	assert.equal(capFull.title, 'Pre-registration queue full');
+	assert.equal(capFull.detail, 'Dec 20 · Not retrying. Pick another class.');
+	assert.equal(capFull.href, '/flextime');
+	assert.equal(capFull.tone, 'error');
+	assert.notEqual(capFull.title, unavailable.title);
+	assert.notEqual(capFull.detail, unavailable.detail);
+	assert.notEqual(capFull.tone, unavailable.tone);
+
+	const promoted = formatMingaPreregStatusLine({ ...base, status: 'backup_promoted', signed_up_name: 'Art Studio' }, NOW);
+	assert.ok(promoted);
+	assert.equal(promoted.title, 'Backup moved to first choice: Art Studio');
+	assert.equal(promoted.detail, 'Dec 20 · Original choice was full.');
+	assert.equal(promoted.href, '/flextime');
+	assert.equal(promoted.tone, 'warn');
+
+	const promotedUnnamed = formatMingaPreregStatusLine({ ...base, status: 'backup_promoted', signed_up_name: null }, NOW);
+	assert.ok(promotedUnnamed);
+	assert.equal(promotedUnnamed.title, 'Backup moved to first choice');
+
+	const already = formatMingaPreregStatusLine({ ...base, status: 'already_signed_up', signed_up_name: 'Math Lab' }, NOW);
+	assert.ok(already);
+	assert.equal(already.title, 'Already signed up: Math Lab');
+	assert.equal(already.detail, 'Dec 20');
+	assert.equal(already.href, '/flextime');
+	assert.equal(already.tone, 'muted');
+
+	const alreadyUnnamed = formatMingaPreregStatusLine({ ...base, status: 'already_signed_up', signed_up_name: '   ' }, NOW);
+	assert.ok(alreadyUnnamed);
+	assert.equal(alreadyUnnamed.title, 'Already signed up in Minga');
+});
+
+test('status formatters return null without throwing for unknown future kinds, codes, or statuses', () => {
+	const ts = new Date(NOW - 5 * 60_000).toISOString();
+	const futureItem = { kind: 'future_event', created_at: ts };
+
+	assert.equal(isGradeChangeItem(futureItem), false);
+	assert.equal(formatStatusNotificationLine(futureItem, NOW), null);
+	assert.equal(formatSyncStatusLine(futureItem as never, NOW), null);
+	assert.equal(formatMingaPreregStatusLine(futureItem as never, NOW), null);
+
+	assert.equal(
+		formatSyncStatusLine(
+			{ kind: 'sync_status', code: 'unknown_code' as never, service: 'studentvue', resolved: false, created_at: ts },
+			NOW
+		),
+		null
+	);
+	assert.equal(
+		formatMingaPreregStatusLine(
+			{
+				kind: 'minga_prereg_status',
+				date: '2026-12-20',
+				revision: 1,
+				status: 'unknown_status' as never,
+				signed_up_activity_id: null,
+				signed_up_name: null,
+				created_at: ts
+			},
+			NOW
+		),
+		null
+	);
+
+	const knownSync = {
+		kind: 'sync_status' as const,
+		code: 'worker_restart_paused' as const,
+		service: 'studentvue' as const,
+		resolved: false,
+		created_at: ts
+	};
+	const knownMinga = {
+		kind: 'minga_prereg_status' as const,
+		date: '2026-12-20',
+		revision: 1,
+		status: 'signed_up' as const,
+		signed_up_activity_id: 1,
+		signed_up_name: 'Study Hall',
+		created_at: ts
+	};
+	assert.ok(formatStatusNotificationLine(knownSync, NOW));
+	assert.ok(formatStatusNotificationLine(knownMinga, NOW));
+
+	const mixed = [futureItem, knownSync, knownMinga];
+	const visible = mixed.filter((item) => isGradeChangeItem(item) || formatStatusNotificationLine(item, NOW) !== null);
+	assert.equal(visible.length, 2);
 });

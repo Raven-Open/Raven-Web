@@ -1,4 +1,6 @@
 import { apiRequest } from './client';
+import type { DuePatternMatchHint, SuggestedPatternDto } from './ignores';
+import type { MingaPreregistrationStatus } from './minga';
 
 /** Where a due item falls, by the school's (Pacific) calendar date. */
 export type DueBucket = 'overdue' | 'today' | 'tomorrow' | 'later';
@@ -46,6 +48,15 @@ export interface MergedDueItem {
 	classroom_url: string | null;
 	/** In-app link to the item. */
 	assignment_href: string;
+	/** Optional mined title-pattern hint for contextual "Ignore similar" actions. */
+	pattern_match?: DuePatternMatchHint | null;
+}
+
+/** A due item currently hidden manually or by a title-pattern ignore rule. */
+export interface IgnoredDueItem extends MergedDueItem {
+	ignored_by_pattern_id?: string | null;
+	pattern_label?: string | null;
+	manual: boolean;
 }
 
 /** The next FlexTime, as Minga last reported it. */
@@ -66,6 +77,8 @@ export interface TodayFlexTimeStatus {
 	crowding_warning: string | null;
 	/** The default or pre-registration choice when nothing is confirmed yet. */
 	planned_pick: string | null;
+	/** Optional pre-registration status when the next period has one (e.g. `cap_full`, `unavailable`). */
+	prereg_status?: MingaPreregistrationStatus | null;
 }
 
 /** Whether a data source loaded cleanly for this response. */
@@ -92,11 +105,19 @@ export interface TodayResponse {
 	not_a_test_ids?: string[];
 	/** Per-item test signals keyed by item id. */
 	test_signals?: Record<string, TestSignalDto>;
+	/** Items currently ignored manually or by an active ignore rule. */
+	ignored_items?: IgnoredDueItem[];
+	/** Ranked per-course pattern rule suggestions. */
+	suggested_patterns?: SuggestedPatternDto[];
 }
 
 /** `GET /api/v1/today`: due work, missing work and FlexTime in one request. */
-export function getToday(signal?: AbortSignal): Promise<TodayResponse> {
-	return apiRequest('/api/v1/today', { signal });
+export function getToday(
+	signal?: AbortSignal,
+	opts?: { reapply?: boolean }
+): Promise<TodayResponse> {
+	const path = opts?.reapply ? '/api/v1/today?reapply=1' : '/api/v1/today';
+	return apiRequest(path, { signal });
 }
 
 /** `POST /api/v1/today/not-a-test`: `1` = it is a test, `-1` = it is not. */

@@ -9,6 +9,7 @@ import { studentVueStore } from '$lib/stores/studentvue.svelte';
 import { classroomStore } from '$lib/stores/classroom.svelte';
 import { uiStore } from '$lib/stores/ui.svelte';
 import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
+import { TrailingReloadQueue } from '$lib/components/today/loadQueue';
 
 const TTL_MS = 60_000;
 
@@ -44,48 +45,62 @@ class TodayStore {
 		return set;
 	});
 
-	private inflight: Promise<TodayResponse | null> | null = null;
+	/** Monotonic `startSeq` of the most recent Today load that succeeded. */
+	lastCompletedStartSeq = $state(0);
+
+	private queue = new TrailingReloadQueue<TodayResponse>();
 	private epoch = 0;
+
+	/** Monotonic sequence incremented whenever a Today request starts. */
+	get loadSeq(): number {
+		return this.queue.loadSeq;
+	}
 
 	/**
 	 * Loads `/api/v1/today` with single-flight deduplication and a 60 s TTL unless `force` is true.
+	 * When `force` arrives while a request is already in flight, queues one trailing reload so a
+	 * forced reload never returns a response that started before the mutation (M4).
 	 * Replies arriving after `reset()` are dropped so logout, 401 and account switches never leak.
 	 */
-	load(force = false): Promise<TodayResponse | null> {
-		if (!force && this.data && this.fetchedAt !== null && Date.now() - this.fetchedAt < TTL_MS) {
-			return Promise.resolve(this.data);
-		}
-		if (this.inflight) {
-			return this.inflight;
-		}
-		const callEpoch = this.epoch;
-		this.loading = true;
-		this.error = null;
-		const promise = getToday()
-			.then((res) => {
-				if (this.epoch !== callEpoch) return null;
-				this.data = res;
+	load(force = false, opts?: { reapply?: boolean }): Promise<TodayResponse | null> {
+		return this.queue.run({
+			force,
+			reapply: opts?.reapply,
+			canUseCache: () =>
+				this.data && this.fetchedAt !== null && Date.now() - this.fetchedAt < TTL_MS
+					? this.data
+					: null,
+			execute: ({ reapply, startSeq }) => {
+				const callEpoch = this.epoch;
+				this.loading = true;
 				this.error = null;
-				this.fetchedAt = Date.now();
-				return res;
-			})
-			.catch(async (err) => {
-				if (this.epoch !== callEpoch) return null;
-				if (await redirectIfUnauthorized(err)) return null;
-				this.error = errorMessage(err, "Couldn't load Today.");
-				if (this.data) {
-					uiStore.showStaleToast("Couldn't refresh Today — showing saved copy.");
-				}
-				return null;
-			})
-			.finally(() => {
-				if (this.epoch === callEpoch) {
-					this.loading = false;
-					this.inflight = null;
-				}
-			});
-		this.inflight = promise;
-		return promise;
+				return getToday(undefined, reapply ? { reapply: true } : undefined)
+					.then((res) => {
+						if (this.epoch !== callEpoch) return null;
+						this.data = res;
+						this.error = null;
+						this.fetchedAt = Date.now();
+						if (startSeq > this.lastCompletedStartSeq) {
+							this.lastCompletedStartSeq = startSeq;
+						}
+						return res;
+					})
+					.catch(async (err) => {
+						if (this.epoch !== callEpoch) return null;
+						if (await redirectIfUnauthorized(err)) return null;
+						this.error = errorMessage(err, "Couldn't load Today.");
+						if (this.data) {
+							uiStore.showStaleToast("Couldn't refresh Today — showing saved copy.");
+						}
+						return null;
+					})
+					.finally(() => {
+						if (this.epoch === callEpoch) {
+							this.loading = false;
+						}
+					});
+			}
+		});
 	}
 
 	setSelectedDate(key: string | null): void {
@@ -191,14 +206,15 @@ class TodayStore {
 	/** Clears all cached Today/Due/FlexTime state and invalidates any in-flight request. */
 	reset(): void {
 		this.epoch += 1;
+		this.queue.reset();
 		this.data = null;
 		this.loading = false;
 		this.error = null;
 		this.fetchedAt = null;
+		this.lastCompletedStartSeq = 0;
 		this.selectedDateKey = null;
 		this.localNotATestAdded = new Set();
 		this.localNotATestRemoved = new Set();
-		this.inflight = null;
 	}
 }
 

@@ -39,7 +39,7 @@
 		// The saved copy first: it's newer than the class list after a save.
 		const first = [...saved.picks, ...activities].find((c) => String(c.activity_id) === value);
 		return first && isOversubscribed(first)
-			? 'More students want this than it holds, so it’s a lottery. Pre-registering a date goes first, and a backup is worth setting.'
+			? 'More students want this than available spots, so it’s a random draw (favoring students who didn’t get it last time). Pre-registering a date goes first, and a backup is worth setting.'
 			: '';
 	}
 

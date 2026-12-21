@@ -8,7 +8,12 @@
 	import Modal from '$lib/components/Modal.svelte';
 	import { notificationsStore } from '$lib/stores/notifications.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
-	import { isIgnorableOverdueSv } from '$lib/due/ignored';
+	import type { DuePatternMatchHint } from '$lib/api/ignores';
+	import {
+		formatIgnoreSimilarToast,
+		isIgnorableDueItem,
+		resolveSuggestedModeForHint
+	} from '$lib/due/ignored';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import ChangedTodayRow from '$lib/components/today/ChangedTodayRow.svelte';
@@ -74,7 +79,7 @@
 	const visibleDueItems = $derived(
 		data
 			? data.due_items.filter(
-					(item) => !(isIgnorableOverdueSv(item) && ignoredDueStore.isIgnored(item.id))
+					(item) => !(isIgnorableDueItem(item) && ignoredDueStore.isIgnored(item.id))
 				)
 			: []
 	);
@@ -117,13 +122,56 @@
 		}
 	}
 
-	function handleIgnore(item: { id: string }) {
-		ignoredDueStore.ignore(item.id);
-		uiStore.showToast({
-			message: 'Ignored overdue assignment.',
-			undoLabel: 'Undo',
-			onUndo: () => ignoredDueStore.restore(item.id)
+	function handleIgnore(item: {
+		id: string;
+		course_id: string;
+		pattern_match?: DuePatternMatchHint | null;
+	}) {
+		const hint = item.pattern_match;
+		const ruleCourseId = hint?.course_id ?? item.course_id;
+		const patternSig = hint?.pattern_sig ?? null;
+		void ignoredDueStore.ignoreItem({
+			id: item.id,
+			course_id: ruleCourseId,
+			pattern_sig: patternSig
 		});
+
+		if (hint && !ignoredDueStore.hasRuleForPattern(hint.course_id, hint.pattern_sig)) {
+			const copy = formatIgnoreSimilarToast(hint);
+			uiStore.showToast({
+				message: copy.message,
+				secondaryLabel: copy.actionLabel,
+				onSecondary: () => {
+					const mode = resolveSuggestedModeForHint(hint, data?.suggested_patterns);
+					void ignoredDueStore.savePatternRule(
+						hint.course_id,
+						hint.pattern_sig,
+						mode,
+						hint.display_label
+					);
+				},
+				undoLabel: 'Undo',
+				onUndo: () => {
+					void ignoredDueStore.restoreItem({
+						id: item.id,
+						course_id: ruleCourseId,
+						pattern_sig: patternSig
+					});
+				}
+			});
+		} else {
+			uiStore.showToast({
+				message: 'Ignored assignment.',
+				undoLabel: 'Undo',
+				onUndo: () => {
+					void ignoredDueStore.restoreItem({
+						id: item.id,
+						course_id: ruleCourseId,
+						pattern_sig: patternSig
+					});
+				}
+			});
+		}
 	}
 
 	let notATestItem = $state<DueItemLike | null>(null);

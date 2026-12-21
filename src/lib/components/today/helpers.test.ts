@@ -80,6 +80,54 @@ test('planned pick is never booked', () => {
 	assert.ok(!/booked|signed up/i.test(v.headline));
 });
 
+test('cap_full pre-registration falls back to default when planned, or prompts to pick another class', () => {
+	const withDefault = flexTimeView(
+		flex({ planned_pick: 'AP Bio review', prereg_status: 'cap_full', next_date: '2026-12-15' })
+	);
+	assert.equal(withDefault.booked, false);
+	assert.equal(withDefault.kind, 'cap_full');
+	assert.equal(withDefault.headline, 'Next Flex: Tue, Dec 15 · Queue full — trying default: AP Bio review');
+	assert.equal(withDefault.warning, 'Pre-registration queue was full. Your default will try when seats open.');
+	assert.deepEqual(withDefault.actions, [{ label: 'Pick another class', href: '/flextime?pick=2026-12-15' }]);
+
+	const withDefaultAndCrowding = flexTimeView(
+		flex({
+			planned_pick: 'AP Bio review',
+			prereg_status: 'cap_full',
+			next_date: '2026-12-15',
+			crowding_warning: 'AP Bio review is filling up.'
+		})
+	);
+	assert.equal(withDefaultAndCrowding.warning, 'AP Bio review is filling up.');
+	assert.deepEqual(withDefaultAndCrowding.actions, [
+		{ label: 'Pick another class', href: '/flextime?pick=2026-12-15' },
+		{ label: 'Pick backup', href: '/flextime?pick=2026-12-15' }
+	]);
+
+	const withDefaultNoDate = flexTimeView(
+		flex({ planned_pick: 'Lab', prereg_status: 'cap_full', next_date: null })
+	);
+	assert.equal(withDefaultNoDate.headline, 'Queue full — trying default: Lab');
+	assert.equal(withDefaultNoDate.warning, 'Pre-registration queue was full. Your default will try when seats open.');
+	assert.deepEqual(withDefaultNoDate.actions, [{ label: 'Pick another class', href: '/flextime' }]);
+
+	const withoutDefault = flexTimeView(
+		flex({ planned_pick: null, prereg_status: 'cap_full', next_date: '2026-12-15' })
+	);
+	assert.equal(withoutDefault.booked, false);
+	assert.equal(withoutDefault.kind, 'cap_full');
+	assert.equal(withoutDefault.headline, 'Next Flex: Tue, Dec 15 · FlexTime queue full');
+	assert.equal(withoutDefault.warning, 'Not retrying and holding no spot. Choose another class in FlexTime.');
+	assert.deepEqual(withoutDefault.actions, [{ label: 'Pick another class', href: '/flextime?pick=2026-12-15' }]);
+
+	const withoutDefaultOrDate = flexTimeView(
+		flex({ planned_pick: '   ', prereg_status: 'cap_full', next_date: null })
+	);
+	assert.equal(withoutDefaultOrDate.headline, 'FlexTime queue full');
+	assert.equal(withoutDefaultOrDate.warning, 'Not retrying and holding no spot. Choose another class in FlexTime.');
+	assert.deepEqual(withoutDefaultOrDate.actions, [{ label: 'Pick another class', href: '/flextime' }]);
+});
+
 test('booked is false unless confirmed === true, whatever else is set', () => {
 	const truthy = { confirmed: 'yes' as unknown as boolean, activity_name: 'X', planned_pick: 'X' };
 	const v = flexTimeView(flex(truthy));

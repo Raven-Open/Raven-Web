@@ -2,8 +2,13 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
-	import type { MergedDueItem } from '$lib/api/today';
-	import { isIgnorableOverdueSv } from '$lib/due/ignored';
+	import type { DuePatternMatchHint } from '$lib/api/ignores';
+	import type { IgnoredDueItem, MergedDueItem } from '$lib/api/today';
+	import {
+		formatIgnoreSimilarToast,
+		isIgnorableDueItem,
+		resolveSuggestedModeForHint
+	} from '$lib/due/ignored';
 	import { readCollapsedSections, writeCollapsedSections } from '$lib/due/collapsed';
 	import { restoreScrollOnBack } from '$lib/navigation/restore';
 	import { authStore } from '$lib/stores/auth.svelte';
@@ -15,16 +20,20 @@
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { resolveClassColorVar } from '$lib/styles/classColors';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import FilterMenu from '$lib/components/FilterMenu.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import DueBucketsList from '$lib/components/due/DueBucketsList.svelte';
+	import IgnoreRulesModal from '$lib/components/due/IgnoreRulesModal.svelte';
 	import MissingFixableList from '$lib/components/due/MissingFixableList.svelte';
 	import {
 		buildMergedCourseMap,
 		extractClassOptions,
 		formatDueDate,
+		hasMultipleSources,
 		normalizeDueItemsForMerges,
 		resolveCanonicalCourseId,
-		resolveDueItemHref
+		resolveDueItemHref,
+		type DueSource
 	} from '$lib/components/due/helpers';
 
 	let restoredScroll = false;
@@ -44,6 +53,8 @@
 	const ignoredCollapsed = $derived(effectiveCollapsed.ignored ?? true);
 
 	let classFilter = $state('all');
+	let sourceFilter = $state<'all' | DueSource>('all');
+	let ignoreRulesOpen = $state(false);
 	const mergedCourseMap = $derived(buildMergedCourseMap(studentVueStore.courses));
 	const deepLinkCourse = $derived(page.url.searchParams.get('course')?.trim() || null);
 	let lastHandledCourse = $state<string | null>(null);
@@ -130,18 +141,79 @@
 
 	const visibleDueItems = $derived(
 		normalizedDueItems.filter(
-			(item) => !(isIgnorableOverdueSv(item) && ignoredDueStore.isIgnored(item.id))
+			(item) => !(isIgnorableDueItem(item) && ignoredDueStore.isIgnored(item.id))
 		)
 	);
-	const ignoredItems = $derived(
-		normalizedDueItems.filter(
-			(item) => isIgnorableOverdueSv(item) && ignoredDueStore.isIgnored(item.id)
+	const visibleMissingItems = $derived(
+		normalizedMissingItems.filter(
+			(item) => !(isIgnorableDueItem(item) && ignoredDueStore.isIgnored(item.id))
 		)
 	);
+	const ignoredItems = $derived.by<IgnoredDueItem[]>(() => {
+		const byId = new Map<string, IgnoredDueItem>();
+		if (data?.ignored_items) {
+			const normalizedServer = normalizeDueItemsForMerges(data.ignored_items, mergedCourseMap);
+			for (const item of normalizedServer) {
+				if (ignoredDueStore.isRestored(item.id)) continue;
+				byId.set(item.id, item);
+			}
+		}
+		for (const item of [...normalizedDueItems, ...normalizedMissingItems]) {
+			if (byId.has(item.id)) continue;
+			if (isIgnorableDueItem(item) && ignoredDueStore.isIgnored(item.id)) {
+				byId.set(item.id, {
+					...item,
+					ignored_by_pattern_id: null,
+					pattern_label: null,
+					manual: true
+				});
+			}
+		}
+		return [...byId.values()];
+	});
+	const multiSource = $derived(
+		hasMultipleSources([...normalizedDueItems, ...normalizedMissingItems, ...ignoredItems])
+	);
+	const activeRuleCount = $derived(ignoredDueStore.activeRuleCount());
+	const filterSections = $derived.by(() => {
+		const secs: {
+			group: string;
+			options: { value: string; label: string }[];
+			value: string;
+			onSelect: (value: string) => void;
+		}[] = [];
+		if (allClassOptions.length > 1) {
+			secs.push({
+				group: 'Class',
+				options: [
+					{ value: 'all', label: 'All classes' },
+					...allClassOptions.map((option) => ({
+						value: option.course_id,
+						label: option.class_name
+					}))
+				],
+				value: classFilter,
+				onSelect: (v) => handleClassFilterChange(v)
+			});
+		}
+		if (multiSource) {
+			secs.push({
+				group: 'Source',
+				options: [
+					{ value: 'all', label: 'All' },
+					{ value: 'gc', label: 'Classroom' },
+					{ value: 'sv', label: 'StudentVUE' }
+				],
+				value: sourceFilter,
+				onSelect: (v) => (sourceFilter = v as 'all' | DueSource)
+			});
+		}
+		return secs;
+	});
 	const filteredMissingItems = $derived(
 		classFilter === 'all'
-			? normalizedMissingItems
-			: normalizedMissingItems.filter((item) => item.course_id === classFilter)
+			? visibleMissingItems
+			: visibleMissingItems.filter((item) => item.course_id === classFilter)
 	);
 	const filteredIgnoredItems = $derived(
 		classFilter === 'all'
@@ -161,16 +233,60 @@
 	);
 
 	function handleIgnore(item: MergedDueItem) {
-		ignoredDueStore.ignore(item.id);
-		uiStore.showToast({
-			message: 'Ignored overdue assignment.',
-			undoLabel: 'Undo',
-			onUndo: () => ignoredDueStore.restore(item.id)
+		const hint: DuePatternMatchHint | null | undefined = item.pattern_match;
+		const ruleCourseId = hint?.course_id ?? item.course_id;
+		const patternSig = hint?.pattern_sig ?? null;
+		void ignoredDueStore.ignoreItem({
+			id: item.id,
+			course_id: ruleCourseId,
+			pattern_sig: patternSig
 		});
+
+		if (hint && !ignoredDueStore.hasRuleForPattern(hint.course_id, hint.pattern_sig)) {
+			const copy = formatIgnoreSimilarToast(hint);
+			uiStore.showToast({
+				message: copy.message,
+				secondaryLabel: copy.actionLabel,
+				onSecondary: () => {
+					const mode = resolveSuggestedModeForHint(hint, data?.suggested_patterns);
+					void ignoredDueStore.savePatternRule(
+						hint.course_id,
+						hint.pattern_sig,
+						mode,
+						hint.display_label
+					);
+				},
+				undoLabel: 'Undo',
+				onUndo: () => {
+					void ignoredDueStore.restoreItem({
+						id: item.id,
+						course_id: ruleCourseId,
+						pattern_sig: patternSig
+					});
+				}
+			});
+		} else {
+			uiStore.showToast({
+				message: 'Ignored assignment.',
+				undoLabel: 'Undo',
+				onUndo: () => {
+					void ignoredDueStore.restoreItem({
+						id: item.id,
+						course_id: ruleCourseId,
+						pattern_sig: patternSig
+					});
+				}
+			});
+		}
 	}
 
-	function handleRestore(item: MergedDueItem) {
-		ignoredDueStore.restore(item.id);
+	function handleRestore(item: IgnoredDueItem) {
+		void ignoredDueStore.restoreItem({
+			id: item.id,
+			course_id: item.course_id,
+			pattern_sig: item.ignored_by_pattern_id ? (item.pattern_match?.pattern_sig ?? null) : null,
+			ignored_by_pattern_id: item.ignored_by_pattern_id ?? null
+		});
 	}
 
 	async function maybeRestoreScroll() {
@@ -228,8 +344,21 @@
 				</div>
 			{/if}
 
+			<div class="due-toolbar">
+				<FilterMenu
+					label="Filter due work"
+					sections={filterSections}
+					footerAction={{
+						label: 'Ignore rules',
+						count: activeRuleCount,
+						onClick: () => (ignoreRulesOpen = true)
+					}}
+				/>
+			</div>
+
 			<MissingFixableList
 				items={filteredMissingItems}
+				onIgnore={handleIgnore}
 				collapsed={effectiveCollapsed.missing ?? false}
 				onCollapsedChange={(v) => setCollapsed('missing', v)}
 			/>
@@ -237,11 +366,14 @@
 				<DueBucketsList
 					items={visibleDueItems}
 					emptyMessage="Nothing due."
+					showFilters={false}
 					collapsed={effectiveCollapsed}
 					onCollapsedChange={setCollapsed}
 					onIgnore={handleIgnore}
 					{classFilter}
 					onClassFilterChange={handleClassFilterChange}
+					{sourceFilter}
+					onSourceFilterChange={(v) => (sourceFilter = v)}
 					classOptionsOverride={allClassOptions}
 				/>
 			{/if}
@@ -297,13 +429,18 @@
 											></span>
 
 											<div class="row-main">
-												<a
-													class="row-title row-link"
-													href={resolveDueItemHref(item)}
-													data-sveltekit-preload-data="hover"
-												>
-													{item.title}
-												</a>
+												<div class="row-line-1">
+													<a
+														class="row-title row-link"
+														href={resolveDueItemHref(item)}
+														data-sveltekit-preload-data="hover"
+													>
+														{item.title}
+													</a>
+													{#if item.pattern_label && item.ignored_by_pattern_id}
+														<span class="badge rule-badge">{item.pattern_label}</span>
+													{/if}
+												</div>
 												<div class="row-meta">
 													<span>{item.class_name}</span>
 													{#if dueText}
@@ -335,6 +472,13 @@
 	{/if}
 </div>
 
+{#if ignoreRulesOpen}
+	<IgnoreRulesModal
+		onClose={() => (ignoreRulesOpen = false)}
+		suggestions={data?.suggested_patterns ?? []}
+	/>
+{/if}
+
 <style>
 	.due-page {
 		display: flex;
@@ -348,6 +492,13 @@
 		flex-direction: column;
 		gap: var(--space-xl);
 		min-width: 0;
+	}
+
+	.due-toolbar {
+		display: flex;
+		align-items: center;
+		gap: var(--space-sm);
+		margin-bottom: calc(var(--space-sm) * -1);
 	}
 
 	.inline-notice {
@@ -508,6 +659,21 @@
 		gap: var(--space-xs);
 		min-width: 0;
 		flex: 1 1 0%;
+	}
+
+	.row-line-1 {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-sm);
+		min-width: 0;
+	}
+
+	.rule-badge {
+		color: var(--color-on-surface-variant);
+		border-color: var(--color-outline-variant);
+		background-color: transparent;
+		font-weight: 500;
 	}
 
 	.row-title {

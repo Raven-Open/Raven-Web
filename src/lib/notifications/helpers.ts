@@ -1,7 +1,63 @@
 /**
- * Pure formatters for the grade-change feed and grade-free Today summary.
+ * Pure formatters and type guards for the unified notification feed and grade-free Today summary.
  * No Svelte or `$lib` imports so `node --test` can run this file directly.
  */
+
+export function isGradeChangeItem<T extends { kind?: string }>(
+	item: T
+): item is Extract<T, { kind?: 'grade_change' }> {
+	return item.kind === 'grade_change' || item.kind === undefined;
+}
+
+export type SyncStatusCodeLike =
+	| 'worker_restart_paused'
+	| 'sv_password_failed'
+	| 'minga_inactivity_off'
+	| 'minga_restart_paused'
+	| 'minga_login_refused';
+
+export interface SyncStatusLike {
+	kind: 'sync_status';
+	code: SyncStatusCodeLike;
+	service: 'studentvue' | 'minga';
+	resolved: boolean;
+	created_at: string | null;
+}
+
+export type MingaPreregStatusCodeLike =
+	| 'signed_up'
+	| 'used_backup'
+	| 'unavailable'
+	| 'cap_full'
+	| 'backup_promoted'
+	| 'already_signed_up';
+
+export interface MingaPreregStatusLike {
+	kind: 'minga_prereg_status';
+	date: string;
+	revision: number;
+	status: MingaPreregStatusCodeLike;
+	signed_up_activity_id: number | null;
+	signed_up_name: string | null;
+	created_at: string | null;
+}
+
+export type NotificationTone = 'primary' | 'warn' | 'error' | 'muted';
+
+export interface FormattedStatusNotification {
+	/** Service label shown in the top meta line (e.g. `"StudentVUE"`, `"FlexTime"`). */
+	source: string;
+	/** Main factual line. */
+	title: string;
+	/** Secondary detail line, if helpful. */
+	detail: string | null;
+	/** Short relative timestamp, e.g. `"2h ago"`. */
+	time: string;
+	/** Destination route inside the app. */
+	href: string;
+	/** Visual tone for the leading dot. */
+	tone: NotificationTone;
+}
 
 export interface GradeChangeLike {
 	class_name: string;
@@ -56,24 +112,26 @@ export function formatRelativeTime(value: string | number | null | undefined, no
 
 function formatNumber(n: number): string {
 	if (Math.abs(n - Math.round(n)) < 1e-6) return String(Math.round(n));
-	return n.toFixed(1).replace(/\.0$/, '');
+	return String(Number(n.toFixed(2)));
 }
 
-/** Formats a numeric percent without trailing `.0` (e.g. `91` → `"91%"`). */
+/** Formats a numeric percent up to 2 decimals, trimming trailing zeros (e.g. `90` → `"90%"`, `89.46` → `"89.46%"`). */
 export function formatPercentValue(pct: number | null | undefined): string | null {
 	if (typeof pct !== 'number' || !Number.isFinite(pct)) return null;
 	return `${formatNumber(pct)}%`;
 }
 
-/** Formats `"91% → 88%"` when both authoritative percents exist and differ. */
+/** Formats `"89.46% → 89.95%"` when both authoritative percents exist and differ numerically. */
 export function formatPercentDiff(
 	oldPct: number | null | undefined,
 	newPct: number | null | undefined
 ): string | null {
+	if (typeof oldPct !== 'number' || !Number.isFinite(oldPct)) return null;
+	if (typeof newPct !== 'number' || !Number.isFinite(newPct)) return null;
+	if (Math.abs(oldPct - newPct) <= 1e-9) return null;
 	const oldStr = formatPercentValue(oldPct);
 	const newStr = formatPercentValue(newPct);
 	if (!oldStr || !newStr) return null;
-	if (oldStr === newStr) return null;
 	return `${oldStr} → ${newStr}`;
 }
 
@@ -179,4 +237,191 @@ export function recentGradeChanges<T extends { created_at: string | null }>(
 		const ts = parseTimestamp(item.created_at);
 		return ts !== null && ts >= cutoff && ts <= nowMs + MS_HOUR;
 	});
+}
+
+const shortDateFormatter = new Intl.DateTimeFormat('en-US', {
+	month: 'short',
+	day: 'numeric',
+	timeZone: 'UTC'
+});
+
+/** Formats `YYYY-MM-DD` as `"Dec 19"` without timezone shift. */
+export function formatShortSchoolDate(value: string | null | undefined): string {
+	if (!value) return '';
+	const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+	if (!m) return value.trim();
+	const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0));
+	if (Number.isNaN(d.getTime())) return value.trim();
+	return shortDateFormatter.format(d);
+}
+
+/** Formats a `sync_status` notification into display lines, tone, and destination route. Returns `null` for unknown kinds or codes. */
+export function formatSyncStatusLine(
+	item: SyncStatusLike,
+	nowMs = Date.now()
+): FormattedStatusNotification | null {
+	if (!item || item.kind !== 'sync_status') return null;
+	const time = formatRelativeTime(item.created_at, nowMs);
+	switch (item.code) {
+		case 'worker_restart_paused':
+			return item.resolved
+				? {
+						source: 'StudentVUE',
+						title: 'StudentVUE sync resumed',
+						detail: null,
+						time,
+						href: '/home',
+						tone: 'muted'
+					}
+				: {
+						source: 'StudentVUE',
+						title: 'StudentVUE sync paused',
+						detail: 'Background sync paused after a restart.',
+						time,
+						href: '/settings/studentvue',
+						tone: 'warn'
+					};
+		case 'sv_password_failed':
+			return {
+				source: 'StudentVUE',
+				title: 'StudentVUE password needs updating',
+				detail: 'Update it in Settings to resume sync.',
+				time,
+				href: '/settings/studentvue',
+				tone: 'error'
+			};
+		case 'minga_inactivity_off':
+			return item.resolved
+				? {
+						source: 'FlexTime',
+						title: 'FlexTime auto-signup resumed',
+						detail: null,
+						time,
+						href: '/flextime',
+						tone: 'muted'
+					}
+				: {
+						source: 'FlexTime',
+						title: 'Auto-signup turned off',
+						detail: 'No activity recently. Open FlexTime to turn it back on.',
+						time,
+						href: '/flextime',
+						tone: 'warn'
+					};
+		case 'minga_restart_paused':
+			return item.resolved
+				? {
+						source: 'FlexTime',
+						title: 'FlexTime auto-signup resumed',
+						detail: null,
+						time,
+						href: '/flextime',
+						tone: 'muted'
+					}
+				: {
+						source: 'FlexTime',
+						title: 'FlexTime auto-signup paused',
+						detail: 'Stopped after a restart. Opening Raven resumes it.',
+						time,
+						href: '/flextime',
+						tone: 'warn'
+					};
+		case 'minga_login_refused':
+			return {
+				source: 'FlexTime',
+				title: 'Minga password needs updating',
+				detail: 'Sign in again in Settings to resume auto-signup.',
+				time,
+				href: '/settings/minga',
+				tone: 'error'
+			};
+		default:
+			return null;
+	}
+}
+
+/** Formats a `minga_prereg_status` notification into display lines, tone, and destination route. Returns `null` for unknown kinds or statuses. */
+export function formatMingaPreregStatusLine(
+	item: MingaPreregStatusLike,
+	nowMs = Date.now()
+): FormattedStatusNotification | null {
+	if (!item || item.kind !== 'minga_prereg_status') return null;
+	const time = formatRelativeTime(item.created_at, nowMs);
+	const name = item.signed_up_name?.trim() || null;
+	const dateLabel = formatShortSchoolDate(item.date);
+	const withDate = (msg: string) => (dateLabel ? `${dateLabel} · ${msg}` : msg);
+
+	switch (item.status) {
+		case 'signed_up':
+			return {
+				source: 'FlexTime',
+				title: name ? `Signed up for ${name}` : 'FlexTime signup confirmed',
+				detail: dateLabel || null,
+				time,
+				href: '/flextime',
+				tone: 'primary'
+			};
+		case 'used_backup':
+			return {
+				source: 'FlexTime',
+				title: name ? `Signed up for backup: ${name}` : 'Signed up for backup choice',
+				detail: withDate("First choice wasn't available."),
+				time,
+				href: '/flextime',
+				tone: 'warn'
+			};
+		case 'unavailable':
+			return {
+				source: 'FlexTime',
+				title: 'No seats open yet',
+				detail: withDate('Still retrying.'),
+				time,
+				href: '/flextime',
+				tone: 'warn'
+			};
+		case 'cap_full':
+			return {
+				source: 'FlexTime',
+				title: 'Pre-registration queue full',
+				detail: withDate('Not retrying. Pick another class.'),
+				time,
+				href: '/flextime',
+				tone: 'error'
+			};
+		case 'backup_promoted':
+			return {
+				source: 'FlexTime',
+				title: name ? `Backup moved to first choice: ${name}` : 'Backup moved to first choice',
+				detail: withDate('Original choice was full.'),
+				time,
+				href: '/flextime',
+				tone: 'warn'
+			};
+		case 'already_signed_up':
+			return {
+				source: 'FlexTime',
+				title: name ? `Already signed up: ${name}` : 'Already signed up in Minga',
+				detail: dateLabel || null,
+				time,
+				href: '/flextime',
+				tone: 'muted'
+			};
+		default:
+			return null;
+	}
+}
+
+/** Dispatches non-grade notifications to their formatter, returning `null` for unknown kinds or payloads. */
+export function formatStatusNotificationLine(
+	item: SyncStatusLike | MingaPreregStatusLike | { kind?: string },
+	nowMs = Date.now()
+): FormattedStatusNotification | null {
+	if (!item) return null;
+	if (item.kind === 'sync_status') {
+		return formatSyncStatusLine(item as SyncStatusLike, nowMs);
+	}
+	if (item.kind === 'minga_prereg_status') {
+		return formatMingaPreregStatusLine(item as MingaPreregStatusLike, nowMs);
+	}
+	return null;
 }

@@ -7,10 +7,13 @@
 	import { getClasswork, type ClassworkResponse, type GcClassworkItemWithPartial } from '$lib/api/classroom';
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { classworkKey } from '$lib/classroom/cache';
+	import { authStore } from '$lib/stores/auth.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
+	import { ignoredDueStore } from '$lib/stores/ignoredDue.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import FilterMenu from '$lib/components/FilterMenu.svelte';
+	import IgnoreRulesModal from '$lib/components/due/IgnoreRulesModal.svelte';
 	import LinkedScoreBadge from '$lib/components/matching/LinkedScoreBadge.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { saveOpenAssignment } from '$lib/navigation/restore';
@@ -26,7 +29,7 @@
 		itemKind,
 		itemStatusKey,
 		itemTypeLabel,
-		resolveClassworkStatusBadge,
+		resolveClassworkBadgeState,
 		singleMaterialUrl,
 		type ClassroomDueBadge,
 		type StatusFilter,
@@ -57,7 +60,8 @@
 		{ value: 'missing', label: 'Missing' },
 		{ value: 'not_turned_in', label: 'Not turned in' },
 		{ value: 'turned_in', label: 'Turned in' },
-		{ value: 'returned', label: 'Returned' }
+		{ value: 'returned', label: 'Returned' },
+		{ value: 'ignored', label: 'Ignored' }
 	];
 
 	let data = $state<ClassworkResponse | null>(null);
@@ -67,8 +71,29 @@
 	let query = $state('');
 	let type = $state<TypeFilter>('all');
 	let status = $state<StatusFilter>('all');
+	let ignoreRulesOpen = $state(false);
 
 	let token = 0;
+
+	$effect(() => {
+		ignoredDueStore.syncUser(authStore.user?.id ?? null);
+	});
+
+	async function reloadClassworkFresh() {
+		const id = courseId;
+		const mine = ++token;
+		try {
+			const res = await classroomStore.fetch(classworkKey(id), () => getClasswork(id));
+			if (mine !== token) return;
+			data = res;
+		} catch (err) {
+			if (mine !== token) return;
+			if (await redirectIfUnauthorized(err)) return;
+			if (data) {
+				uiStore.showStaleToast("Couldn't refresh classwork — showing saved copy.");
+			}
+		}
+	}
 
 	/** Shows what's cached at once, and asks Classroom only if that's missing or old. */
 	async function load(id = courseId) {
@@ -117,7 +142,16 @@
 		filterItems(items, type, query).filter((item) => {
 			if (status === 'all') return true;
 			const due = item.partial?.due_at_override ?? item.due_at;
-			return itemStatusKey(due, item.submission_state, linkedScores[item.id]?.is_missing ?? false) === status;
+			return (
+				itemStatusKey(
+					due,
+					item.submission_state,
+					linkedScores[item.id]?.is_missing ?? false,
+					undefined,
+					Boolean(item.ignored),
+					Boolean(item.ignored_by_pattern_id)
+				) === status
+			);
 		})
 	);
 	const groups = $derived(data ? groupByTopic(data.topics, filtered) : []);
@@ -125,6 +159,8 @@
 	const resultText = $derived(
 		data ? `${filtered.length} ${filtered.length === 1 ? 'item' : 'items'} shown.` : ''
 	);
+	const ruleCourseId = $derived(data?.course_id || courseId);
+	const activeIgnoreRuleCount = $derived(ignoredDueStore.activeRuleCount(ruleCourseId));
 </script>
 
 {#snippet typeIcon(itemType: string)}
@@ -157,7 +193,7 @@
 	</span>
 {/snippet}
 
-{#snippet itemBody(item: GcClassworkItemWithPartial, due: string | null, overdue: boolean, badge: ClassroomDueBadge | null, href: string)}
+{#snippet itemBody(item: GcClassworkItemWithPartial, due: string | null, overdue: boolean, badge: ClassroomDueBadge | null, hideSvFlags: boolean, href: string)}
 	{@const isMaterial = itemKind(item.item_type) === 'material'}
 	{@const directUrl = isMaterial ? singleMaterialUrl(item.materials) : null}
 	{@const tName = itemTitleTransitionName(isMaterial ? 'material' : 'gc', item.id)}
@@ -193,7 +229,7 @@
 			{#if linkedScores[item.id] || badge}
 				<span class="item-pills">
 					{#if linkedScores[item.id]}
-						<span class="badge-score"><LinkedScoreBadge summary={linkedScores[item.id]} compact hidePercent hideFlags={badge !== null} /></span>
+						<span class="badge-score"><LinkedScoreBadge summary={linkedScores[item.id]} compact hidePercent hideFlags={hideSvFlags} /></span>
 					{/if}
 					{#if badge}
 						<span
@@ -258,6 +294,11 @@
 						onSelect: (v) => (status = v as StatusFilter)
 					}
 				]}
+				footerAction={{
+					label: 'Ignore rules',
+					count: activeIgnoreRuleCount,
+					onClick: () => (ignoreRulesOpen = true)
+				}}
 			/>
 		</div>
 		<p class="sr-only" role="status">{resultText}</p>
@@ -284,11 +325,10 @@
 						<ul class="items">
 							{#each group.items as item (item.id)}
 								{@const due = item.partial?.due_at_override ?? item.due_at}
+								{@const svMissing = linkedScores[item.id]?.is_missing ?? false}
 								{@const overdue = isOverdue(due, item.submission_state)}
-								{@const badge = resolveClassworkStatusBadge(
-									classroomDueBadge(due, item.submission_state, linkedScores[item.id]?.is_missing ?? false, undefined, hasSvScore(linkedScores[item.id])),
-									linkedScores[item.id]
-								)}
+								{@const gcBadge = classroomDueBadge(due, item.submission_state, svMissing, undefined, hasSvScore(linkedScores[item.id]))}
+								{@const badgeState = resolveClassworkBadgeState(gcBadge, linkedScores[item.id], Boolean(item.ignored), Boolean(item.ignored_by_pattern_id))}
 								{@const href =
 									itemKind(item.item_type) === 'material'
 										? `/classes/${encodeURIComponent(courseId)}/materials/${encodeURIComponent(item.id)}`
@@ -298,7 +338,7 @@
 									in:fade={{ duration: fadeDuration(160) }}
 								>
 									<div class="item">
-										{@render itemBody(item, due, overdue, badge, href)}
+										{@render itemBody(item, due, !badgeState.suppressed && overdue, badgeState.badge, badgeState.hideSvFlags, href)}
 									</div>
 								</li>
 							{/each}
@@ -308,6 +348,15 @@
 			</div>
 		{/if}
 	{/if}
+{/if}
+
+{#if ignoreRulesOpen}
+	<IgnoreRulesModal
+		onClose={() => (ignoreRulesOpen = false)}
+		courseId={ruleCourseId}
+		suggestions={data?.suggested_patterns ?? []}
+		onChanged={() => void reloadClassworkFresh()}
+	/>
 {/if}
 
 <style>

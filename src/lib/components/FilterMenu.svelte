@@ -10,6 +10,12 @@
 		onSelect: (value: string) => void;
 	}
 
+	interface FilterFooterAction {
+		label: string;
+		count?: number;
+		onClick: () => void;
+	}
+
 	interface Props {
 		/** Accessible name of the popover, e.g. "Filter classes". */
 		label: string;
@@ -20,9 +26,18 @@
 		value?: T;
 		/** Multi-section mode: several groups inside the one popover. */
 		sections?: FilterSection[];
+		/** Optional secondary action rendered below a hairline divider at the bottom. */
+		footerAction?: FilterFooterAction;
 	}
 
-	let { label, group = '', options = [], value = $bindable(), sections }: Props = $props();
+	let {
+		label,
+		group = '',
+		options = [],
+		value = $bindable(),
+		sections,
+		footerAction
+	}: Props = $props();
 
 	let open = $state(false);
 	let mounted = $state(false);
@@ -91,6 +106,14 @@
 		} else if (options.length > 0) {
 			value = options[0].value;
 		}
+	}
+
+	function handleFooterAction() {
+		if (!footerAction) return;
+		const action = footerAction.onClick;
+		closeMenu();
+		buttonEl?.focus();
+		action();
 	}
 
 	function onWindowClick(event: MouseEvent) {
@@ -188,6 +211,16 @@
 				</div>
 				<div class="menu-foot">
 					<button type="button" class="clear" onclick={clearAll}>Clear</button>
+				</div>
+			{/if}
+			{#if footerAction}
+				<div class="menu-footer-action">
+					<button type="button" class="footer-action-btn" onclick={handleFooterAction}>
+						<span class="footer-action-label">{footerAction.label}</span>
+						{#if footerAction.count && footerAction.count > 0}
+							<span class="footer-action-count tabular-nums">{footerAction.count}</span>
+						{/if}
+					</button>
 				</div>
 			{/if}
 		</div>
@@ -293,12 +326,14 @@
 
 	@media (prefers-reduced-motion: reduce) {
 		.filter-btn,
-		.pill {
+		.pill,
+		.footer-action-btn {
 			transition: none;
 		}
 
 		.filter-btn:active,
-		.pill:active {
+		.pill:active,
+		.footer-action-btn:active {
 			transform: none;
 		}
 
@@ -424,5 +459,65 @@
 
 	.clear:hover {
 		color: var(--color-on-surface);
+	}
+
+	.menu-footer-action:not(:first-child) {
+		border-top: 1px solid var(--color-outline-variant);
+		padding-top: var(--space-xs);
+	}
+
+	.footer-action-btn {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-sm);
+		width: 100%;
+		min-height: 44px;
+		padding: 0 var(--space-sm);
+		border: none;
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--color-on-surface);
+		font-family: var(--font-sans);
+		font-size: 13px;
+		font-weight: 500;
+		text-align: left;
+		cursor: pointer;
+		transition:
+			background-color var(--duration-state) var(--ease-state),
+			transform var(--duration-state) var(--ease-state);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.footer-action-btn:hover {
+			background-color: var(--color-menu-hover);
+		}
+	}
+
+	.footer-action-btn:active {
+		transform: scale(var(--press-scale));
+	}
+
+	.footer-action-btn:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: -2px;
+	}
+
+	.footer-action-label {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.footer-action-count {
+		flex-shrink: 0;
+		min-width: 20px;
+		padding: 1px 7px;
+		border-radius: var(--radius-full);
+		background-color: var(--color-surface-container-high);
+		color: var(--color-on-surface-variant);
+		font-size: 11px;
+		font-weight: 600;
+		line-height: 18px;
+		text-align: center;
 	}
 </style>

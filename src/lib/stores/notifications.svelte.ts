@@ -2,7 +2,7 @@ import {
 	deleteNotification,
 	getNotifications,
 	markAllNotificationsRead,
-	type GradeChangeItem
+	type NotificationItem
 } from '$lib/api/notifications';
 import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 
@@ -10,7 +10,7 @@ const TTL_MS = 60_000;
 const READ_EXPIRE_MS = 48 * 60 * 60 * 1000;
 
 /** Drops notifications that were viewed (read) more than 48 h ago. */
-function dropExpiredRead(items: GradeChangeItem[]): GradeChangeItem[] {
+function dropExpiredRead(items: NotificationItem[]): NotificationItem[] {
 	const cutoff = Date.now() - READ_EXPIRE_MS;
 	return items.filter((item) => {
 		if (!item.read_at) return true;
@@ -20,20 +20,20 @@ function dropExpiredRead(items: GradeChangeItem[]): GradeChangeItem[] {
 }
 
 class NotificationsStore {
-	items = $state<GradeChangeItem[]>([]);
+	items = $state<NotificationItem[]>([]);
 	unreadCount = $state(0);
 	loading = $state(false);
 	error = $state<string | null>(null);
 	fetchedAt = $state<number | null>(null);
 
-	private inflight: Promise<GradeChangeItem[]> | null = null;
+	private inflight: Promise<NotificationItem[]> | null = null;
 	private epoch = 0;
 
 	/**
 	 * Loads `/api/v1/notifications` with single-flight deduplication and a 60 s TTL unless `force`
 	 * is true. Replies arriving after `reset()` are dropped so logout/401/account switches never leak.
 	 */
-	load(force = false): Promise<GradeChangeItem[]> {
+	load(force = false): Promise<NotificationItem[]> {
 		if (!force && this.fetchedAt !== null && Date.now() - this.fetchedAt < TTL_MS) {
 			return Promise.resolve(this.items);
 		}
@@ -66,7 +66,7 @@ class NotificationsStore {
 		return promise;
 	}
 
-	/** Optimistically marks all grade-change notifications read, rolling back on failure. */
+	/** Optimistically marks all notifications read, rolling back on failure. */
 	async markAllRead(): Promise<void> {
 		if (this.unreadCount === 0) return;
 		const callEpoch = this.epoch;

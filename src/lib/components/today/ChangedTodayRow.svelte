@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { GradeChangeItem } from '$lib/api/notifications';
+	import { isGradeChangeItem, type NotificationItem } from '$lib/api/notifications';
 	import {
 		formatChangedTodaySummary,
 		groupGradeChangesByCourse,
@@ -10,13 +10,15 @@
 	import { resolveClassColorVar } from '$lib/styles/classColors';
 
 	interface Props {
-		items?: readonly GradeChangeItem[];
+		items?: readonly NotificationItem[];
 		nowMs?: number;
 	}
 
 	let { items = notificationsStore.items, nowMs = Date.now() }: Props = $props();
 
-	const recent = $derived(groupGradeChangesByCourse(recentGradeChanges(items, nowMs, 48)));
+	const recent = $derived(
+		groupGradeChangesByCourse(recentGradeChanges(items.filter(isGradeChangeItem), nowMs, 48))
+	);
 </script>
 
 {#if recent.length > 0}

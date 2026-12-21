@@ -88,7 +88,8 @@ export type StatusFilter =
 	| 'missing'
 	| 'not_turned_in'
 	| 'turned_in'
-	| 'returned';
+	| 'returned'
+	| 'ignored';
 
 /** Returns the normalised URL when a material list has exactly one valid http(s) link, else `null`. */
 export function singleMaterialUrl(materials: readonly { url?: string | null }[] | null | undefined): string | null {
@@ -341,19 +342,72 @@ export function resolveClassworkStatusBadge(
 	return best;
 }
 
+export interface ClassworkBadgeState {
+	badge: ClassroomDueBadge | null;
+	/** True when StudentVUE `Late`/`Excused` pills should stay hidden because `badge` already unifies them. */
+	hideSvFlags: boolean;
+	/** True when Raven's own Overdue / Missing / Due soon badge was replaced by `"Ignored"`. */
+	suppressed: boolean;
+}
+
+const RAVEN_IGNORABLE_BADGE_LABELS = new Set(['Overdue', 'Missing', 'Due soon']);
+
 /**
- * Maps a Classwork row onto its filterable status key using `submissionInfo` and
- * `classroomDueBadge`, so filtering always matches the exact status shown on the row.
+ * Resolves the Classwork status pill(s) for an item, honoring `ignored` while:
+ * - Manual ignore (`ignored && !ignoredByRule`) shows `"Ignored"` even when StudentVUE flags `Missing`.
+ * - Automatic rule ignore (`ignored && ignoredByRule`) never hides StudentVUE's `Missing` flag.
+ * - Never hiding `Turned in` / `Returned`.
+ * - Replacing Raven's own `Overdue` / `Missing` / `Due soon` (or open) badge with `"Ignored"`,
+ *   while keeping StudentVUE's `Late` and `Excused` pills visible (N1).
+ */
+export function resolveClassworkBadgeState(
+	classroomBadge: ClassroomDueBadge | null,
+	svSummary: SvScoreLike | null | undefined,
+	ignored = false,
+	ignoredByRule = false
+): ClassworkBadgeState {
+	const svMissing = svSummary?.is_missing ?? false;
+	const isDone = classroomBadge?.tone === 'done';
+	const canOverrideSvMissing = !ignoredByRule;
+	if (ignored && (!svMissing || canOverrideSvMissing) && !isDone) {
+		const hasSvLateOrExcused = Boolean(svSummary?.is_late || svSummary?.is_excused);
+		const replacesRaven =
+			classroomBadge === null ||
+			RAVEN_IGNORABLE_BADGE_LABELS.has(classroomBadge.label) ||
+			classroomBadge.label === 'Not turned in';
+		if (replacesRaven) {
+			return {
+				badge: { label: 'Ignored', tone: 'muted' },
+				hideSvFlags: !hasSvLateOrExcused,
+				suppressed: true
+			};
+		}
+	}
+	return {
+		badge: resolveClassworkStatusBadge(classroomBadge, svSummary),
+		hideSvFlags: true,
+		suppressed: false
+	};
+}
+
+/**
+ * Maps a Classwork row onto its filterable status key using `submissionInfo`, `ignored`, and
+ * `classroomDueBadge`, so filtering always matches the exact status shown on the row (N2).
+ * Manual ignore classifies under `'ignored'` even when StudentVUE flags `Missing`;
+ * automatic rule ignore never hides StudentVUE `Missing`.
  */
 export function itemStatusKey(
 	dueAt: string | null | undefined,
 	submissionState: string | null | undefined,
 	linkedSvMissing = false,
-	now = Date.now()
+	now = Date.now(),
+	ignored = false,
+	ignoredByRule = false
 ): Exclude<StatusFilter, 'all'> | null {
 	const info = submissionInfo(submissionState);
 	if (info?.label === 'Returned') return 'returned';
 	if (info?.label === 'Turned in') return 'turned_in';
+	if (ignored && (!linkedSvMissing || !ignoredByRule)) return 'ignored';
 	const badge = classroomDueBadge(dueAt, submissionState, linkedSvMissing, now);
 	switch (badge?.label) {
 		case 'Missing':

@@ -4,7 +4,8 @@
  * Rules (DESIGN.md §9, CHANGES.md #10):
  * - Low-stakes confirmations only ("Hidden."), never an error the student has to act on.
  *   Failures show as an inline note next to the thing that failed.
- * - One toast at a time and at most one action, Undo. A new toast replaces the old one.
+ * - One toast at a time and at most one action, Undo (except single-item Ignore when a mined
+ *   pattern matches, which offers both `Ignore similar` and `Undo`). A new toast replaces the old one.
  * - Lasts about 6 s (clamped to 4–8 s). Hovering or focusing it holds the clock.
  *
  * Reversible actions use one of two patterns:
@@ -29,11 +30,15 @@ export const TOAST_RESUME_MIN_MS = 2000;
 export interface ToastOptions {
 	/** Plain, deadpan, one term per concept: "Hidden.", "Shown.", "Dismissed.". */
 	message: string;
-	/** The one action's label. Without `onUndo` there is no action. */
+	/** The primary action's label. Without `onUndo` there is no Undo action. */
 	undoLabel?: string;
 	/** Puts the change back. Runs at most once, after the toast has already closed. */
 	onUndo?: () => void | Promise<void>;
-	/** Runs once when the toast ends without Undo (timeout, dismiss, replaced, flush). */
+	/** Optional secondary action label (used for `Ignore similar` alongside `Undo`). Without `onSecondary` there is no secondary action. */
+	secondaryLabel?: string;
+	/** Runs at most once when the secondary action is pressed, after the toast has already closed. */
+	onSecondary?: () => void | Promise<void>;
+	/** Runs once when the toast ends without Undo or secondary action (timeout, dismiss, replaced, flush). */
 	onExpire?: () => void | Promise<void>;
 	/** Clamped to 4–8 s. */
 	durationMs?: number;
@@ -44,8 +49,10 @@ export interface ToastState {
 	/** Changes for every toast, so a replacement re-enters instead of just swapping text. */
 	id: number;
 	message: string;
-	/** `null` when there is no action. */
+	/** `null` when there is no Undo action. */
 	undoLabel: string | null;
+	/** `null` when there is no secondary action. */
+	secondaryLabel: string | null;
 	/** True while hover or focus holds the clock. */
 	held: boolean;
 }
@@ -99,11 +106,13 @@ export class ToastController {
 		const id = this.#nextId++;
 		const duration = clampToastDuration(opts.durationMs);
 		const hasAction = typeof opts.onUndo === 'function';
+		const hasSecondary = typeof opts.onSecondary === 'function';
 		const active: Active = {
 			state: {
 				id,
 				message: opts.message,
 				undoLabel: hasAction ? opts.undoLabel?.trim() || 'Undo' : null,
+				secondaryLabel: hasSecondary ? opts.secondaryLabel?.trim() || null : null,
 				held: false
 			},
 			opts,
@@ -121,6 +130,11 @@ export class ToastController {
 	/** The student pressed Undo. A second press, or one after the toast ended, does nothing. */
 	undo(): void {
 		this.#end('undo');
+	}
+
+	/** The student pressed the secondary action (e.g. `Ignore similar`). Runs at most once. */
+	secondary(): void {
+		this.#end('secondary');
 	}
 
 	/**
@@ -183,14 +197,19 @@ export class ToastController {
 		}, ms);
 	}
 
-	#end(reason: 'undo' | 'expire'): void {
+	#end(reason: 'undo' | 'secondary' | 'expire'): void {
 		const active = this.#active;
 		if (!active) return;
 		// Clear first, so a callback that shows another toast or presses Undo again can't re-enter.
 		this.#active = null;
 		this.#timers.clearTimeout(active.handle);
 		this.#onChange(null);
-		const callback = reason === 'undo' ? active.opts.onUndo : active.opts.onExpire;
+		const callback =
+			reason === 'undo'
+				? active.opts.onUndo
+				: reason === 'secondary'
+					? active.opts.onSecondary
+					: active.opts.onExpire;
 		if (!callback) return;
 		try {
 			const result = callback();
