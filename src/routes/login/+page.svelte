@@ -164,6 +164,10 @@
 						<p id="login-backup-error" class="field-error">{backupError}</p>
 					{/if}
 					<p id="backup-hint" class="field-hint">Each backup code works once.</p>
+					<p class="field-hint backup-recovery-hint">
+						Lost your codes too? Email
+						<a href="mailto:developer@raven.chronosirius.xyz" class="link">developer@raven.chronosirius.xyz</a>.
+					</p>
 					<button type="button" class="link-btn" onclick={toggleMode} disabled={submitting}>
 						Use your password instead
 					</button>
@@ -254,6 +258,10 @@
 		font-size: 13px;
 		line-height: 19px;
 		color: var(--color-error);
+	}
+
+	.backup-recovery-hint {
+		overflow-wrap: anywhere;
 	}
 
 	.auth-card {

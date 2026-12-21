@@ -6,6 +6,7 @@
 	import NumberFlow, { NumberFlowGroup } from '@number-flow/svelte';
 	import { fadeDuration } from '$lib/ui/motion';
 	import { GRADE_OPACITY_TIMING, GRADE_SPIN_TIMING, GRADE_TRANSFORM_TIMING } from '$lib/ui/numberFlow';
+	import { whatIfLabel } from '$lib/components/grades/helpers';
 	import { clearBackRestore, markBackRestore, saveScroll } from '$lib/navigation/restore';
 	import { resolveClassColorVar } from '$lib/styles/classColors';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
@@ -15,6 +16,7 @@
 	import { SIDEBAR_MAX, SIDEBAR_MIN, uiStore } from '$lib/stores/ui.svelte';
 	import { deriveSyncSnapshot, type FlexTimeAttempt, type SyncIssueKind } from '$lib/sync/status';
 	import { ShortcutController } from '$lib/actions/shortcuts';
+	import { focusSearchInput, resolveSyncHandler } from '$lib/actions/shortcutHandlers';
 	import AppFooter from './AppFooter.svelte';
 	import InstallHelp from './InstallHelp.svelte';
 	import GradeValue from './GradeValue.svelte';
@@ -142,8 +144,10 @@
 		return [{ label: 'Raven' }];
 	});
 
-	/** Class and assignment pages have their own `<h1>`; elsewhere the last crumb is it. */
-	const crumbIsHeading = $derived(!path.startsWith('/classes/') || path === '/classes/due');
+	/** Class, assignment and Today pages have their own `<h1>`; elsewhere the last crumb is it. */
+	const crumbIsHeading = $derived(
+		(!path.startsWith('/classes/') || path === '/classes/due') && !path.startsWith('/home')
+	);
 
 	/** Every class that has its own card, for the breadcrumb switcher. */
 	const switchable = $derived.by(() => {
@@ -246,18 +250,13 @@
 		if (action.type === 'toggle-help') {
 			shortcutsOpen = !shortcutsOpen;
 		} else if (action.type === 'sync') {
-			onSync?.();
+			resolveSyncHandler(uiStore.pageFooter?.onSync, onSync)?.();
 		} else if (action.type === 'navigate') {
 			goto(action.path);
 		} else if (action.type === 'focus-search') {
 			const main = document.getElementById('main-content');
 			const inputs = main?.querySelectorAll<HTMLInputElement>('input[type="search"], input[data-shortcut-search]') ?? [];
-			const visible = Array.from(inputs).find((el) => el.getClientRects().length > 0 && !el.disabled);
-			if (visible) {
-				visible.focus();
-			} else {
-				goto('/classes');
-			}
+			focusSearchInput(inputs);
 		}
 	}
 
@@ -515,7 +514,11 @@
 					<a href="/classes" class="mobile-brand" data-sveltekit-preload-data="hover" aria-label="Raven, go to classes">
 						<RavenMark size={26} />
 					</a>
-					<h1 class="topbar-title">{trail[0].label}</h1>
+					{#if crumbIsHeading}
+						<h1 class="topbar-title">{trail[0].label}</h1>
+					{:else}
+						<span class="topbar-title">{trail[0].label}</span>
+					{/if}
 				{:else}
 					<nav class="crumbs" aria-label="Breadcrumb">
 						<ol>
@@ -569,6 +572,9 @@
 							<span class="pinned-warn" transition:fade={{ duration: fadeDuration(180) }}>
 								<InfoTip variant="warn" text={pg.uncertainNotice} label="Why Raven's calculation differs" />
 							</span>
+						{/if}
+						{#if pg.hypoPrecision}
+							<span class="type-label-md muted pinned-hypo-label">{whatIfLabel(Boolean(pg.uncertain))}</span>
 						{/if}
 						<NumberFlowGroup>
 							<span class="pinned-val tabular-nums">
@@ -1332,6 +1338,11 @@
 			display: inline-flex;
 			align-items: center;
 			flex-shrink: 0;
+		}
+
+		.pinned-hypo-label {
+			flex-shrink: 0;
+			white-space: nowrap;
 		}
 
 		.pinned-delta {

@@ -64,9 +64,9 @@
 			<h2 id="svp-manual-h" class="type-title">Steps for Pleasanton</h2>
 			<div class="manual">
 				<ol class="steps">
-					<li><span class="n tabular-nums" aria-hidden="true">1</span>Go to your StudentVUE login page (log out first if you need to).</li>
-					<li><span class="n tabular-nums" aria-hidden="true">2</span>Open <strong>More Options</strong>.</li>
-					<li><span class="n tabular-nums" aria-hidden="true">3</span>Click <strong>Forgot Password</strong>. It doesn’t matter if you never had one.</li>
+					<li><span class="n tabular-nums" aria-hidden="true">1</span><span>Go to your StudentVUE login page (log out first if you need to).</span></li>
+					<li><span class="n tabular-nums" aria-hidden="true">2</span><span>Open <strong>More Options</strong>.</span></li>
+					<li><span class="n tabular-nums" aria-hidden="true">3</span><span>Click <strong>Forgot Password</strong>. It doesn’t matter if you never had one.</span></li>
 				</ol>
 				<img
 					src="/help/studentvue-more-options.png"

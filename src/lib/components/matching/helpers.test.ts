@@ -134,11 +134,17 @@ test('scoreParts prefers points, then the portal score text, then percent', () =
 	assert.equal(scoreParts({ ...summary, points_earned: 5 }).points, '5 pts');
 	assert.equal(scoreParts({ ...summary, score: '4 out of 4' }).points, '4 out of 4');
 	assert.deepEqual(scoreParts({ ...summary, percent: 87.25 }), { points: '', percent: '87.3%', graded: true });
-	assert.deepEqual(scoreParts({ ...summary, points_possible: 20 }), {
-		points: 'Not graded',
+	// A Missing item with no score reads "— / 20", never 0, and has no percent.
+	assert.deepEqual(scoreParts({ ...summary, points_possible: 20, is_missing: true }), {
+		points: '— / 20',
 		percent: '',
 		graded: false
 	});
+	assert.deepEqual(scoreParts(summary), { points: 'Not graded', percent: '', graded: false });
+	// StudentVUE's percent wins over earned / possible; the ratio is only a fallback.
+	assert.equal(scoreParts({ ...summary, points_earned: 18, points_possible: 20, percent: 95 }).percent, '95%');
+	assert.equal(scoreParts({ ...summary, points_earned: 18, points_possible: 20 }).percent, '90%');
+	assert.equal(scoreParts({ ...summary, points_earned: 5, points_possible: 5, is_missing: true }).points, '5 / 5');
 });
 
 test('scoreFlags: excused wins over missing', () => {

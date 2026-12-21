@@ -219,9 +219,9 @@
 	<header class="today-header">
 		<div class="header-row">
 			{#key activeDateKey}
-				<h2 class="day-heading" class:swipe={dayChanged} class:back={dayDirection < 0}>
+				<h1 class="day-heading" class:swipe={dayChanged} class:back={dayDirection < 0}>
 					{projected.heading}
-				</h2>
+				</h1>
 			{/key}
 			{#if !projected.isToday}
 				<button

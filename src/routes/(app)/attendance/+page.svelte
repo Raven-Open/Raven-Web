@@ -10,6 +10,7 @@
 	import { formatDate, formatPercent } from '$lib/format';
 	import {
 		aggregateAttendanceByClass,
+		classifyAttendanceMark,
 		groupAttendanceByDay,
 		summarizeTardyBreakdown
 	} from '$lib/attendance/helpers';
@@ -64,16 +65,6 @@
 		if (!data) return;
 		restoreScrollOnBack('/attendance');
 	});
-
-	type Tone = 'absent' | 'tardy' | 'excused' | 'other';
-
-	function toneOf(code: string): Tone {
-		const c = code.trim().toLowerCase();
-		if (/tard|^t$|^tdy$|^tar$|^te$|^tu$/.test(c)) return 'tardy';
-		if (/excus|^e$|^exc$/.test(c)) return 'excused';
-		if (/unex|unverif|absen|^a$|^u$|^une$|^unx$|^unv$/.test(c)) return 'absent';
-		return 'other';
-	}
 
 	const hasData = $derived(
 		data !== null &&
@@ -212,7 +203,7 @@
 									<div class="day-panel" class:open={expanded} id={panelId} inert={!expanded || undefined}>
 										<ul class="day-records">
 											{#each day.records as r (r.id)}
-												{@const tone = toneOf(r.code)}
+												{@const kind = classifyAttendanceMark(r.code, r.reason)}
 												<li class="day-record">
 													<div class="record-info">
 														<span class="record-course">
@@ -229,7 +220,7 @@
 															<span class="record-reason">{r.reason}</span>
 														{/if}
 													</div>
-													<span class={['att-pill', tone === 'absent' && 'att-pill-solid']}>{r.code}</span>
+													<span class={['att-pill', kind === 'unverified' && 'att-pill-solid']}>{r.code}</span>
 												</li>
 											{/each}
 										</ul>
@@ -237,7 +228,7 @@
 								</li>
 							{:else}
 								{@const r = day.records[0]}
-								{@const tone = toneOf(r.code)}
+								{@const kind = classifyAttendanceMark(r.code, r.reason)}
 								<li class="day record">
 									<div class="record-body">
 										<span class="record-date tabular-nums">{formatDate(r.date, true)}</span>
@@ -257,7 +248,7 @@
 											{/if}
 										</div>
 									</div>
-									<span class={['att-pill', tone === 'absent' && 'att-pill-solid']}>{r.code}</span>
+									<span class={['att-pill', kind === 'unverified' && 'att-pill-solid']}>{r.code}</span>
 								</li>
 							{/if}
 						{/each}

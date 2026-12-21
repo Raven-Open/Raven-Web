@@ -26,6 +26,7 @@
 	import { isEffectiveTest, toSchoolDateKey } from '$lib/components/today/weekAhead';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { assignmentTitle, formatDate, formatPercent, formatPoints } from '$lib/format';
+	import { formatAssignmentScore } from '$lib/grades/assignmentScore';
 	import { findIgnoredDueItemId, inferCourseIdFromItemId } from '$lib/due/ignored';
 	import { ignoredDueStore } from '$lib/stores/ignoredDue.svelte';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
@@ -94,17 +95,19 @@
 	);
 	const ignored = $derived(ignoredItemId !== null);
 
-	const scoreLabel = $derived.by(() => {
-		if (!sv) return '—';
-		if (sv.points_earned !== null && sv.points_possible !== null) {
-			return `${formatPoints(sv.points_earned)} / ${formatPoints(sv.points_possible)}`;
-		}
-		if (sv.score && sv.score.trim().length > 0) return sv.score.trim();
-		if (sv.points_possible !== null) return `— / ${formatPoints(sv.points_possible)}`;
-		return 'Not graded';
-	});
-
-	const percentLabel = $derived(sv?.percent !== null && sv?.percent !== undefined ? formatPercent(sv.percent) : null);
+	// The same formatter as the grades table and the Classroom link badge, so all three agree.
+	const scoreDisplay = $derived(
+		sv
+			? formatAssignmentScore({
+					score: sv.score,
+					pointsEarned: sv.points_earned,
+					pointsPossible: sv.points_possible,
+					percent: sv.percent
+				})
+			: null
+	);
+	const scoreLabel = $derived(scoreDisplay?.points ?? '—');
+	const percentLabel = $derived(scoreDisplay?.percentLabel || null);
 
 	const historyEntries = $derived.by(() => {
 		const list = sv?.history ?? [];

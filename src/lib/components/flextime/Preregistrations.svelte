@@ -22,6 +22,8 @@
 		searchClasses
 	} from '$lib/flextime/helpers';
 	import { formatDate } from '$lib/format';
+	import { hideDate, removedMessage, showDate, visibleByDate, type HiddenDates } from '$lib/flextime/removal';
+	import { uiStore } from '$lib/stores/ui.svelte';
 
 	interface Props {
 		/** Null while loading, or if loading failed. */
@@ -68,8 +70,15 @@
 	let heading = $state<HTMLHeadingElement | null>(null);
 	let failedImages = $state<Record<string, true>>({});
 
-	const queued = $derived(items?.filter((p) => p.status === 'waiting').length ?? 0);
-	const replaces = $derived(!editing && items?.some((p) => p.date === date));
+	/** Removed rows are hidden while the Undo toast is up; the delete goes out when it ends without Undo. */
+	let hidden = $state<HiddenDates>({});
+	/** The toast for each pending removal, and the deletes already on their way. */
+	const toastIds = new Map<string, number>();
+	const sending = new Map<string, Promise<void>>();
+
+	const visible = $derived(items ? visibleByDate(items, hidden) : null);
+	const queued = $derived(visible?.filter((p) => p.status === 'waiting').length ?? 0);
+	const replaces = $derived(!editing && visible?.some((p) => p.date === date));
 	const shown = $derived(searchClasses(options, query));
 
 	function seats(activityId: number): string {
@@ -110,6 +119,11 @@
 		saving = true;
 		const day = date;
 		try {
+			// A removal still waiting on its toast would delete this save: send it first.
+			if (hidden[day]) {
+				if (!sending.has(day)) uiStore.dismissToast(toastIds.get(day));
+				await sending.get(day);
+			}
 			const saved = await saveMingaPreregistration(day, picks);
 			onChanged(
 				[...items.filter((p) => p.date !== saved.date), saved].sort((a, b) => a.date.localeCompare(b.date))
@@ -126,21 +140,42 @@
 		}
 	}
 
-	async function remove(item: MingaPreregistration) {
+	/** Hides the row and offers Undo. Nothing is sent until the toast ends without Undo. */
+	function remove(item: MingaPreregistration) {
 		if (saving || !items) return;
-		saving = true;
 		note = '';
 		listError = null;
-		try {
-			await deleteMingaPreregistration(item.date);
-			onChanged(items.filter((p) => p.date !== item.date));
-			note = `Removed ${formatDate(item.date)}.`;
-			heading?.focus();
-		} catch (err) {
-			listError = await explain(err, 'Could not remove that pre-registration. Try again.');
-		} finally {
-			saving = false;
-		}
+		hidden = hideDate(hidden, item.date);
+		heading?.focus();
+		toastIds.set(
+			item.date,
+			uiStore.showToast({
+				message: removedMessage(formatDate(item.date)),
+				onUndo: () => {
+					toastIds.delete(item.date);
+					hidden = showDate(hidden, item.date);
+				},
+				onExpire: () => commitRemoval(item)
+			})
+		);
+	}
+
+	async function commitRemoval(item: MingaPreregistration) {
+		toastIds.delete(item.date);
+		const request = (async () => {
+			try {
+				await deleteMingaPreregistration(item.date);
+				if (items) onChanged(items.filter((p) => p.date !== item.date));
+			} catch (err) {
+				// Not removed: the row comes back with a note next to the list.
+				listError = await explain(err, 'Could not remove that pre-registration. Try again.');
+			} finally {
+				hidden = showDate(hidden, item.date);
+			}
+		})();
+		sending.set(item.date, request);
+		await request;
+		sending.delete(item.date);
 	}
 </script>
 
@@ -160,9 +195,9 @@
 		<button type="button" class="btn btn-secondary btn-sm retry" onclick={onRetry}>Try again</button>
 	{:else if !items}
 		<p class="type-body-sm muted" role="status">Loading…</p>
-	{:else if items.length > 0}
+	{:else if visible && visible.length > 0}
 		<ul class="card list">
-			{#each items as item (item.date)}
+			{#each visible as item (item.date)}
 				{@const pick = item.picks[0]}
 				{@const thumb = safeFlexImageUrl(pick?.image_url)}
 				{@const tone = preregStatusTone(item.status)}
@@ -217,7 +252,7 @@
 						label={`Options for ${formatDate(item.date)}`}
 						actions={[
 							{ label: 'Edit', onSelect: () => show(item) },
-							{ label: 'Remove', onSelect: () => void remove(item) }
+							{ label: 'Remove', onSelect: () => remove(item) }
 						]}
 					/>
 				</li>

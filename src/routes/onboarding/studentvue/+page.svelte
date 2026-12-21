@@ -60,6 +60,8 @@
 <AuthShell maxWidth="wide" footer="StudentVUE" footerStep={stepLabel('studentvue')}>
 	<OnboardingSteps current="studentvue" studentvueConnected={info?.connected === true} />
 
+	<h1 class="sr-only">StudentVUE</h1>
+
 	{#if loading}
 		<p class="type-body muted" role="status">Loading…</p>
 	{:else if loadError}
@@ -79,9 +81,9 @@
 						</span>
 					{/if}
 					<div>
-						<h1 id="sv-h" class="type-headline">
+						<h2 id="sv-h" class="type-headline">
 							{info?.connected ? 'StudentVUE is connected' : 'StudentVUE isn’t connected'}
-						</h1>
+						</h2>
 						<p class="type-body muted">
 							{#if info?.connected}
 								Raven checked your account with StudentVUE when you signed up.
@@ -162,7 +164,7 @@
 		gap: var(--space-md);
 	}
 
-	.head h1,
+	.head h2,
 	.head p,
 	.side h2 {
 		margin: 0;

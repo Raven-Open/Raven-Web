@@ -24,6 +24,7 @@
 	import Preregistrations from '$lib/components/flextime/Preregistrations.svelte';
 	import { readFlexCache, writeFlexCache } from '$lib/flextime/cache';
 	import { classOptions, filterPeriods, type PeriodFilter } from '$lib/flextime/helpers';
+	import { splitOpenFirst } from '$lib/flextime/urgency';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -109,6 +110,17 @@
 	let registeredNote = $state('');
 
 	const shownPeriods = $derived(filterPeriods(periods ?? [], filter));
+	/** Phones: what can be registered for right now goes first; the summary, filters and the rest follow. */
+	const PHONE = '(max-width: 639.98px)';
+	let phone = $state(typeof window !== 'undefined' && window.matchMedia(PHONE).matches);
+	$effect(() => {
+		const query = window.matchMedia(PHONE);
+		const sync = () => (phone = query.matches);
+		sync();
+		query.addEventListener('change', sync);
+		return () => query.removeEventListener('change', sync);
+	});
+	const split = $derived(phone ? splitOpenFirst(shownPeriods) : { openNow: [], rest: shownPeriods });
 	const enrolled = $derived(periods ? filterPeriods(periods, 'enrolled').length : null);
 
 	const options = $derived(
@@ -354,6 +366,10 @@
 				/>
 			</div>
 		{:else}
+			{#if split.openNow.length > 0}
+				<Periods periods={split.openNow} idPrefix="open-day" onOpen={(p) => (picking = p)} />
+			{/if}
+
 			<section class="card summary" aria-label="Period summary">
 				<p>
 					<span class="type-headline tabular-nums">{enrolled ?? '–'}</span>
@@ -438,8 +454,8 @@
 				<p class="type-body-sm muted note" role="status">
 					{filter === 'enrolled' ? 'You’re not signed up for anything yet.' : 'You’re signed up for every period.'}
 				</p>
-			{:else}
-				<Periods periods={shownPeriods} onOpen={(p) => (picking = p)} />
+			{:else if split.rest.length > 0}
+				<Periods periods={split.rest} onOpen={(p) => (picking = p)} />
 			{/if}
 			<p class="sr-only" role="status">{registeredNote}</p>
 

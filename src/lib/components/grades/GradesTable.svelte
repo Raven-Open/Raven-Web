@@ -30,6 +30,8 @@
 		type HypotheticalEdit,
 		type WhatIfResult
 	} from '$lib/grades/calcs';
+	import { formatAssignmentPercent, formatAssignmentScore } from '$lib/grades/assignmentScore';
+	import { rowScoreDisplay } from '$lib/grades/rowScore';
 	import { assignmentTitle, formatDate, formatDelta, formatPercent, formatPoints } from '$lib/format';
 	import { readCategoriesCollapsed, writeCategoriesCollapsed } from './categoriesCollapse';
 	import { dropRuleText, parseScoreInput, type GradeFilter } from './helpers';
@@ -287,35 +289,50 @@
 		return changed ? r.status === 'dropped' : (r.sv?.is_dropped ?? false);
 	}
 
-	/** The real score as StudentVUE shows it. */
-	function realScore(r: Row): string {
-		const a = r.real;
-		if (!a) return '—';
-		// StudentVUE can keep the Missing flag after a score is entered; the score wins.
-		if (a.isMissing && a.pointsEarned === null) return `0 / ${formatPoints(a.pointsPossible)}`;
-		if (a.pointsEarned === null && r.sv?.score) return r.sv.score;
-		if (a.pointsEarned === null) return `— / ${formatPoints(a.pointsPossible)}`;
-		return `${formatPoints(a.pointsEarned)} / ${formatPoints(a.pointsPossible)}`;
+	/** StudentVUE's own fields for a row, for the shared score formatter. */
+	function svScoreInput(sv: SvAssignment) {
+		return {
+			score: sv.score,
+			pointsEarned: sv.points_earned,
+			pointsPossible: sv.points_possible,
+			percent: sv.percent
+		};
 	}
 
-	/** What the score column shows: the hypothetical score for edited and added rows. */
+	/** The real score as StudentVUE shows it (the muted "Real …" text beside an edited row). */
+	function realScore(r: Row): string {
+		if (!r.sv) return '—';
+		return formatAssignmentScore(svScoreInput(r.sv)).points;
+	}
+
+	/**
+	 * What a row's score column shows. Normal mode: StudentVUE's score text and percent win, and a
+	 * Missing item with no score reads "— / 55". Hypothetical mode (and edited or added rows):
+	 * the calculator's numbers, so score, percent and the missing style always agree.
+	 */
+	function rowDisplay(r: Row) {
+		return rowScoreDisplay({
+			hypoOn,
+			edited: r.edited,
+			added: r.added,
+			sv: r.sv ? svScoreInput(r.sv) : null,
+			status: r.status,
+			calc: r.calc,
+			result: live.assignments[r.id] ?? null
+		});
+	}
+
 	function shownScore(r: Row): string {
-		if (!r.edited && !r.added) return realScore(r);
-		const c = r.calc;
-		if (c.isMissing && c.pointsEarned === null) return `0 / ${formatPoints(c.pointsPossible)}`;
-		return `${formatPoints(c.pointsEarned)} / ${formatPoints(c.pointsPossible)}`;
+		return rowDisplay(r).points;
 	}
 
 	function rowPercentValue(r: Row): number | null {
-		if (r.status !== 'counted' && r.status !== 'dropped') return null;
-		const result = live.assignments[r.id];
-		if (!result || result.possible <= 0) return null;
-		return (result.earned / result.possible) * 100;
+		return rowDisplay(r).percent;
 	}
 
 	function rowPercent(r: Row): string | null {
 		const val = rowPercentValue(r);
-		return val === null ? null : formatPercent(val, 1);
+		return val === null ? null : formatAssignmentPercent(val);
 	}
 
 	// ---- Layout transition when toggling Hypothetical mode (rows widen & grow) ----
@@ -816,7 +833,7 @@
 					{@const title = r.added && !r.name.trim() ? 'Hypothetical assignment' : assignmentTitle(r.name)}
 					{@const score = shownScore(r)}
 					{@const pctVal = rowPercentValue(r)}
-					{@const pct = pctVal === null ? null : formatPercent(pctVal, 1)}
+					{@const pct = pctVal === null ? null : formatAssignmentPercent(pctVal)}
 					{@const hypo = r.edited || r.added}
 					{@const expandable = r.sv !== null}
 					{@const isExpanded = expandable && expandedId === r.id}
@@ -1010,7 +1027,7 @@
 									<GradeValue
 										value={score}
 										ariaLabel={`Reveal score for ${title}`}
-										class={['score', r.calc.isMissing && !r.calc.pointsEarned && 'score-missing', isDropped(r) && 'score-dropped']
+										class={['score', rowDisplay(r).missing && 'score-missing', isDropped(r) && 'score-dropped']
 											.filter(Boolean)
 											.join(' ')}
 									/>

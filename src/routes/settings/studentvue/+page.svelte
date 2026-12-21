@@ -133,7 +133,7 @@
 		<a href="/settings" class="link skip">Back to settings</a>
 	{/snippet}
 
-	<h1 class="sr-only">StudentVUE</h1>
+	<h1 class="type-headline page-title">StudentVUE</h1>
 
 	{#if loading}
 		<p class="type-body muted" role="status">Loading…</p>
@@ -142,6 +142,7 @@
 		<button type="button" class="btn btn-primary" onclick={load}>Try again</button>
 	{:else}
 		<ManageCard
+			name="StudentVUE connection"
 			title={studentVueStore.workerNeedsRelogin ? 'Sync paused' : 'Connected'}
 			detail={studentVueStore.workerNeedsRelogin
 				? 'Raven couldn’t sign in to StudentVUE. If your password changed, update it.'
@@ -224,6 +225,10 @@
 </AuthShell>
 
 <style>
+	.page-title {
+		align-self: stretch;
+	}
+
 	.skip {
 		font-size: 14px;
 		font-weight: 600;

@@ -350,7 +350,7 @@
 					</a>
 					{#if !needsSeparateStudentvue}
 						<span class="field-label" id="sv-same-label">Is your StudentVUE password the same as this one?</span>
-						<div class="segmented" role="group" aria-labelledby="sv-same-label">
+						<div class="segmented" role="group" aria-labelledby="sv-same-label" aria-describedby={trySameForStudentvue ? 'sv-same-hint' : undefined}>
 							<button
 								type="button"
 								class={['seg-btn', trySameForStudentvue && 'active']}
@@ -370,6 +370,11 @@
 								No
 							</button>
 						</div>
+						{#if trySameForStudentvue}
+							<p id="sv-same-hint" class="field-hint">
+								Raven tries this password once on StudentVUE. If it works, it's saved encrypted, separate from your Raven password, and only unlocked in memory while syncing.
+							</p>
+						{/if}
 					{/if}
 
 					{#if separateStudentvue}

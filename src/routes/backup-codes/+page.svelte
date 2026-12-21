@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
+	import { decideBackupCodesLeave, UNSAVED_BACKUP_CODES_MESSAGE } from '$lib/auth/backupCodes';
 	import { readLastUser } from '$lib/auth/lastUser';
 	import { errorMessage } from '$lib/auth/guard';
 	import { finishIfConnected, ONBOARDING_ENTRY, studentvueConnected } from '$lib/onboarding/resume';
@@ -14,6 +15,20 @@
 	let statusMessage = $state('');
 	let continuing = $state(false);
 	let continueError = $state<string | null>(null);
+	let leavingAllowed = false;
+
+	beforeNavigate(({ willUnload, cancel }) => {
+		const action = decideBackupCodesLeave({
+			hasCodes: codes.length > 0,
+			leavingAllowed,
+			willUnload
+		});
+		if (action === 'cancel_unload') {
+			cancel();
+		} else if (action === 'confirm_in_app' && !window.confirm(UNSAVED_BACKUP_CODES_MESSAGE)) {
+			cancel();
+		}
+	});
 
 	onMount(() => {
 		const pending = authStore.pendingBackupCodes;
@@ -91,10 +106,12 @@
 		const said = takeSignupStudentvue();
 		try {
 			const next = await finishIfConnected(said ?? (await studentvueConnected()));
+			leavingAllowed = true;
 			authStore.clearPendingBackupCodes();
 			await goto(next ?? ONBOARDING_ENTRY, { replaceState: true });
 		} catch (err) {
-			// The codes stay on screen: they are shown once.
+			// The codes stay on screen: they are shown once, so keep guarding them.
+			leavingAllowed = false;
 			continueError = `Couldn’t continue. ${errorMessage(err, 'Try again.')}`;
 		} finally {
 			continuing = false;
@@ -106,7 +123,7 @@
 	<title>Save your backup codes — Raven</title>
 </svelte:head>
 
-<AuthShell maxWidth="medium">
+<AuthShell maxWidth="medium" hideFooter disableBrandLink>
 	{#if codes.length > 0}
 		<section class="card codes-card">
 			<header class="card-head">
