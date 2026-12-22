@@ -55,7 +55,7 @@ export function classifyAttendanceMark(
 	if (!c && !r) return 'other';
 
 	// Tardy first so "Unexcused Tardy" or "Excused Tardy" don't land in absence buckets.
-	if (/tard|^t$|^tl$|^te$|^tu$/.test(c) || /\btard(y|ies)?\b/.test(r)) {
+	if (/tard|^t$|^tl$|^te$|^tu$|^tar$|^tdy$/.test(c) || /\btard(y|ies)?\b/.test(r)) {
 		return 'tardy';
 	}
 
