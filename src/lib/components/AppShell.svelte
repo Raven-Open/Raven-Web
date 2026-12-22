@@ -15,6 +15,7 @@
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { SIDEBAR_MAX, SIDEBAR_MIN, uiStore } from '$lib/stores/ui.svelte';
 	import { deriveSyncSnapshot, type FlexTimeAttempt, type SyncIssueKind } from '$lib/sync/status';
+	import { hiddenIssueKinds } from '$lib/sync/pageIssues';
 	import { ShortcutController } from '$lib/actions/shortcuts';
 	import { focusSearchInput, resolveSyncHandler } from '$lib/actions/shortcutHandlers';
 	import AppFooter from './AppFooter.svelte';
@@ -345,12 +346,7 @@
 	);
 
 	/** A page's own screen already says what its banner would. */
-	const hiddenIssues = $derived.by<SyncIssueKind[]>(() => {
-		if (path.startsWith('/settings/classroom')) return ['classroom_redeploy', 'classroom_auth_failed'];
-		if (path.startsWith('/settings/studentvue')) return ['wrong_password'];
-		if (path.startsWith('/settings/minga')) return ['minga_login_refused'];
-		return [];
-	});
+	const hiddenIssues = $derived(hiddenIssueKinds(path));
 
 	function dismissIssue(kind: SyncIssueKind) {
 		if (kind === 'worker_resumed') onDismissSyncResumed?.();
@@ -477,8 +473,8 @@
 				<a href="/me" class="profile" data-sveltekit-preload-data="hover" title={email}>
 					<span class="avatar" aria-hidden="true">{userName.charAt(0).toUpperCase()}</span>
 					<span class="profile-text nav-label">
-						<span class="profile-name">{userName}</span>
-						<span class="profile-sub">{email.slice(userName.length)}</span>
+						<span class="profile-name">Me · ID card</span>
+						<span class="profile-sub">{email}</span>
 					</span>
 				</a>
 			{/if}

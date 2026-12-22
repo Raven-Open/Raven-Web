@@ -184,7 +184,7 @@
 		border: none;
 		background: transparent;
 		font-family: inherit;
-		font-size: 11px;
+		font-size: 12px;
 		color: var(--color-on-surface-variant);
 		white-space: nowrap;
 		cursor: pointer;
@@ -197,7 +197,6 @@
 	.sync-btn:disabled {
 		cursor: default;
 		text-decoration: none;
-		opacity: 0.75;
 	}
 
 	.control.footer {

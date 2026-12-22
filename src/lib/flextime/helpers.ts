@@ -1,4 +1,11 @@
-import type { MingaCrowding, MingaPeriod, MingaPick, MingaPreregistration } from '../api/minga.ts';
+import type {
+	MingaActivity,
+	MingaCrowding,
+	MingaPeriod,
+	MingaPeriodClass,
+	MingaPick,
+	MingaPreregistration
+} from '../api/minga.ts';
 import { keepTimeTogether } from '../format.ts';
 
 /** How far ahead the server takes a pre-registration. */
@@ -189,6 +196,86 @@ export function filterPeriods(periods: readonly MingaPeriod[], filter: PeriodFil
 	return periods.filter((p) => filter === 'all' || (p.registration !== null) === (filter === 'enrolled'));
 }
 
+/** "Thu, Dec 10", a compact chip label for a `YYYY-MM-DD` date. */
+export function formatDateChip(date: string): string {
+	return shortDay.format(calendarDate(date));
+}
+
+/**
+ * Known upcoming FlexTime dates for pre-registration chips, sorted ascending within `[today, latest]`.
+ * Uses self-signup periods (skipping already-closed periods on today) and `activities[].next_date`,
+ * excluding dates where known periods exist but none allow self sign-up.
+ */
+export function upcomingFlexDates(
+	periods: readonly Pick<MingaPeriod, 'date' | 'self_signup' | 'open'>[],
+	activities: readonly Pick<MingaActivity, 'next_date'>[],
+	today: string,
+	latest: string
+): string[] {
+	const dates = new Set<string>();
+	const selfSignupDates = new Set<string>();
+	const knownPeriodDates = new Set<string>();
+
+	for (const p of periods) {
+		if (!p.date) continue;
+		knownPeriodDates.add(p.date);
+		if (!p.self_signup) continue;
+		selfSignupDates.add(p.date);
+		if (p.date < today || p.date > latest) continue;
+		if (p.date === today && !p.open) continue;
+		dates.add(p.date);
+	}
+
+	for (const a of activities) {
+		const d = a.next_date;
+		if (!d || d < today || d > latest) continue;
+		if (knownPeriodDates.has(d) && !selfSignupDates.has(d)) continue;
+		dates.add(d);
+	}
+
+	return [...dates].sort((a, b) => a.localeCompare(b));
+}
+
+/** Applies a just-submitted registration optimistically until the schedule refetch reconciles it. */
+export function applyPendingRegistration(
+	periods: readonly MingaPeriod[],
+	periodId: number,
+	chosen: Pick<MingaPeriodClass, 'activity_id' | 'name' | 'location' | 'image_url'>
+): MingaPeriod[] {
+	return periods.map((p) =>
+		p.period_id === periodId
+			? {
+					...p,
+					registration: {
+						activity_id: chosen.activity_id,
+						name: chosen.name,
+						location: chosen.location,
+						...(chosen.image_url !== undefined ? { image_url: chosen.image_url } : {}),
+						locked: false
+					}
+				}
+			: p
+	);
+}
+
+/** Whether the Default class form has unsaved edits compared to when it opened. */
+export function isDefaultFormDirty(
+	initial: { values: readonly string[]; enabled: boolean },
+	current: { values: readonly string[]; enabled: boolean }
+): boolean {
+	if (initial.enabled !== current.enabled) return true;
+	if (initial.values.length !== current.values.length) return true;
+	return initial.values.some((v, i) => v !== current.values[i]);
+}
+
+/** Whether the Pre-registration form has unsaved edits compared to when it opened. */
+export function isPreregFormDirty(
+	initial: { date: string; first: string; backup: string },
+	current: { date: string; first: string; backup: string }
+): boolean {
+	return initial.date !== current.date || initial.first !== current.first || initial.backup !== current.backup;
+}
+
 /** "Mr. Melby · Room 214", skipping what Minga didn't give. */
 export function classMeta({ teacher, location }: Pick<MingaPick, 'teacher' | 'location'>): string {
 	return [teacher, location].filter(Boolean).join(' · ');
@@ -198,6 +285,17 @@ export function classMeta({ teacher, location }: Pick<MingaPick, 'teacher' | 'lo
 export function searchClasses<T extends MingaPick>(list: readonly T[], query: string): T[] {
 	const needle = query.trim().toLowerCase();
 	return list.filter((c) => `${c.name} ${c.teacher ?? ''} ${c.location ?? ''}`.toLowerCase().includes(needle));
+}
+
+/** Filters picker options by search query while excluding IDs already picked in other slots. */
+export function filterPickerOptions<T extends MingaPick>(
+	list: readonly T[],
+	query: string,
+	excludeIds: readonly number[] = []
+): T[] {
+	const excluded = excludeIds.length > 0 ? new Set(excludeIds) : null;
+	const matched = searchClasses(list, query);
+	return excluded ? matched.filter((c) => !excluded.has(c.activity_id)) : matched;
 }
 
 /** Filters period classes by search text and optional `onlyOpen` (hides full and restricted classes). */

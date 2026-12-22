@@ -19,6 +19,7 @@
 		{ keys: ['g', 'd'], label: 'Due' },
 		{ keys: ['g', 'f'], label: 'FlexTime' },
 		{ keys: ['g', 'a'], label: 'Attendance' },
+		{ keys: ['g', 'm'], label: 'Me' },
 		{ keys: ['g', 's'], label: 'Settings' },
 		{ keys: ['s'], label: 'Sync now' },
 		{ keys: ['?'], label: 'Show shortcuts' }

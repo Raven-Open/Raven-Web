@@ -91,6 +91,7 @@ describe('ShortcutController', () => {
 			['d', '/classes/due'],
 			['f', '/flextime'],
 			['a', '/attendance'],
+			['m', '/me'],
 			['s', '/settings']
 		];
 		for (const [secondKey, path] of cases) {

@@ -5,6 +5,10 @@ import {
 	type NotificationItem
 } from '$lib/api/notifications';
 import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
+import {
+	mergeNotificationsNewestFirst,
+	resolveClearAllOutcome
+} from '$lib/notifications/helpers';
 
 const TTL_MS = 60_000;
 const READ_EXPIRE_MS = 48 * 60 * 60 * 1000;
@@ -105,22 +109,45 @@ class NotificationsStore {
 			if (this.epoch !== callEpoch) return;
 			if (await redirectIfUnauthorized(err)) return;
 			if (!this.items.some((i) => i.id === target.id)) {
-				const next = [...this.items];
-				const targetTime = target.created_at ? Date.parse(target.created_at) : NaN;
-				if (!Number.isNaN(targetTime)) {
-					const insertAt = next.findIndex((item) => {
-						const t = item.created_at ? Date.parse(item.created_at) : NaN;
-						return Number.isNaN(t) || t < targetTime;
-					});
-					next.splice(insertAt === -1 ? next.length : insertAt, 0, target);
-				} else {
-					next.splice(Math.min(targetIndex, next.length), 0, target);
-				}
-				this.items = next;
+				this.items = mergeNotificationsNewestFirst(this.items, [target]);
 				if (target.unread) this.unreadCount += 1;
 			}
 			this.error = errorMessage(err, "Couldn't dismiss notification.");
 		}
+	}
+
+	/**
+	 * Optimistically removes all notifications (or the specified visible `ids`),
+	 * issuing per-item DELETEs and restoring only items whose request failed.
+	 */
+	async clearAll(ids?: readonly string[]): Promise<void> {
+		const idSet = ids ? new Set(ids) : null;
+		const targets = idSet ? this.items.filter((i) => idSet.has(i.id)) : [...this.items];
+		if (targets.length === 0) return;
+
+		const callEpoch = this.epoch;
+		const targetIds = new Set(targets.map((i) => i.id));
+		this.items = this.items.filter((i) => !targetIds.has(i.id));
+		this.unreadCount = this.items.filter((i) => i.unread).length;
+		this.error = null;
+
+		const results = await Promise.allSettled(targets.map((item) => deleteNotification(item.id)));
+		if (this.epoch !== callEpoch) return;
+
+		const failedIds = new Set<string>();
+		for (let i = 0; i < results.length; i += 1) {
+			const res = results[i];
+			if (res.status === 'rejected') {
+				if (await redirectIfUnauthorized(res.reason)) return;
+				failedIds.add(targets[i].id);
+			}
+		}
+		if (this.epoch !== callEpoch || failedIds.size === 0) return;
+
+		const outcome = resolveClearAllOutcome(this.items, targets, failedIds);
+		this.items = outcome.items;
+		this.unreadCount = outcome.unreadCount;
+		this.error = outcome.error;
 	}
 
 	/** Clears all cached notifications and invalidates any in-flight request. */

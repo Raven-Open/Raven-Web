@@ -3,17 +3,19 @@
 	import type { MingaPeriod } from '$lib/api/minga';
 	import { resolveClassColorVarByName } from '$lib/styles/classColors';
 	import { formatDayHeading, groupByDate, periodWhen, safeFlexImageUrl } from '$lib/flextime/helpers';
-	import { deadlineNotice } from '$lib/flextime/urgency';
+	import { deadlineDetail } from '$lib/flextime/urgency';
 
 	interface Props {
 		periods: MingaPeriod[];
 		/** Opens the class list for a period. */
 		onOpen: (period: MingaPeriod) => void;
+		/** Period IDs whose sign-up just succeeded and is waiting on the schedule refetch. */
+		pendingIds?: Readonly<Record<number, true>>;
 		/** Prefix for the day-heading ids; give each list on a page its own so ids stay unique. */
 		idPrefix?: string;
 	}
 
-	let { periods, onOpen, idPrefix = 'day' }: Props = $props();
+	let { periods, onOpen, pendingIds = {}, idPrefix = 'day' }: Props = $props();
 	let failedImages = $state<Record<string, true>>({});
 
 	/** Ticks so a "Closes in …" countdown stays right while the page is open. */
@@ -29,14 +31,22 @@
 		<h2 id={`${idPrefix}-${day.date}`} class="type-subtitle divider">{formatDayHeading(day.date)}</h2>
 
 		{#each day.periods as p (p.period_id)}
-			{@const notice = deadlineNotice(p, now)}
+			{@const notice = deadlineDetail(p, now)}
+			{@const pending = pendingIds[p.period_id] === true}
 			<article class="card period">
 				<div class="top">
 					<div class="titles">
 						{#if notice.closed}
-							<span class="closed">{notice.text}</span>
+							<span class="state-pill closed" title={p.self_signup ? notice.text : undefined}>
+								{p.self_signup ? 'Closed' : notice.text}
+							</span>
 						{:else if notice.text}
-							<p class="type-body-sm muted tabular-nums">{notice.text}</p>
+							<p
+								class={['type-body-sm', 'tabular-nums', notice.urgent ? 'deadline-soon' : 'muted']}
+								title={notice.absoluteText || undefined}
+							>
+								{notice.text}{#if notice.urgent && notice.clockTime}<span class="muted">{'\u00a0'}· {notice.clockTime}</span>{/if}
+							</p>
 						{/if}
 						<h3 class="type-title">{p.title}</h3>
 						<p class="type-body-sm muted tabular-nums">{periodWhen(p)}</p>
@@ -50,7 +60,7 @@
 
 				{#if p.registration}
 					{@const thumb = safeFlexImageUrl(p.registration.image_url)}
-					<button type="button" class="signed" aria-haspopup="dialog" onclick={() => onOpen(p)}>
+					<button type="button" class="signed" aria-haspopup="dialog" aria-busy={pending || undefined} onclick={() => onOpen(p)}>
 						{#if thumb && !failedImages[thumb]}
 							<img
 								class="thumb"
@@ -69,7 +79,9 @@
 							</span>
 						{/if}
 						<span class="signed-text">
-							<span class="state-pill">{p.registration.locked ? 'Registered · Locked' : 'Registered'}</span>
+							<span class="state-pill">
+								{pending ? 'Pending' : p.registration.locked ? 'Registered · Locked' : 'Registered'}
+							</span>
 							<span class="type-subtitle">{p.registration.name}</span>
 							{#if p.registration.location}
 								<span class="type-body-sm muted">{p.registration.location}</span>
@@ -140,13 +152,14 @@
 	}
 
 	.closed {
-		padding: 2px 8px;
-		border-radius: var(--radius-full);
-		background-color: var(--color-error-container);
-		color: var(--color-on-error-container);
-		font-size: 12px;
+		background-color: var(--color-surface-container-high);
+		border-color: transparent;
+		color: var(--color-on-surface-variant);
+	}
+
+	.deadline-soon {
+		color: var(--color-on-surface);
 		font-weight: 500;
-		line-height: 16px;
 	}
 
 	.register {
@@ -176,8 +189,10 @@
 		}
 	}
 
-	.signed:hover {
-		background-color: var(--color-surface-container-high);
+	@media (hover: hover) and (pointer: fine) {
+		.signed:hover {
+			background-color: var(--color-surface-container-high);
+		}
 	}
 
 	.signed svg {

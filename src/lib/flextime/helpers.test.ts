@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+	applyPendingRegistration,
 	chosenPicks,
 	classOptions,
+	filterPickerOptions,
 	filterPeriods,
+	formatDateChip,
 	groupByDate,
+	isDefaultFormDirty,
+	isPreregFormDirty,
 	periodNotice,
 	searchClasses,
 	formatTimeRange,
@@ -19,7 +24,8 @@ import {
 	preregStatusLabel,
 	preregStatusText,
 	preregStatusTone,
-	safeFlexImageUrl
+	safeFlexImageUrl,
+	upcomingFlexDates
 } from './helpers.ts';
 
 const pick = (activity_id: number, name: string) => ({ activity_id, name, teacher: null, location: null });
@@ -201,4 +207,89 @@ test('filterPeriodClasses hides full and restricted classes when onlyOpen is on'
 		['Open Art']
 	);
 	assert.deepEqual(filterPeriodClasses(list, 'full', true), []);
+});
+
+test('applyPendingRegistration updates only the target period without mutating the input', () => {
+	const img = 'https://cdn.us.minga.io/flex/alg.jpg';
+	const list = [period(1, '2026-12-17', false), period(2, '2026-12-18', false)];
+	const next = applyPendingRegistration(list, 1, {
+		activity_id: 99,
+		name: 'Algebra II Help',
+		location: 'Room 104',
+		image_url: img
+	});
+	assert.equal(list[0].registration, null);
+	assert.deepEqual(next[0].registration, {
+		activity_id: 99,
+		name: 'Algebra II Help',
+		location: 'Room 104',
+		image_url: img,
+		locked: false
+	});
+	assert.equal(next[1].registration, null);
+});
+
+test('filterPickerOptions searches and excludes already-selected slot IDs', () => {
+	const list = [
+		{ ...pick(1, 'Algebra Help'), teacher: 'Mr. Lee', location: '101' },
+		{ ...pick(2, 'Art Studio'), teacher: 'Ms. Ng', location: '202' },
+		{ ...pick(3, 'AP Biology Lab'), teacher: 'Dr. Ortiz', location: '303' }
+	];
+	assert.deepEqual(
+		filterPickerOptions(list, 'a', [2]).map((c) => c.activity_id),
+		[1, 3]
+	);
+	assert.deepEqual(
+		filterPickerOptions(list, 'ortiz', []).map((c) => c.name),
+		['AP Biology Lab']
+	);
+	assert.deepEqual(
+		filterPickerOptions(list, '', [1, 3]).map((c) => c.activity_id),
+		[2]
+	);
+});
+
+test('upcomingFlexDates returns sorted unique valid dates and skips non-self-signup days', () => {
+	const periods = [
+		{ date: '2026-12-15', self_signup: true, open: true }, // before today
+		{ date: '2026-12-16', self_signup: true, open: false }, // today but closed
+		{ date: '2026-12-17', self_signup: false, open: false }, // assembly, no self-signup
+		{ date: '2026-12-22', self_signup: true, open: true },
+		{ date: '2026-12-18', self_signup: true, open: true },
+		{ date: '2026-12-18', self_signup: true, open: true }, // duplicate
+		{ date: '2027-03-01', self_signup: true, open: true } // past latest
+	];
+	const activities = [
+		{ next_date: '2026-12-17' }, // matches non-self-signup period day -> skipped
+		{ next_date: '2026-12-24' }, // extra future date in range
+		{ next_date: '2026-12-18' }, // duplicate
+		{ next_date: null },
+		{ next_date: '2027-03-05' } // past latest
+	];
+	assert.deepEqual(upcomingFlexDates(periods, activities, '2026-12-16', '2027-02-14'), [
+		'2026-12-18',
+		'2026-12-22',
+		'2026-12-24'
+	]);
+	assert.match(formatDateChip('2026-12-18'), /Dec 18/);
+});
+
+test('form dirty checks detect any change in values, date, or enabled state', () => {
+	assert.equal(isDefaultFormDirty({ values: ['1', '', ''], enabled: true }, { values: ['1', '', ''], enabled: true }), false);
+	assert.equal(isDefaultFormDirty({ values: ['1', '', ''], enabled: true }, { values: ['2', '', ''], enabled: true }), true);
+	assert.equal(isDefaultFormDirty({ values: ['1', '', ''], enabled: true }, { values: ['1', '', ''], enabled: false }), true);
+	assert.equal(isDefaultFormDirty({ values: ['1', ''], enabled: true }, { values: ['1', '', ''], enabled: true }), true);
+
+	assert.equal(
+		isPreregFormDirty({ date: '2026-12-18', first: '1', backup: '' }, { date: '2026-12-18', first: '1', backup: '' }),
+		false
+	);
+	assert.equal(
+		isPreregFormDirty({ date: '', first: '', backup: '' }, { date: '2026-12-18', first: '', backup: '' }),
+		true
+	);
+	assert.equal(
+		isPreregFormDirty({ date: '2026-12-18', first: '1', backup: '' }, { date: '2026-12-18', first: '1', backup: '2' }),
+		true
+	);
 });

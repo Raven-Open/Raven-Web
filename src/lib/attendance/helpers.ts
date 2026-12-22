@@ -256,6 +256,94 @@ export function groupAttendanceByDay<T extends AttendanceRecordLike>(
 	return groups;
 }
 
+export interface AttendanceMarkLabel {
+	/** Human-readable mark shown inside the pill (or StudentVUE's description verbatim). */
+	label: string;
+	/** Raw StudentVUE abbreviation code for `title` when `label` expanded it; otherwise `undefined`. */
+	title: string | undefined;
+}
+
+const ATTENDANCE_CODE_LABELS: Record<string, string> = {
+	t: 'Tardy',
+	tar: 'Tardy',
+	tdy: 'Tardy',
+	tl: 'Tardy',
+	te: 'Excused tardy',
+	tu: 'Unexcused tardy',
+	u: 'Unexcused',
+	ua: 'Unexcused',
+	uv: 'Unexcused',
+	unx: 'Unexcused',
+	une: 'Unexcused',
+	unv: 'Unverified',
+	a: 'Absent',
+	abs: 'Absent',
+	e: 'Excused',
+	ex: 'Excused',
+	exc: 'Excused',
+	ea: 'Excused',
+	act: 'School activity',
+	p: 'Present',
+	prs: 'Present',
+	ill: 'Illness',
+	med: 'Medical',
+	ft: 'Field trip',
+	tru: 'Truant',
+	sus: 'Suspended',
+	hol: 'Holiday',
+	ne: 'Non-enrollment',
+	emg: 'Emergency',
+	emx: 'Emergency',
+	sup: 'Supplemental',
+	na: 'None'
+};
+
+/**
+ * Formats a StudentVUE attendance code for display:
+ * - Known short codes (e.g. `"T"`, `"TAR"`, `"UNX"`, `"EXC"`) expand to a readable word, with
+ *   StudentVUE's raw code preserved in `title`.
+ * - Descriptions or unrecognized strings render as-is with no redundant `title`.
+ * - StudentVUE's `reason` description is always shown separately as-is when sent.
+ */
+export function formatAttendanceMarkLabel(code: string, reason?: string | null): AttendanceMarkLabel {
+	const raw = code.trim();
+	if (!raw) {
+		const r = (reason ?? '').trim();
+		return { label: r || 'Other', title: undefined };
+	}
+	const expanded = ATTENDANCE_CODE_LABELS[raw.toLowerCase()];
+	if (expanded) {
+		return { label: expanded, title: raw };
+	}
+	return { label: raw, title: undefined };
+}
+
+/**
+ * Summarizes a collapsed attendance day row with its mark(s) and scope
+ * (e.g. `"Absent · all periods"`, `"Tardy · 2 periods"`).
+ */
+export function summarizeAttendanceDay(
+	day: Pick<AttendanceDayGroup, 'codeCounts' | 'hasAllPeriods' | 'periodCount'>
+): string {
+	const scope = day.hasAllPeriods
+		? 'all periods'
+		: `${day.periodCount} ${day.periodCount === 1 ? 'period' : 'periods'}`;
+	if (day.codeCounts.length === 0) {
+		return day.hasAllPeriods ? 'All periods' : scope;
+	}
+	if (day.codeCounts.length === 1) {
+		const mark = formatAttendanceMarkLabel(day.codeCounts[0].code).label;
+		return `${mark} · ${scope}`;
+	}
+	const marks = day.codeCounts
+		.map((c) => {
+			const mark = formatAttendanceMarkLabel(c.code).label;
+			return c.count > 1 ? `${mark} (${c.count})` : mark;
+		})
+		.join(', ');
+	return `${marks} · ${scope}`;
+}
+
 /**
  * Classifies tardy records into excused vs unexcused counts.
  * Recognizes Synergy codes (`TDY`/`TE` excused, `TAR`/`TU` unexcused) and reason text.

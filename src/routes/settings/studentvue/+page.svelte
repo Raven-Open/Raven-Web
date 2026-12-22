@@ -9,6 +9,7 @@
 	import { errorMessage, goToLogin, redirectIfUnauthorized, userError } from '$lib/auth/guard';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
+	import { studentVueState } from '$lib/settings/connections';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import ManageCard from '$lib/components/ManageCard.svelte';
@@ -20,6 +21,9 @@
 	let loadError = $state<string | null>(null);
 	let loadDetail = $state<string | null>(null);
 	let connectedAs = $state<string | null>(null);
+	/** `null` until the saved login has been read. */
+	let connected = $state<boolean | null>(null);
+	const conn = $derived(studentVueState(connected, studentVueStore.workerNeedsRelogin));
 
 	const isDev = $derived(authStore.user?.is_dev === true);
 	const showDev = $derived(isDev && !uiStore.hideDevButtons);
@@ -44,6 +48,7 @@
 			}
 			const [info] = await Promise.all([getStudentVueCredentials(), studentVueStore.refresh()]);
 			connectedAs = info.username;
+			connected = info.connected;
 			if (!username) username = info.username ?? '';
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
@@ -84,6 +89,7 @@
 					skip_verify: skipVerify
 				});
 				if (saved.username) connectedAs = saved.username;
+				connected = true;
 				notice = skipped
 					? `StudentVUE login saved without a portal check (${elapsed(started)} ms).`
 					: `StudentVUE login updated (${elapsed(started)} ms). Background sync is resuming.`;
@@ -150,11 +156,11 @@
 	{:else}
 		<ManageCard
 			name="StudentVUE connection"
-			title={studentVueStore.workerNeedsRelogin ? 'Sync paused' : 'Connected'}
+			title={conn.label}
 			detail={studentVueStore.workerNeedsRelogin
 				? 'Raven couldn’t sign in to StudentVUE. If your password changed, update it.'
 				: connectedAs}
-			ok={!studentVueStore.workerNeedsRelogin}
+			ok={conn.kind === 'connected'}
 		>
 			<form class="stack form" onsubmit={save}>
 				<h3 class="type-subtitle">{showDev ? 'StudentVUE login' : 'Update password'}</h3>

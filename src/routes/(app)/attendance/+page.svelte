@@ -1,40 +1,81 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import Select from '$lib/components/Select.svelte';
 	import { getAttendance, type AttendanceResponse } from '$lib/api/studentvue';
+	import { readLastUser } from '$lib/auth/lastUser';
+	import { authStore } from '$lib/stores/auth.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
-	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
+	import { redirectIfUnauthorized, userError } from '$lib/auth/guard';
 	import { resolveClassColorVar, resolveClassColorVarByName } from '$lib/styles/classColors';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { formatDate, formatPercent } from '$lib/format';
 	import {
+		getCachedAttendanceForTerm,
+		readAttendanceCache,
+		writeAttendanceCache
+	} from '$lib/attendance/cache';
+	import {
 		aggregateAttendanceByClass,
 		classifyAttendanceMark,
+		formatAttendanceMarkLabel,
 		groupAttendanceByDay,
+		summarizeAttendanceDay,
 		summarizeTardyBreakdown
 	} from '$lib/attendance/helpers';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import { restoreScrollOnBack } from '$lib/navigation/restore';
 
-	let data = $state<AttendanceResponse | null>(null);
-	let loading = $state(true);
+	const userId = $derived(authStore.user?.id ?? '');
+	const persistent = $derived(authStore.persistent);
+
+	const lastUser = authStore.user ? null : readLastUser();
+	const initialUserId = authStore.user?.id ?? lastUser?.userId ?? '';
+	const initialPersistent = authStore.user ? authStore.persistent : (lastUser?.persistent ?? false);
+	const initialCache = initialUserId ? readAttendanceCache(initialUserId, initialPersistent) : null;
+	const initialData = getCachedAttendanceForTerm(initialCache, null);
+
+	let data = $state<AttendanceResponse | null>(initialData);
+	let cachedAt = $state<number | null>(initialData ? (initialCache?.cachedAt ?? null) : null);
+	let loading = $state(initialData === null);
+	let refreshing = $state(false);
 	let loadError = $state<string | null>(null);
-	let termChoice = $state<string | null>(null);
+	let termChoice = $state<string | null>(initialData?.active_term ?? null);
 	let openDays = $state<Record<string, boolean>>({});
+	let hydratedForUser = '';
 	let token = 0;
+
+	const syncedIso = $derived(cachedAt !== null ? new Date(cachedAt).toISOString() : null);
 
 	async function load(term: string | null) {
 		const mine = ++token;
-		loading = true;
+		const cache = userId ? readAttendanceCache(userId, persistent) : null;
+		const cachedForTerm = term !== null ? getCachedAttendanceForTerm(cache, term) : null;
+		if (cachedForTerm) {
+			if (cachedForTerm.active_term !== data?.active_term) openDays = {};
+			data = cachedForTerm;
+			termChoice = cachedForTerm.active_term;
+			cachedAt = cache?.cachedAt ?? cachedAt;
+		}
+		const hasShown = data !== null && (term === null || cachedForTerm !== null);
+		if (hasShown) refreshing = true;
+		else loading = true;
 		loadError = null;
 		try {
 			const res = await getAttendance(term);
 			if (mine !== token) return;
 			if (res.active_term !== data?.active_term) openDays = {};
+			const now = Date.now();
 			data = res;
 			termChoice = res.active_term;
+			cachedAt = now;
+			if (userId) {
+				writeAttendanceCache(userId, persistent, res, {
+					isDefaultTerm: term === null,
+					now
+				});
+			}
 		} catch (err) {
 			if (mine !== token) return;
 			if (await redirectIfUnauthorized(err)) return;
@@ -42,9 +83,22 @@
 				uiStore.showStaleToast("Couldn't refresh attendance — showing saved copy.");
 				return;
 			}
-			loadError = errorMessage(err, 'Could not load attendance.');
+			loadError = userError(err, "Couldn't load attendance. Try again.");
 		} finally {
-			if (mine === token) loading = false;
+			if (mine === token) {
+				loading = false;
+				refreshing = false;
+			}
+		}
+	}
+
+	async function handleSync() {
+		if (refreshing || loading || studentVueStore.syncing) return;
+		const prevVer = studentVueStore.syncVersion;
+		await studentVueStore.manualSync();
+		// If manualSync was on cooldown (didn't bump syncVersion), still refresh attendance from vault.
+		if (studentVueStore.syncVersion === prevVer) {
+			await load(termChoice);
 		}
 	}
 
@@ -58,7 +112,33 @@
 	});
 
 	$effect(() => {
+		const id = userId;
+		if (!id) return;
+		if (id === hydratedForUser) return;
+		hydratedForUser = id;
+		const cache = readAttendanceCache(id, persistent);
+		const cached = getCachedAttendanceForTerm(cache, null);
+		if (cached) {
+			data = cached;
+			termChoice = cached.active_term;
+			cachedAt = cache?.cachedAt ?? null;
+			loading = false;
+		}
 		void load(null);
+	});
+
+	$effect(() => {
+		uiStore.pageFooter = {
+			note: '',
+			syncedAt: syncedIso,
+			syncing: refreshing || loading || studentVueStore.syncing,
+			onSync: () => void handleSync()
+		};
+	});
+
+	onDestroy(() => {
+		token += 1;
+		uiStore.pageFooter = null;
 	});
 
 	$effect(() => {
@@ -192,7 +272,7 @@
 									>
 										<span class="day-date tabular-nums">{formatDate(day.date, true)}</span>
 										<span class="day-count type-label-md muted">
-											{day.hasAllPeriods ? 'All periods' : `${day.periodCount} periods`}
+											{summarizeAttendanceDay(day)}
 										</span>
 										<span class="day-chevron-slot" aria-hidden="true">
 											<svg class="day-chevron" class:open={expanded} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false">
@@ -204,6 +284,7 @@
 										<ul class="day-records">
 											{#each day.records as r (r.id)}
 												{@const kind = classifyAttendanceMark(r.code, r.reason)}
+												{@const mark = formatAttendanceMarkLabel(r.code, r.reason)}
 												<li class="day-record">
 													<div class="record-info">
 														<span class="record-course">
@@ -220,7 +301,14 @@
 															<span class="record-reason">{r.reason}</span>
 														{/if}
 													</div>
-													<span class={['att-pill', kind === 'unverified' && 'att-pill-solid']}>{r.code}</span>
+													<span
+														class={[
+															'att-pill',
+															kind === 'unverified' && 'att-pill-unexcused',
+															kind === 'excused_absence' && 'att-pill-excused'
+														]}
+														title={mark.title}
+													>{mark.label}</span>
 												</li>
 											{/each}
 										</ul>
@@ -229,6 +317,7 @@
 							{:else}
 								{@const r = day.records[0]}
 								{@const kind = classifyAttendanceMark(r.code, r.reason)}
+								{@const mark = formatAttendanceMarkLabel(r.code, r.reason)}
 								<li class="day record">
 									<div class="record-body">
 										<span class="record-date tabular-nums">{formatDate(r.date, true)}</span>
@@ -248,7 +337,14 @@
 											{/if}
 										</div>
 									</div>
-									<span class={['att-pill', kind === 'unverified' && 'att-pill-solid']}>{r.code}</span>
+									<span
+										class={[
+											'att-pill',
+											kind === 'unverified' && 'att-pill-unexcused',
+											kind === 'excused_absence' && 'att-pill-excused'
+										]}
+										title={mark.title}
+									>{mark.label}</span>
 								</li>
 							{/if}
 						{/each}
@@ -480,14 +576,16 @@
 	}
 
 	.day-count {
-		flex-shrink: 0;
-		white-space: nowrap;
+		flex: 1 1 auto;
+		min-width: 0;
 		font-size: 12px;
+		line-height: 1.3;
+		overflow-wrap: anywhere;
 	}
 
 	.day-chevron-slot {
 		margin-left: auto;
-		width: 52px;
+		width: 24px;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -601,10 +699,15 @@
 		flex-shrink: 0;
 	}
 
-	.att-pill-solid {
-		background-color: var(--color-primary);
-		border-color: var(--color-primary);
-		color: var(--color-on-primary);
+	.att-pill-excused {
+		border-color: var(--color-outline);
+		color: var(--color-on-surface);
+	}
+
+	.att-pill-unexcused {
+		background-color: var(--color-error-container);
+		border-color: var(--color-error);
+		color: var(--color-on-error-container);
 	}
 
 	@media (max-width: 479px) {

@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { MingaPeriod } from '../api/minga.ts';
-import { closesInText, deadlineNotice, needsRegistration, splitOpenFirst } from './urgency.ts';
+import {
+	closesInText,
+	deadlineClockTime,
+	deadlineDetail,
+	deadlineNotice,
+	isDeadlineUrgent,
+	needsRegistration,
+	splitOpenFirst
+} from './urgency.ts';
 
 const period = (over: Partial<MingaPeriod> & { period_id: number }): MingaPeriod => ({
 	title: 'FlexTime',
@@ -78,4 +86,52 @@ test('splitOpenFirst does not change the list it is given', () => {
 	const list = [period({ period_id: 1, deadline: '2026-12-17T08:00:00' }), period({ period_id: 2, deadline: '2026-12-16T08:00:00' })];
 	splitOpenFirst(list);
 	assert.deepEqual(list.map((p) => p.period_id), [1, 2]);
+});
+
+test('isDeadlineUrgent is true only within 6 hours and still in the future', () => {
+	assert.equal(isDeadlineUrgent('2026-12-16T09:01:00', now), true);
+	assert.equal(isDeadlineUrgent('2026-12-16T15:00:00', now), true);
+	assert.equal(isDeadlineUrgent('2026-12-16T15:01:00', now), false);
+	assert.equal(isDeadlineUrgent('2026-12-16T09:00:00', now), false);
+	assert.equal(isDeadlineUrgent('2026-12-16T08:59:00', now), false);
+	assert.equal(isDeadlineUrgent(null, now), false);
+});
+
+test('deadlineClockTime formats local time with non-breaking space before AM/PM', () => {
+	const formatted = deadlineClockTime('2026-12-16T09:15:00');
+	assert.ok(formatted !== null);
+	assert.match(formatted, /9:15/);
+	if (/[AP]M/.test(formatted)) {
+		assert.match(formatted, /\u00a0[AP]M$/);
+	}
+	assert.equal(deadlineClockTime(null), null);
+	assert.equal(deadlineClockTime('invalid'), null);
+});
+
+test('deadlineDetail distinguishes urgent countdown, non-urgent countdown, date, and closed', () => {
+	const urgent = deadlineDetail(period({ period_id: 1, deadline: '2026-12-16T10:40:00' }), now);
+	assert.equal(urgent.closed, false);
+	assert.equal(urgent.urgent, true);
+	assert.equal(urgent.text, 'Closes in 1 h 40 min');
+	assert.match(urgent.absoluteText, /^Register before /);
+	assert.ok(urgent.clockTime !== null);
+
+	const laterToday = deadlineDetail(period({ period_id: 2, deadline: '2026-12-16T18:00:00' }), now);
+	assert.equal(laterToday.closed, false);
+	assert.equal(laterToday.urgent, false);
+	assert.equal(laterToday.text, 'Closes in 9 h');
+	assert.match(laterToday.absoluteText, /^Register before /);
+
+	const farOut = deadlineDetail(period({ period_id: 3, deadline: '2026-12-20T11:46:00' }), now);
+	assert.equal(farOut.closed, false);
+	assert.equal(farOut.urgent, false);
+	assert.match(farOut.text, /^Register before /);
+	assert.equal(farOut.absoluteText, '');
+	assert.equal(farOut.clockTime, null);
+
+	const closed = deadlineDetail(period({ period_id: 4, open: false, deadline: '2026-12-16T08:00:00' }), now);
+	assert.deepEqual(closed, { closed: true, urgent: false, text: 'Past deadline', absoluteText: '', clockTime: null });
+
+	const noSelf = deadlineDetail(period({ period_id: 5, open: false, self_signup: false }), now);
+	assert.deepEqual(noSelf, { closed: true, urgent: false, text: 'No self sign-up', absoluteText: '', clockTime: null });
 });

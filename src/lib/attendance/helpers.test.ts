@@ -4,8 +4,10 @@ import {
 	aggregateAttendanceByClass,
 	buildUnverifiedWatchList,
 	classifyAttendanceMark,
+	formatAttendanceMarkLabel,
 	groupAttendanceByDay,
 	isAllPeriodsRecord,
+	summarizeAttendanceDay,
 	summarizeTardyBreakdown,
 	type AttendanceClassRowLike,
 	type AttendanceRecordLike
@@ -157,4 +159,80 @@ test('summarizeTardyBreakdown separates excused and unexcused tardies', () => {
 		rec('6', '2026-12-05', '1', 'EXC', 'Illness')
 	]);
 	assert.deepEqual(counts, { excused: 2, unexcused: 2 });
+});
+
+test('formatAttendanceMarkLabel expands known abbreviations with title and preserves descriptions as-is', () => {
+	assert.deepEqual(formatAttendanceMarkLabel('T'), { label: 'Tardy', title: 'T' });
+	assert.deepEqual(formatAttendanceMarkLabel('TAR', 'Late'), { label: 'Tardy', title: 'TAR' });
+	assert.deepEqual(formatAttendanceMarkLabel('TDY'), { label: 'Tardy', title: 'TDY' });
+	assert.deepEqual(formatAttendanceMarkLabel('TE'), { label: 'Excused tardy', title: 'TE' });
+	assert.deepEqual(formatAttendanceMarkLabel('TU'), { label: 'Unexcused tardy', title: 'TU' });
+	assert.deepEqual(formatAttendanceMarkLabel('UNX'), { label: 'Unexcused', title: 'UNX' });
+	assert.deepEqual(formatAttendanceMarkLabel('UNE'), { label: 'Unexcused', title: 'UNE' });
+	assert.deepEqual(formatAttendanceMarkLabel('UNV'), { label: 'Unverified', title: 'UNV' });
+	assert.deepEqual(formatAttendanceMarkLabel('EXC'), { label: 'Excused', title: 'EXC' });
+	assert.deepEqual(formatAttendanceMarkLabel('A'), { label: 'Absent', title: 'A' });
+	assert.deepEqual(formatAttendanceMarkLabel('ACT'), { label: 'School activity', title: 'ACT' });
+	assert.deepEqual(formatAttendanceMarkLabel('P'), { label: 'Present', title: 'P' });
+
+	// Descriptions from StudentVUE render verbatim with no redundant title.
+	assert.deepEqual(formatAttendanceMarkLabel('Unexcused Absence'), {
+		label: 'Unexcused Absence',
+		title: undefined
+	});
+	assert.deepEqual(formatAttendanceMarkLabel('Field Trip'), {
+		label: 'Field Trip',
+		title: undefined
+	});
+	assert.deepEqual(formatAttendanceMarkLabel('', 'Medical appointment'), {
+		label: 'Medical appointment',
+		title: undefined
+	});
+	assert.deepEqual(formatAttendanceMarkLabel(''), { label: 'Other', title: undefined });
+});
+
+test('summarizeAttendanceDay shows marks on collapsed day rows', () => {
+	assert.equal(
+		summarizeAttendanceDay({
+			codeCounts: [{ code: 'A', count: 1 }],
+			hasAllPeriods: true,
+			periodCount: 0
+		}),
+		'Absent · all periods'
+	);
+	assert.equal(
+		summarizeAttendanceDay({
+			codeCounts: [{ code: 'EXC', count: 2 }],
+			hasAllPeriods: false,
+			periodCount: 2
+		}),
+		'Excused · 2 periods'
+	);
+	assert.equal(
+		summarizeAttendanceDay({
+			codeCounts: [
+				{ code: 'UNX', count: 2 },
+				{ code: 'TAR', count: 1 }
+			],
+			hasAllPeriods: false,
+			periodCount: 3
+		}),
+		'Unexcused (2), Tardy · 3 periods'
+	);
+	assert.equal(
+		summarizeAttendanceDay({
+			codeCounts: [{ code: 'Unexcused Absence', count: 1 }],
+			hasAllPeriods: true,
+			periodCount: 0
+		}),
+		'Unexcused Absence · all periods'
+	);
+	assert.equal(
+		summarizeAttendanceDay({
+			codeCounts: [],
+			hasAllPeriods: true,
+			periodCount: 0
+		}),
+		'All periods'
+	);
 });

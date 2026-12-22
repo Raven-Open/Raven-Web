@@ -13,7 +13,10 @@ import {
 	formatSyncStatusLine,
 	groupGradeChangesByCourse,
 	isGradeChangeItem,
-	recentGradeChanges
+	mergeNotificationsNewestFirst,
+	recentGradeChanges,
+	resolveClearAllOutcome,
+	resolveGradeNotificationHref
 } from './helpers.ts';
 
 const NOW = Date.parse('2026-12-13T18:00:00Z');
@@ -426,4 +429,80 @@ test('status formatters return null without throwing for unknown future kinds, c
 	const mixed = [futureItem, knownSync, knownMinga];
 	const visible = mixed.filter((item) => isGradeChangeItem(item) || formatStatusNotificationLine(item, NOW) !== null);
 	assert.equal(visible.length, 2);
+});
+
+test('resolveGradeNotificationHref prefers course_id, resolves course_gu, and falls back to /classes', () => {
+	const courses = [
+		{ id: 'gc-1', external_id: 'GUID-CHEM', source: 'gc' },
+		{ id: 'sv-chem', external_id: 'GUID-CHEM', source: 'sv' },
+		{ id: 'sv-alg', external_id: 'GUID-ALG', source: 'sv' }
+	];
+
+	assert.equal(
+		resolveGradeNotificationHref({ course_id: 'c-direct', course_gu: 'GUID-CHEM' }, courses),
+		'/classes/c-direct'
+	);
+	// Encodes special characters cleanly.
+	assert.equal(
+		resolveGradeNotificationHref({ course_id: 'c/1 2', course_gu: '' }, courses),
+		'/classes/c%2F1%202'
+	);
+	// Prefers StudentVUE course when external_id collides with GC.
+	assert.equal(
+		resolveGradeNotificationHref({ course_id: null, course_gu: 'GUID-CHEM' }, courses),
+		'/classes/sv-chem'
+	);
+	assert.equal(
+		resolveGradeNotificationHref({ course_id: '', course_gu: 'GUID-ALG' }, courses),
+		'/classes/sv-alg'
+	);
+	// Falls back to /classes instead of a dead row when neither matches.
+	assert.equal(
+		resolveGradeNotificationHref({ course_id: null, course_gu: 'UNKNOWN-GUID' }, courses),
+		'/classes'
+	);
+	assert.equal(
+		resolveGradeNotificationHref({ course_id: null, course_gu: '' }, []),
+		'/classes'
+	);
+});
+
+test('mergeNotificationsNewestFirst and resolveClearAllOutcome restore only failed deletes', () => {
+	const t1 = new Date(NOW - 3 * 3_600_000).toISOString();
+	const t2 = new Date(NOW - 2 * 3_600_000).toISOString();
+	const t3 = new Date(NOW - 1 * 3_600_000).toISOString();
+
+	const n1 = { id: 'n1', created_at: t1, unread: false };
+	const n2 = { id: 'n2', created_at: t2, unread: true };
+	const n3 = { id: 'n3', created_at: t3, unread: true };
+
+	assert.deepEqual(
+		mergeNotificationsNewestFirst([n3, n1], [n2, n3]).map((n) => n.id),
+		['n3', 'n2', 'n1']
+	);
+
+	// All succeeded.
+	assert.deepEqual(resolveClearAllOutcome([], [n3, n2, n1], new Set()), {
+		items: [],
+		unreadCount: 0,
+		error: null
+	});
+
+	// Partial failure restores only failed items and recalculates unread.
+	const partial = resolveClearAllOutcome([], [n3, n2, n1], new Set(['n2']));
+	assert.deepEqual(
+		partial.items.map((i) => i.id),
+		['n2']
+	);
+	assert.equal(partial.unreadCount, 1);
+	assert.equal(partial.error, "Couldn't clear 1 notification.");
+
+	// Full failure shows plain retry message.
+	const allFailed = resolveClearAllOutcome([], [n2, n1], new Set(['n2', 'n1']));
+	assert.deepEqual(
+		allFailed.items.map((i) => i.id),
+		['n2', 'n1']
+	);
+	assert.equal(allFailed.unreadCount, 1);
+	assert.equal(allFailed.error, "Couldn't clear notifications. Try again.");
 });

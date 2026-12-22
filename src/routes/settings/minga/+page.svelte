@@ -7,12 +7,16 @@
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import ManageCard from '$lib/components/ManageCard.svelte';
 	import MingaSignIn from '$lib/components/flextime/MingaSignIn.svelte';
+	import { mingaState } from '$lib/settings/connections';
 	import '$lib/styles/app.css';
 
 	// Like the Classroom and StudentVUE pages: a full page outside the app sidebar.
 	let status = $state<MingaStatus | null>(null);
 	let loading = $state(true);
 	let loadError = $state<string | null>(null);
+
+	/** The same wording as the Settings list (a quiet 15 days counts as paused here too). */
+	const conn = $derived(mingaState(status));
 
 	let confirming = $state(false);
 	let disconnecting = $state(false);
@@ -79,7 +83,7 @@
 			onConnected={load}
 		/>
 	{:else if status?.connected}
-		<ManageCard name="Minga connection" title="Connected" detail={status.email}>
+		<ManageCard name="Minga connection" title={conn.label} detail={status.email} ok={conn.kind === 'connected'}>
 			<p class="type-body-sm muted">
 				Your Minga password is saved encrypted and used only to sign you up for FlexTime. Disconnect
 				Minga, or delete your account in Settings, to remove it.

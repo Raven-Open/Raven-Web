@@ -3,6 +3,8 @@
 	import { version as appVersion } from '$app/environment';
 	import { goto } from '$app/navigation';
 	import { getMe, getSessions, resetNextSteps, revokeSession, type SessionInfo } from '$lib/api/auth';
+	import type { MingaStatus } from '$lib/api/minga';
+	import { getStudentVueCredentials, type StudentVueCredentialInfo } from '$lib/api/studentvue';
 	import { getDevVersion } from '$lib/api/dev';
 	import { ApiError } from '$lib/api/client';
 	import { errorMessage, goToLogin, redirectIfUnauthorized, userError } from '$lib/auth/guard';
@@ -12,7 +14,7 @@
 	import { VERSION_STORAGE_KEY } from '$lib/pwa/updater';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
-	import { themeStore } from '$lib/stores/theme.svelte';
+	import { studentVueState } from '$lib/settings/connections';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import MingaSettings from '$lib/components/flextime/MingaSettings.svelte';
 	import PasswordInput from '$lib/components/PasswordInput.svelte';
@@ -21,16 +23,24 @@
 	import NotificationsControl from '$lib/components/NotificationsControl.svelte';
 	import ThemeSwitcher from '$lib/components/ThemeSwitcher.svelte';
 	import Modal from '$lib/components/Modal.svelte';
+	import ShortcutsModal from '$lib/components/ShortcutsModal.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 
 	let sessions = $state<SessionInfo[]>([]);
 	let loading = $state(true);
+	/** Loading the page failed. Revoke and log out errors go inside the Sessions card. */
 	let error = $state<string | null>(null);
+	let sessionError = $state<string | null>(null);
 	let status = $state('');
+	let confirmingAll = $state(false);
 	let busyId = $state<string | null>(null);
 	let loggingOut = $state(false);
 	let classroom = $state<ClassroomStatus | null>(null);
 	let classroomChecked = $state(false);
+	let mingaStatus = $state<MingaStatus | null>(null);
+	let svInfo = $state<StudentVueCredentialInfo | null>(null);
+	let svChecked = $state(false);
+	let shortcutsOpen = $state(false);
 
 	let blurError = $state<string | null>(null);
 
@@ -48,6 +58,19 @@
 	const isDev = $derived(authStore.user?.is_dev === true);
 	/** Connected, but Raven's script was updated and has to be redeployed. */
 	const classroomUpdate = $derived(classroom?.connected === true && classroom.needs_setup === true);
+	/** The saved login says whether StudentVUE is connected; until it loads, the synced data does. */
+	const svConnected = $derived<boolean | null>(
+		svInfo
+			? svInfo.connected
+			: studentVueStore.lastSyncedAt !== null ||
+				  authStore.user?.verified_via === 'studentvue' ||
+				  studentVueStore.courses.some((c) => c.source === 'sv')
+				? true
+				: null
+	);
+	const sv = $derived(studentVueState(svConnected, studentVueStore.workerNeedsRelogin));
+	/** Which alerts the connections can send, for the Notifications hint. */
+	const alerts = $derived({ grades: sv.kind === 'connected' || sv.kind === 'paused', flextime: mingaStatus?.connected === true });
 	let devBusy = $state(false);
 	let devSummary = $state('');
 	let devOutput = $state('');
@@ -99,16 +122,26 @@
 		}
 	});
 
+	onMount(async () => {
+		try {
+			svInfo = await getStudentVueCredentials();
+		} catch {
+			svInfo = null;
+		} finally {
+			svChecked = true;
+		}
+	});
+
 	async function revoke(session: SessionInfo) {
 		busyId = session.id;
-		error = null;
+		sessionError = null;
 		status = '';
 		try {
 			await revokeSession(session.id);
 			sessions = sessions.filter((s) => s.id !== session.id);
 			status = 'Session revoked.';
 		} catch (err) {
-			error = userError(err, "Couldn't revoke that session. Try again.");
+			sessionError = userError(err, "Couldn't revoke that session. Try again.");
 		} finally {
 			busyId = null;
 		}
@@ -238,14 +271,15 @@
 
 	async function logOut(everywhere: boolean) {
 		loggingOut = true;
-		error = null;
+		sessionError = null;
 		try {
 			if (everywhere) await authStore.logoutAll();
 			else await authStore.logout();
 			await goto('/welcome', { replaceState: true });
 		} catch (err) {
-			error = userError(err, "Couldn't log out. Try again.");
+			sessionError = userError(err, "Couldn't log out. Try again.");
 			loggingOut = false;
+			confirmingAll = false;
 		}
 	}
 </script>
@@ -254,189 +288,229 @@
 	<title>Settings — Raven</title>
 </svelte:head>
 
-<div class="settings stack">
+<div class="settings">
 	{#if error}
 		<div class="alert-error" role="alert">{error}</div>
-	{/if}
-	{#if status}
-		<p class="field-hint status-note" role="status">{status}</p>
 	{/if}
 
 	{#if loading && !authStore.user}
 		<Skeleton variant="card" count={3} label="Loading settings" />
 	{:else if authStore.user}
-		<section class="card stack" aria-labelledby="account-h">
-			<h2 id="account-h" class="type-subtitle">Account</h2>
-			<dl class="summary">
-				<div class="wide">
-					<dt>Email</dt>
-					<dd>{authStore.user.email}</dd>
-				</div>
-				<div>
-					<dt>Backup codes left</dt>
-					<dd class="tabular-nums">{authStore.user.remaining_backup_codes}</dd>
-				</div>
-				<div>
-					<dt>Privacy mode</dt>
-					<dd class="inline-val">
-						<span>Standard</span>
-						<InfoTip
-							label="About Standard privacy mode"
-							text="Grades, attendance and school logins are encrypted at rest. Strict mode isn't available yet."
-						/>
-					</dd>
-				</div>
-			</dl>
-		</section>
+		<div class="groups">
+			<section class="group" aria-labelledby="display-g">
+				<h2 id="display-g" class="type-title">Display and privacy</h2>
+				<div class="stack">
+					<section class="card row appearance-row" aria-labelledby="appearance-h">
+						<h3 id="appearance-h" class="type-subtitle">Appearance</h3>
+						<ThemeSwitcher variant="segmented" labelledby="appearance-h" />
+					</section>
 
-		<section class="card row" aria-labelledby="appearance-h">
-			<div class="row-text">
-				<h2 id="appearance-h" class="type-subtitle">Appearance</h2>
-				<p class="field-hint">
-					{themeStore.preference === 'system'
-						? 'Matches your device'
-						: themeStore.resolved === 'dark'
-							? 'Dark'
-							: 'Light'}
-				</p>
-			</div>
-			<div class="row-actions">
-				{#if themeStore.preference !== 'system'}
-					<button type="button" class="btn btn-ghost btn-sm" onclick={() => themeStore.setTheme('system')}>
-						Use device setting
-					</button>
-				{/if}
-				<ThemeSwitcher />
-			</div>
-		</section>
-
-		<section class="card stack" aria-labelledby="blur-h">
-			<div class="row blur-row">
-				<div class="row-text">
-					<h2 id="blur-h" class="type-subtitle">Blur grades</h2>
-					<p id="blur-hint" class="field-hint">Hide grades behind a blur until you tap or click them.</p>
-				</div>
-				<button
-					type="button"
-					role="switch"
-					aria-checked={privacyStore.blurGrades}
-					aria-labelledby="blur-h"
-					aria-describedby="blur-hint"
-					class="switch hit"
-					class:on={privacyStore.blurGrades}
-					onclick={toggleBlur}
-				>
-					<span class="switch-knob" aria-hidden="true"></span>
-				</button>
-			</div>
-			{#if blurError}
-				<div class="alert-error" role="alert">{blurError}</div>
-			{/if}
-		</section>
-
-		<NotificationsControl variant="setting" />
-
-		<section id="classroom" class="card row" aria-labelledby="classroom-h">
-			<div class="row-text">
-				<h2 id="classroom-h" class="type-subtitle">Google Classroom</h2>
-				<SettingsStatus warn={classroomUpdate}>
-					{#if !classroomChecked}
-						Checking…
-					{:else if classroomUpdate}
-						Update required
-					{:else if classroom?.connected}
-						Connected
-					{:else if classroom && isDev}
-						Not connected
-					{:else if classroom}
-						Not connected
-					{:else}
-						Couldn't check the connection
-					{/if}
-				</SettingsStatus>
-			</div>
-			{#if classroom?.connected}
-				<a href="/settings/classroom" data-sveltekit-preload-data="hover" class="btn btn-secondary btn-sm">
-					Manage<span class="sr-only"> Google Classroom</span>
-				</a>
-			{:else if isDev && !uiStore.hideDevButtons}
-				<a href="/settings/classroom" data-sveltekit-preload-data="hover" class="btn btn-dev btn-sm">
-					Set up<span class="sr-only"> Google Classroom</span>
-				</a>
-			{:else}
-				<a href="/settings/classroom" data-sveltekit-preload-data="hover" class="btn btn-secondary btn-sm">
-					Set up<span class="sr-only"> Google Classroom</span>
-				</a>
-			{/if}
-		</section>
-
-		<MingaSettings />
-
-		<section id="studentvue" class="card row" aria-labelledby="studentvue-h">
-			<div class="row-text">
-				<h2 id="studentvue-h" class="type-subtitle">StudentVUE</h2>
-				<SettingsStatus warn={studentVueStore.workerNeedsRelogin}>
-					{studentVueStore.workerNeedsRelogin ? 'Sync paused' : 'Connected'}
-				</SettingsStatus>
-			</div>
-			<a href="/settings/studentvue" data-sveltekit-preload-data="hover" class="btn btn-secondary btn-sm">
-				Manage<span class="sr-only"> StudentVUE</span>
-			</a>
-		</section>
-
-		<section class="card stack" aria-labelledby="sessions-h">
-			<h2 id="sessions-h" class="type-subtitle">Where you're logged in</h2>
-
-			{#if sessions.length === 0}
-				<p class="field-hint">No active sessions.</p>
-			{:else}
-				<ul class="sessions">
-					{#each sessions as session (session.id)}
-						<li class="session">
+					<section class="card stack" aria-labelledby="blur-h">
+						<div class="row blur-row">
 							<div class="row-text">
-								<span class="session-name">
-									<span class="type-label">{session.device_label || 'Unknown device'}</span>
-									{#if session.is_current}
-										<span class="badge badge-primary">This device</span>
-									{/if}
-								</span>
-								<span class="field-hint tabular-nums">Last active {fmt(session.last_seen_at)}</span>
+								<h3 id="blur-h" class="type-subtitle">Blur grades</h3>
+								<p id="blur-hint" class="field-hint">Hide grades behind a blur until you tap or click them.</p>
 							</div>
-							{#if !session.is_current}
-								<button
-									type="button"
-									class="btn btn-secondary btn-sm"
-									disabled={busyId === session.id}
-									aria-label={`Revoke session on ${session.device_label || 'unknown device'}`}
-									onclick={() => revoke(session)}
-								>
-									{busyId === session.id ? 'Revoking…' : 'Revoke'}
-								</button>
+							<button
+								type="button"
+								role="switch"
+								aria-checked={privacyStore.blurGrades}
+								aria-labelledby="blur-h"
+								aria-describedby="blur-hint"
+								class="switch hit"
+								class:on={privacyStore.blurGrades}
+								onclick={toggleBlur}
+							>
+								<span class="switch-knob" aria-hidden="true"></span>
+							</button>
+						</div>
+						{#if blurError}
+							<div class="alert-error" role="alert">{blurError}</div>
+						{/if}
+					</section>
+
+					<NotificationsControl variant="setting" {alerts} />
+
+					<!-- Only where there is a keyboard to press `?` on. -->
+					<section class="card row shortcuts-row" aria-labelledby="shortcuts-h">
+						<div class="row-text">
+							<h3 id="shortcuts-h" class="type-subtitle">Keyboard shortcuts</h3>
+							<p class="field-hint">Press ? on any page.</p>
+						</div>
+						<button type="button" class="btn btn-secondary btn-sm" aria-haspopup="dialog" onclick={() => (shortcutsOpen = true)}>
+							View<span class="sr-only"> keyboard shortcuts</span>
+						</button>
+					</section>
+				</div>
+			</section>
+
+			<section class="group" aria-labelledby="connections-g">
+				<h2 id="connections-g" class="type-title">Connections</h2>
+				<div class="stack">
+					<section id="classroom" class="card row" aria-labelledby="classroom-h">
+						<div class="row-text">
+							<h3 id="classroom-h" class="type-subtitle">Google Classroom</h3>
+							<SettingsStatus warn={classroomUpdate}>
+								{#if !classroomChecked}
+									Checking…
+								{:else if classroomUpdate}
+									Update required
+								{:else if classroom?.connected}
+									Connected
+								{:else if classroom}
+									Not connected
+								{:else}
+									Couldn't check the connection
+								{/if}
+							</SettingsStatus>
+							{#if classroom?.connected && classroom.script_id_hint}
+								<p class="field-hint account">Script {classroom.script_id_hint}</p>
 							{/if}
-						</li>
-					{/each}
-				</ul>
-			{/if}
+						</div>
+						{#if classroom?.connected}
+							<a href="/settings/classroom" data-sveltekit-preload-data="hover" class="btn btn-secondary btn-sm">
+								Manage<span class="sr-only"> Google Classroom</span>
+							</a>
+						{:else if isDev && !uiStore.hideDevButtons}
+							<a href="/settings/classroom" data-sveltekit-preload-data="hover" class="btn btn-dev btn-sm">
+								Set up<span class="sr-only"> Google Classroom</span>
+							</a>
+						{:else}
+							<a href="/settings/classroom" data-sveltekit-preload-data="hover" class="btn btn-secondary btn-sm">
+								Set up<span class="sr-only"> Google Classroom</span>
+							</a>
+						{/if}
+					</section>
 
-			<div class="actions">
-				<button type="button" class="btn btn-secondary" disabled={loggingOut} onclick={() => logOut(false)}>
-					Log out
-				</button>
-				<button type="button" class="btn btn-danger" disabled={loggingOut} onclick={() => logOut(true)}>
-					Log out everywhere
-				</button>
-			</div>
-		</section>
+					<MingaSettings onStatus={(s) => (mingaStatus = s)} />
 
-		<section class="card row" aria-labelledby="delete-h">
-			<div class="row-text">
-				<h2 id="delete-h" class="type-subtitle">Delete account</h2>
-				<p class="field-hint">Permanently removes your account and everything Raven stored for you.</p>
-			</div>
-			<button type="button" class="btn btn-danger btn-sm" aria-haspopup="dialog" onclick={() => (deleteOpen = true)}>
-				Delete<span class="sr-only"> account</span>
-			</button>
-		</section>
+					<section id="studentvue" class="card row" aria-labelledby="studentvue-h">
+						<div class="row-text">
+							<h3 id="studentvue-h" class="type-subtitle">StudentVUE</h3>
+							<SettingsStatus warn={sv.warn}>{svConnected === null && !svChecked ? 'Checking…' : sv.label}</SettingsStatus>
+							{#if svInfo?.connected && svInfo.username}
+								<p class="field-hint account">{svInfo.username}</p>
+							{/if}
+						</div>
+						<a href="/settings/studentvue" data-sveltekit-preload-data="hover" class="btn btn-secondary btn-sm">
+							Manage<span class="sr-only"> StudentVUE</span>
+						</a>
+					</section>
+				</div>
+			</section>
+
+			<section class="group" aria-labelledby="account-g">
+				<h2 id="account-g" class="type-title">Account and devices</h2>
+				<div class="stack">
+					<section class="card stack" aria-labelledby="account-h">
+						<h3 id="account-h" class="type-subtitle">Account</h3>
+						<dl class="summary">
+							<div class="wide">
+								<dt>Email</dt>
+								<dd>{authStore.user.email}</dd>
+							</div>
+							<div>
+								<dt>Backup codes left</dt>
+								<dd class="tabular-nums">{authStore.user.remaining_backup_codes}</dd>
+							</div>
+							<div>
+								<dt>Privacy mode</dt>
+								<dd class="inline-val">
+									<span>Standard</span>
+									<InfoTip
+										label="About Standard privacy mode"
+										text="Grades, attendance and school logins are encrypted at rest. Strict mode isn't available yet."
+									/>
+								</dd>
+							</div>
+						</dl>
+					</section>
+
+					<section class="card stack" aria-labelledby="sessions-h">
+						<h3 id="sessions-h" class="type-subtitle">Where you're logged in</h3>
+
+						{#if sessions.length === 0}
+							<p class="field-hint">No active sessions.</p>
+						{:else}
+							<ul class="sessions">
+								{#each sessions as session (session.id)}
+									<li class="session">
+										<div class="row-text">
+											<span class="session-name">
+												<span class="type-label">{session.device_label || 'Unknown device'}</span>
+												{#if session.is_current}
+													<span class="badge badge-primary">This device</span>
+												{/if}
+											</span>
+											<span class="field-hint tabular-nums">Last active {fmt(session.last_seen_at)}</span>
+										</div>
+										{#if !session.is_current}
+											<button
+												type="button"
+												class="btn btn-secondary btn-sm"
+												disabled={busyId === session.id}
+												aria-label={`Revoke session on ${session.device_label || 'unknown device'}`}
+												onclick={() => revoke(session)}
+											>
+												{busyId === session.id ? 'Revoking…' : 'Revoke'}
+											</button>
+										{/if}
+									</li>
+								{/each}
+							</ul>
+						{/if}
+
+						{#if sessionError}
+							<div class="alert-error" role="alert">{sessionError}</div>
+						{/if}
+						{#if status}
+							<p class="field-hint status-note" role="status">{status}</p>
+						{/if}
+
+						{#if confirmingAll}
+							<div class="confirm" role="group" aria-labelledby="logout-all-h">
+								<h4 id="logout-all-h" class="type-label">Log out everywhere?</h4>
+								<p class="field-hint">
+									{sessions.length > 1 ? `Signs you out on all ${sessions.length} devices` : 'Signs you out'} and turns
+									off notifications on them.
+								</p>
+								<div class="actions">
+									<button type="button" class="btn btn-danger" disabled={loggingOut} onclick={() => logOut(true)}>
+										{loggingOut ? 'Logging out…' : 'Log out everywhere'}
+									</button>
+									<button type="button" class="btn btn-secondary" disabled={loggingOut} onclick={() => (confirmingAll = false)}>
+										Cancel
+									</button>
+								</div>
+							</div>
+						{:else}
+							<div class="actions">
+								<button type="button" class="btn btn-secondary" disabled={loggingOut} onclick={() => logOut(false)}>
+									{loggingOut ? 'Logging out…' : 'Log out'}
+								</button>
+								<button type="button" class="btn btn-danger" disabled={loggingOut} onclick={() => (confirmingAll = true)}>
+									Log out everywhere
+								</button>
+							</div>
+						{/if}
+					</section>
+
+					<section class="card row" aria-labelledby="delete-h">
+						<div class="row-text">
+							<h3 id="delete-h" class="type-subtitle">Delete account</h3>
+							<p class="field-hint">Permanently removes your account and everything Raven stored for you.</p>
+						</div>
+						<button type="button" class="btn btn-danger btn-sm" aria-haspopup="dialog" onclick={() => (deleteOpen = true)}>
+							Delete<span class="sr-only"> account</span>
+						</button>
+					</section>
+				</div>
+			</section>
+		</div>
+
+		{#if shortcutsOpen}
+			<ShortcutsModal onClose={() => (shortcutsOpen = false)} />
+		{/if}
 
 		{#if deleteOpen}
 			<Modal bind:this={deleteModal} title="Delete your account?" width="narrow" onClose={closeDelete}>
@@ -517,23 +591,66 @@
 </div>
 
 <style>
-	/* On wide windows the cards flow into as many columns as there's room for. */
+	.settings {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-md);
+		min-width: 0;
+	}
+
+	/* Groups stack on phones; on wide windows they sit in two columns, in reading order. */
+	.groups {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-xl);
+		align-items: start;
+	}
+
 	@media (min-width: 1100px) {
-		.settings {
-			display: block;
-			columns: 3 420px;
-			column-gap: var(--space-md);
+		.groups {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
+	}
 
-		.settings > :global(*) {
-			break-inside: avoid;
-			margin: 0 0 var(--space-md);
-		}
+	.group {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-compact);
+		min-width: 0;
+	}
 
-		.settings > :global([role='alert']),
-		.settings > :global([role='status']) {
-			column-span: all;
+	/* Only a keyboard can press ?, so the row is for fine pointers. */
+	.row.shortcuts-row {
+		display: none;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.row.shortcuts-row {
+			display: flex;
 		}
+	}
+
+	.appearance-row {
+		flex-wrap: wrap;
+	}
+
+	.account {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.confirm {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-sm);
+		padding: var(--space-md);
+		border: 1px solid var(--color-error);
+		border-radius: var(--radius-md);
+	}
+
+	.confirm h4,
+	.confirm p {
+		margin: 0;
 	}
 
 	.blur-row .switch {
@@ -601,14 +718,6 @@
 		flex-direction: column;
 		gap: 2px;
 		min-width: 0;
-	}
-
-	.row-actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: flex-end;
-		gap: var(--space-xs);
 	}
 
 	.sessions {

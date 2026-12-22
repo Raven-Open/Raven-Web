@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import { getStudentProfile, type StudentProfileResponse } from '$lib/api/profile';
 	import { userError } from '$lib/auth/guard';
 	import { code128SvgPaths } from '$lib/barcode/code128';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { readLastUser } from '$lib/auth/lastUser';
+	import { createWakeLockController } from '$lib/pwa/wakeLock';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { readProfileCache, writeProfileCache } from '$lib/studentvue/profileCache';
@@ -26,8 +27,39 @@
 	let refreshing = $state(false);
 	let error = $state<string | null>(null);
 	let photoFailed = $state(false);
+	let barcodeSheetOpen = $state(false);
+	let barcodeDialogEl = $state<HTMLDialogElement | null>(null);
+	let barcodeTriggerEl = $state<HTMLButtonElement | null>(null);
 	let hydratedForUser = '';
 	let activeController: AbortController | null = null;
+	const wakeLock = createWakeLockController();
+
+	async function openBarcodeSheet(): Promise<void> {
+		if (!barcode || !studentId) return;
+		barcodeSheetOpen = true;
+		await tick();
+		if (barcodeDialogEl && !barcodeDialogEl.open) {
+			barcodeDialogEl.showModal();
+		}
+		await wakeLock.acquire();
+	}
+
+	function closeBarcodeSheet(): void {
+		if (!barcodeSheetOpen && !barcodeDialogEl?.open) return;
+		if (barcodeDialogEl?.open) barcodeDialogEl.close();
+		barcodeSheetOpen = false;
+		void wakeLock.release();
+		barcodeTriggerEl?.focus();
+	}
+
+	function onBarcodeSheetCancel(event: Event): void {
+		event.preventDefault();
+		closeBarcodeSheet();
+	}
+
+	function onVisibilityChange(): void {
+		if (barcodeSheetOpen) void wakeLock.handleVisibilityChange();
+	}
 
 	const displayName = $derived.by(() => {
 		const fromProfile = formatStudentFullName(profile?.name);
@@ -137,9 +169,12 @@
 
 	onDestroy(() => {
 		activeController?.abort();
+		void wakeLock.release();
 		uiStore.pageFooter = null;
 	});
 </script>
+
+<svelte:document onvisibilitychange={onVisibilityChange} />
 
 <svelte:head>
 	<title>Me — Raven</title>
@@ -187,8 +222,97 @@
 					<div class="barcode-skeleton" aria-hidden="true"></div>
 					<span class="barcode-id-skeleton" aria-hidden="true"></span>
 				{:else if barcode && studentId}
+					<button
+						bind:this={barcodeTriggerEl}
+						type="button"
+						class="barcode-trigger"
+						aria-label={`Expand barcode for student ID ${studentId}`}
+						onclick={() => void openBarcodeSheet()}
+					>
+						<svg
+							class="barcode-svg"
+							viewBox={`0 0 ${barcode.viewBoxWidth} 40`}
+							preserveAspectRatio="xMidYMid meet"
+							aria-hidden="true"
+							focusable="false"
+						>
+							<rect x="0" y="0" width={barcode.viewBoxWidth} height="40" fill="#FFFFFF" />
+							{#each barcode.rects as rect (rect.x)}
+								<rect x={rect.x} y="0" width={rect.width} height="40" fill="#000000" />
+							{/each}
+						</svg>
+						<span class="student-id">{studentId}</span>
+						<span class="barcode-expand-hint" aria-hidden="true">
+							<svg
+								viewBox="0 0 24 24"
+								width="14"
+								height="14"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								focusable="false"
+							>
+								<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+							</svg>
+							<span>Tap to enlarge</span>
+						</span>
+					</button>
+				{:else if studentId}
+					<p class="student-id">{studentId}</p>
+					<p class="barcode-empty">Barcode unavailable for this ID format.</p>
+				{:else if profile?.available === false}
+					<div class="barcode-connect">
+						<p class="barcode-empty">Connect StudentVUE to show your school ID.</p>
+						<a
+							href="/settings/studentvue"
+							class="btn btn-primary"
+							data-sveltekit-preload-data="hover"
+						>
+							Connect StudentVUE
+						</a>
+					</div>
+				{:else}
+					<p class="barcode-empty">Student ID not available yet.</p>
+				{/if}
+			</section>
+		{/if}
+
+		{#if barcodeSheetOpen && barcode && studentId}
+			<dialog
+				bind:this={barcodeDialogEl}
+				class="barcode-sheet"
+				aria-label={`Full-screen barcode for student ID ${studentId}`}
+				oncancel={onBarcodeSheetCancel}
+				onclick={closeBarcodeSheet}
+			>
+				<button
+					type="button"
+					class="barcode-sheet-close"
+					aria-label="Close barcode"
+					onclick={(e) => {
+						e.stopPropagation();
+						closeBarcodeSheet();
+					}}
+				>
 					<svg
-						class="barcode-svg"
+						viewBox="0 0 24 24"
+						width="24"
+						height="24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						aria-hidden="true"
+						focusable="false"
+					>
+						<path d="M6 6l12 12M18 6L6 18" />
+					</svg>
+				</button>
+				<div class="barcode-sheet-body">
+					<svg
+						class="barcode-sheet-svg"
 						viewBox={`0 0 ${barcode.viewBoxWidth} 40`}
 						preserveAspectRatio="xMidYMid meet"
 						role="img"
@@ -199,18 +323,9 @@
 							<rect x={rect.x} y="0" width={rect.width} height="40" fill="#000000" />
 						{/each}
 					</svg>
-					<p class="student-id">{studentId}</p>
-				{:else if studentId}
-					<p class="student-id">{studentId}</p>
-					<p class="barcode-empty">Barcode unavailable for this ID format.</p>
-				{:else}
-					<p class="barcode-empty">
-						{profile?.available === false
-							? 'Connect StudentVUE to show your school ID.'
-							: 'Student ID not available yet.'}
-					</p>
-				{/if}
-			</section>
+					<p class="barcode-sheet-id">{studentId}</p>
+				</div>
+			</dialog>
 		{/if}
 
 		<a href="/settings" class="settings-bar" data-sveltekit-preload-data="hover">
@@ -361,12 +476,131 @@
 		color: #0d0d0f;
 	}
 
+	.barcode-trigger {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-compact);
+		width: 100%;
+		min-height: 44px;
+		padding: 0;
+		border: none;
+		border-radius: var(--radius-md);
+		background: transparent;
+		color: #0d0d0f;
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	.barcode-trigger:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 6px;
+	}
+
 	.barcode-svg {
 		display: block;
 		width: 100%;
 		max-width: 340px;
 		height: auto;
 		min-height: 64px;
+	}
+
+	.barcode-expand-hint {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-xs);
+		font-family: var(--font-sans);
+		font-size: 12px;
+		font-weight: 500;
+		line-height: 1.25;
+		color: #4d4f5e;
+	}
+
+	.barcode-connect {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--space-compact);
+	}
+
+	.barcode-sheet {
+		position: fixed;
+		inset: 0;
+		width: 100vw;
+		max-width: none;
+		height: 100dvh;
+		max-height: none;
+		margin: 0;
+		padding:
+			max(var(--space-md), var(--safe-top))
+			max(var(--space-md), var(--safe-right))
+			max(var(--space-md), var(--safe-bottom))
+			max(var(--space-md), var(--safe-left));
+		border: none;
+		background-color: #ffffff;
+		color: #0d0d0f;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		cursor: pointer;
+	}
+
+	.barcode-sheet::backdrop {
+		background-color: #ffffff;
+	}
+
+	.barcode-sheet-close {
+		position: absolute;
+		top: max(var(--space-md), var(--safe-top));
+		right: max(var(--space-md), var(--safe-right));
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 44px;
+		min-height: 44px;
+		padding: 0;
+		border: 1px solid #b4b5c4;
+		border-radius: var(--radius-md);
+		background-color: #ffffff;
+		color: #0d0d0f;
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	.barcode-sheet-close:focus-visible {
+		outline: 2px solid #252b40;
+		outline-offset: 2px;
+	}
+
+	.barcode-sheet-body {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-md);
+		width: 100%;
+		padding-inline: var(--space-xs);
+	}
+
+	.barcode-sheet-svg {
+		display: block;
+		width: 100%;
+		max-width: min(100%, 960px);
+		height: auto;
+		max-height: 60dvh;
+	}
+
+	.barcode-sheet-id {
+		margin: 0;
+		font-family: var(--font-mono);
+		font-variant-numeric: tabular-nums;
+		font-size: clamp(22px, 5vw, 32px);
+		font-weight: 600;
+		letter-spacing: 0.1em;
+		line-height: 1.2;
+		color: #0d0d0f;
 	}
 
 	.student-id {
@@ -466,24 +700,10 @@
 	.chevron {
 		flex-shrink: 0;
 		color: var(--color-on-surface-variant);
-		transition: transform var(--duration-state) var(--ease-state);
 	}
 
 	.settings-gear {
 		flex-shrink: 0;
-		transition: transform var(--duration-state) var(--ease-state);
-	}
-
-	.settings-bar:focus-visible .settings-gear {
-		transform: rotate(45deg);
-	}
-
-	.settings-bar:focus-visible .chevron {
-		transform: translateX(3px);
-	}
-
-	.settings-bar:active .settings-gear {
-		transform: rotate(90deg);
 	}
 
 	.settings-bar:active {
@@ -497,20 +717,19 @@
 	}
 
 	@media (hover: hover) and (pointer: fine) {
-		.settings-bar:hover {
+		.barcode-card:has(.barcode-trigger:hover) {
 			border-color: var(--color-outline);
 		}
 
-		.settings-bar:hover .settings-gear {
-			transform: rotate(45deg);
+		.settings-bar:hover {
+			border-color: var(--color-outline);
 		}
+	}
 
-		.settings-bar:hover .chevron {
-			transform: translateX(3px);
-		}
-
-		.settings-bar:active .settings-gear {
-			transform: rotate(90deg);
+	/* Desktop already has Settings in the sidebar. */
+	@media (min-width: 1024px) {
+		.settings-bar {
+			display: none;
 		}
 	}
 
@@ -519,18 +738,8 @@
 			transition: none;
 		}
 
-		.settings-bar:active,
-		.settings-bar:active .settings-gear,
-		.settings-bar:hover .settings-gear,
-		.settings-bar:focus-visible .settings-gear,
-		.settings-bar:hover .chevron,
-		.settings-bar:focus-visible .chevron {
+		.settings-bar:active {
 			transform: none;
-		}
-
-		.settings-gear,
-		.chevron {
-			transition: none;
 		}
 	}
 </style>

@@ -4,26 +4,30 @@
 		deleteMingaPreregistration,
 		saveMingaPreregistration,
 		type MingaActivity,
+		type MingaPeriod,
 		type MingaPick,
 		type MingaPreregistration
 	} from '$lib/api/minga';
 	import CardMenu from '$lib/components/CardMenu.svelte';
-	import Select from '$lib/components/Select.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import {
 		PREREG_DAYS,
 		chosenPicks,
 		classMeta,
+		filterPickerOptions,
+		formatDateChip,
+		isPreregFormDirty,
 		isoDate,
 		preregStatusLabel,
 		preregStatusText,
 		preregStatusTone,
 		safeFlexImageUrl,
-		searchClasses
+		upcomingFlexDates
 	} from '$lib/flextime/helpers';
 	import { formatDate } from '$lib/format';
 	import { hideDate, removedMessage, showDate, visibleByDate, type HiddenDates } from '$lib/flextime/removal';
 	import { uiStore } from '$lib/stores/ui.svelte';
+	import ClassPicker, { type ClassPickerItem } from './ClassPicker.svelte';
 
 	interface Props {
 		/** Null while loading, or if loading failed. */
@@ -31,6 +35,8 @@
 		loadError: string | null;
 		onRetry: () => void;
 		activities: MingaActivity[];
+		/** Upcoming periods, used to offer tappable date chips instead of a free date input. */
+		periods?: readonly MingaPeriod[];
 		options: MingaPick[];
 		placeholder: string;
 		/** The message to show for a failed request, or null if the page handled it. */
@@ -45,6 +51,7 @@
 		loadError,
 		onRetry,
 		activities,
+		periods = [],
 		options,
 		placeholder,
 		explain,
@@ -53,6 +60,7 @@
 		refreshingActivities = false
 	}: Props = $props();
 
+	const SLOT_LABELS = ['First choice', 'Backup (optional)'] as const;
 	const today = isoDate(new Date());
 	const latest = isoDate(new Date(), PREREG_DAYS);
 
@@ -62,6 +70,9 @@
 	let date = $state('');
 	let first = $state('');
 	let backup = $state('');
+	let initial = $state({ date: '', first: '', backup: '' });
+	let activeSlot = $state<0 | 1>(0);
+	let showDateInput = $state(false);
 	let query = $state('');
 	let saving = $state(false);
 	let note = $state('');
@@ -79,18 +90,48 @@
 	const visible = $derived(items ? visibleByDate(items, hidden) : null);
 	const queued = $derived(visible?.filter((p) => p.status === 'waiting').length ?? 0);
 	const replaces = $derived(!editing && visible?.some((p) => p.date === date));
-	const shown = $derived(searchClasses(options, query));
+	const dateChips = $derived(upcomingFlexDates(periods, activities, today, latest));
+	const existingDates = $derived(new Set((visible ?? []).map((p) => p.date)));
+	const isDirty = $derived(open && isPreregFormDirty(initial, { date, first, backup }));
 
 	function seats(activityId: number): string {
 		const capacity = activities.find((a) => a.activity_id === activityId)?.capacity;
 		return capacity ? `${capacity} seats` : '';
 	}
 
+	function pickForSlot(index: 0 | 1): MingaPick | undefined {
+		const id = index === 0 ? first : backup;
+		return id ? options.find((o) => String(o.activity_id) === id) : undefined;
+	}
+
+	const excludedIds = $derived(
+		activeSlot === 1 && first ? [Number(first)] : activeSlot === 0 && backup ? [Number(backup)] : []
+	);
+	const currentSlotValue = $derived(activeSlot === 0 ? first : backup);
+	const pickerItems = $derived<ClassPickerItem[]>(
+		filterPickerOptions(options, query, excludedIds).map((o) => ({
+			key: o.activity_id,
+			activity_id: o.activity_id,
+			name: o.name,
+			teacher: o.teacher,
+			location: o.location,
+			image_url: o.image_url,
+			metaSuffix: seats(o.activity_id),
+			state: currentSlotValue === String(o.activity_id) ? 'selected' : undefined
+		}))
+	);
+
 	function show(item: MingaPreregistration | null) {
+		const nextDate = item?.date ?? '';
+		const nextFirst = item?.picks[0] ? String(item.picks[0].activity_id) : '';
+		const nextBackup = item?.picks[1] ? String(item.picks[1].activity_id) : '';
 		editing = item?.date ?? null;
-		date = item?.date ?? '';
-		first = item?.picks[0] ? String(item.picks[0].activity_id) : '';
-		backup = item?.picks[1] ? String(item.picks[1].activity_id) : '';
+		date = nextDate;
+		first = nextFirst;
+		backup = nextBackup;
+		initial = { date: nextDate, first: nextFirst, backup: nextBackup };
+		activeSlot = 0;
+		showDateInput = dateChips.length === 0;
 		query = '';
 		error = null;
 		note = '';
@@ -101,9 +142,30 @@
 		if (!saving) open = false;
 	}
 
-	function choose(activityId: number) {
-		first = String(activityId);
-		if (backup === first) backup = '';
+	function selectSlot(index: 0 | 1) {
+		if (index === 1 && !first) return;
+		activeSlot = index;
+		query = '';
+	}
+
+	function clearSlot(index: 0 | 1) {
+		if (index === 0) {
+			first = '';
+			backup = '';
+			activeSlot = 0;
+		} else {
+			backup = '';
+		}
+	}
+
+	function choose(item: ClassPickerItem) {
+		const id = String(item.activity_id);
+		if (activeSlot === 0) {
+			first = id;
+			if (backup === first) backup = '';
+		} else {
+			backup = backup === id ? '' : id;
+		}
 	}
 
 	async function submit(event: SubmitEvent) {
@@ -128,7 +190,8 @@
 			onChanged(
 				[...items.filter((p) => p.date !== saved.date), saved].sort((a, b) => a.date.localeCompare(b.date))
 			);
-			note = `Pre-registration queued for ${formatDate(saved.date)}.`;
+			note = '';
+			uiStore.showToast({ message: `Pre-registration queued for ${formatDate(saved.date)}.` });
 			open = false;
 		} catch (err) {
 			error =
@@ -264,31 +327,103 @@
 </section>
 
 {#if open}
-	<Modal title="Pre-registration" width="narrow" onClose={close}>
+	<Modal title="Pre-registration" width="narrow" dismissible={!saving} dirty={isDirty} onClose={close}>
 		<form id="prereg-form" class="stack" onsubmit={submit} novalidate>
 			<p class="type-body-sm muted intro">Pick a date and a class to pre-register.</p>
 
 			<div class="field">
-				<label class="field-label" for="prereg-date">Date</label>
-				<input
-					id="prereg-date"
-					class="input"
-					type="date"
-					min={today}
-					max={latest}
-					bind:value={date}
-					disabled={editing !== null}
-					aria-describedby={replaces ? 'prereg-replaces' : undefined}
-					required
-				/>
+				<div class="fieldset-head">
+					{#if editing !== null || (dateChips.length > 0 && !showDateInput)}
+						<span id="prereg-date-label" class="field-label">Date</span>
+					{:else}
+						<label class="field-label" for="prereg-date">Date</label>
+					{/if}
+					{#if editing === null && dateChips.length > 0}
+						<button
+							type="button"
+							class="btn btn-ghost btn-sm mode-toggle"
+							onclick={() => (showDateInput = !showDateInput)}
+						>
+							{showDateInput ? 'Upcoming days' : 'Other date'}
+						</button>
+					{/if}
+				</div>
+
+				{#if editing !== null}
+					<p class="type-body static-date tabular-nums">{formatDate(editing)}</p>
+				{:else if dateChips.length > 0 && !showDateInput}
+					<div class="date-chips" role="group" aria-labelledby="prereg-date-label">
+						{#each dateChips as day (day)}
+							{@const selected = date === day}
+							{@const hasSaved = existingDates.has(day)}
+							<button
+								type="button"
+								class={['date-chip', 'tabular-nums', selected && 'selected']}
+								aria-pressed={selected}
+								aria-describedby={replaces && selected ? 'prereg-replaces' : undefined}
+								onclick={() => (date = day)}
+							>
+								<span>{formatDateChip(day)}</span>
+								{#if hasSaved}
+									<span class="saved-dot" aria-hidden="true"></span>
+									<span class="sr-only"> (already queued)</span>
+								{/if}
+							</button>
+						{/each}
+					</div>
+				{:else}
+					<input
+						id="prereg-date"
+						class="input"
+						type="date"
+						min={today}
+						max={latest}
+						bind:value={date}
+						aria-describedby={replaces ? 'prereg-replaces' : undefined}
+						required
+					/>
+				{/if}
+
 				{#if replaces}
 					<p id="prereg-replaces" class="field-hint form-note">Saving replaces your choices for this day.</p>
 				{/if}
 			</div>
 
+			<div class="slots" role="group" aria-label="Pre-registration choices">
+				{#each SLOT_LABELS as slotLabel, i (slotLabel)}
+					{@const idx = i as 0 | 1}
+					{@const chosen = pickForSlot(idx)}
+					{@const locked = idx === 1 && !first}
+					<div class={['slot-row', activeSlot === idx && 'active']}>
+						<button
+							type="button"
+							class="slot-btn"
+							aria-pressed={activeSlot === idx}
+							disabled={locked}
+							onclick={() => selectSlot(idx)}
+						>
+							<span class="type-label-md muted">{slotLabel}</span>
+							<span class={['type-body-sm', chosen ? 'slot-name' : 'muted']}>
+								{chosen ? chosen.name : idx === 0 ? 'Choose a class' : 'No backup'}
+							</span>
+						</button>
+						{#if chosen}
+							<button
+								type="button"
+								class="btn btn-ghost btn-sm slot-clear"
+								aria-label={`Clear ${slotLabel}`}
+								onclick={() => clearSlot(idx)}
+							>
+								Clear
+							</button>
+						{/if}
+					</div>
+				{/each}
+			</div>
+
 			<fieldset aria-labelledby="prereg-session-legend">
 				<div class="fieldset-head">
-					<span id="prereg-session-legend" class="field-label">Class</span>
+					<span id="prereg-session-legend" class="field-label">{SLOT_LABELS[activeSlot]}</span>
 					{#if onRefreshActivities}
 						<button
 							type="button"
@@ -305,53 +440,15 @@
 				{#if options.length === 0}
 					<p class="type-body-sm muted intro">{placeholder}</p>
 				{:else}
-					<input class="input" type="search" placeholder="Search classes or teachers" aria-label="Search classes" bind:value={query} />
-					<div class="options">
-						{#each shown as o (o.activity_id)}
-							{@const selected = first === String(o.activity_id)}
-							{@const optionThumb = safeFlexImageUrl(o.image_url)}
-							<button type="button" class={['option', selected && 'selected']} aria-pressed={selected} onclick={() => choose(o.activity_id)}>
-								{#if optionThumb && !failedImages[optionThumb]}
-									<img
-										class="thumb"
-										src={optionThumb}
-										alt=""
-										width="36"
-										height="36"
-										loading="lazy"
-										decoding="async"
-										referrerpolicy="no-referrer"
-										onerror={() => (failedImages[optionThumb] = true)}
-									/>
-								{/if}
-								<span class="item-text">
-									<span class="type-label">{o.name}</span>
-									<span class="type-body-sm muted">
-										{[classMeta(o), seats(o.activity_id)].filter(Boolean).join(' · ')}
-									</span>
-								</span>
-								<span class={['type-body-sm', !selected && 'muted']} aria-hidden="true">{selected ? 'Selected' : 'Choose'}</span>
-							</button>
-						{:else}
-							<p class="type-body-sm muted intro">No class matches that.</p>
-						{/each}
-					</div>
+					<ClassPicker
+						items={pickerItems}
+						bind:query
+						maxHeight="240px"
+						onSelect={choose}
+					/>
 				{/if}
-			</fieldset>
-
-			<div class="field">
-				<label class="field-label" for="prereg-backup">Backup (optional)</label>
-				<Select
-					id="prereg-backup"
-					bind:value={backup}
-					placeholder="No backup"
-					options={options
-						.filter((o) => String(o.activity_id) !== first)
-						.map((o) => ({ value: String(o.activity_id), label: `${o.name}${o.teacher ? ` · ${o.teacher}` : ''}` }))}
-					disabled={!first}
-				/>
 				<p class="field-hint form-note">Spots go first come, first served.</p>
-			</div>
+			</fieldset>
 
 			{#if error}
 				<div class="alert-error" role="alert">{error}</div>
@@ -458,6 +555,122 @@
 		flex-shrink: 0;
 	}
 
+	.mode-toggle {
+		flex-shrink: 0;
+	}
+
+	@media (pointer: coarse) {
+		.mode-toggle,
+		.slot-clear {
+			min-height: 44px;
+		}
+	}
+
+	.static-date {
+		margin: 0;
+		font-weight: 500;
+	}
+
+	.date-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-sm);
+	}
+
+	.date-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 44px;
+		padding: var(--space-sm) var(--space-compact);
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-full);
+		background-color: var(--color-card);
+		color: var(--color-on-surface);
+		font-family: var(--font-sans);
+		font-size: 13px;
+		font-weight: 500;
+		line-height: 18px;
+		cursor: pointer;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.date-chip:hover {
+			background-color: var(--color-surface-container-low);
+			border-color: var(--color-outline);
+		}
+	}
+
+	.date-chip.selected {
+		border-color: var(--color-primary);
+		background-color: color-mix(in srgb, var(--color-primary) 14%, transparent);
+		color: var(--color-primary);
+		font-weight: 600;
+	}
+
+	.saved-dot {
+		width: 6px;
+		height: 6px;
+		border-radius: var(--radius-full);
+		background-color: var(--color-primary);
+		flex-shrink: 0;
+	}
+
+	.slots {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-xs);
+	}
+
+	.slot-row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-xs);
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-md);
+		background-color: var(--color-card);
+		padding-right: var(--space-xs);
+		min-width: 0;
+	}
+
+	.slot-row.active {
+		border-color: var(--color-primary);
+		background-color: var(--color-surface-container);
+	}
+
+	.slot-btn {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2px;
+		min-width: 0;
+		min-height: 44px;
+		padding: var(--space-sm) var(--space-compact);
+		border: none;
+		border-radius: var(--radius-md);
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+		overflow-wrap: anywhere;
+	}
+
+	.slot-btn:disabled {
+		opacity: 0.55;
+		cursor: not-allowed;
+	}
+
+	.slot-name {
+		color: var(--color-on-surface);
+		font-weight: 500;
+	}
+
+	.slot-clear {
+		flex-shrink: 0;
+	}
+
 	.add {
 		align-self: center;
 		gap: var(--space-sm);
@@ -473,38 +686,6 @@
 		padding: 0;
 		border: none;
 		min-width: 0;
-	}
-
-	.options {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		max-height: 240px;
-		overflow-y: auto;
-		padding: 2px;
-	}
-
-	.option {
-		display: flex;
-		align-items: center;
-		gap: var(--space-sm);
-		padding: var(--space-sm) 12px;
-		border: 1px solid var(--color-outline-variant);
-		border-radius: var(--radius-md);
-		background-color: var(--color-card);
-		color: inherit;
-		font: inherit;
-		text-align: left;
-		cursor: pointer;
-	}
-
-	.option:hover {
-		background-color: var(--color-surface-container-low);
-	}
-
-	.option.selected {
-		border-color: var(--color-primary);
-		background-color: var(--color-surface-container);
 	}
 
 	.intro {

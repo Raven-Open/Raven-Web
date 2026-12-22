@@ -116,7 +116,7 @@
 					id="minga-email"
 					class="input"
 					type="email"
-					autocomplete="off"
+					autocomplete="username"
 					bind:value={email}
 					disabled={busy}
 					aria-describedby={error || mode === 'relogin' ? 'minga-error' : undefined}
@@ -127,6 +127,7 @@
 				<label class="field-label" for="minga-password">Minga password</label>
 				<PasswordInput
 					id="minga-password"
+					autocomplete="current-password"
 					bind:value={password}
 					disabled={busy}
 					describedby={error || mode === 'relogin' ? 'minga-error' : undefined}

@@ -35,6 +35,7 @@ const G_CHORD_ROUTES: Record<string, string> = {
 	d: '/classes/due',
 	f: '/flextime',
 	a: '/attendance',
+	m: '/me',
 	s: '/settings'
 };
 
