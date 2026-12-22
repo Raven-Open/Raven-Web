@@ -18,6 +18,10 @@ npm run check
 npm run build
 ```
 
+## Releases
+
+`RELEASE` holds one integer. Every PR into `main` bumps it by exactly 1 (the `Release bump` workflow fails otherwise). The build version is `r<RELEASE>-<sha12>-<BUILD_ID>`, which `/_app/version.json` serves, so installed apps can tell how far behind they are.
+
 ## Vercel deployment
 
 Deploy as a purely static SPA (zero serverless functions; the browser talks directly to the Raven API with credentialed CORS):

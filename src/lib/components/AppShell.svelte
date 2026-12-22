@@ -27,6 +27,7 @@
 	import RavenMark from './RavenMark.svelte';
 	import ShortcutsModal from './ShortcutsModal.svelte';
 	import SyncStatus from './SyncStatus.svelte';
+	import { updateStore } from '$lib/stores/update.svelte';
 	import { notificationPromptContext } from '$lib/push/prompt';
 
 	interface Props {
@@ -632,6 +633,9 @@
 			</div>
 
 			<div class="topbar-right">
+				{#if updateStore.state === 'ready'}
+					<button type="button" class="update-ready" onclick={() => updateStore.applyNow()}>Update ready</button>
+				{/if}
 				{#if controlShown}
 					<SyncStatus variant="control" placement="top" {snapshot} {now} {own} {onSync} />
 				{/if}
@@ -761,6 +765,36 @@
 		align-items: center;
 		gap: var(--space-xs);
 		flex-shrink: 0;
+	}
+
+	.update-ready {
+		min-height: 32px;
+		padding: 0 var(--space-sm);
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--color-primary);
+		font: inherit;
+		font-size: 0.8125rem;
+		font-weight: 500;
+		line-height: 1.2;
+		white-space: nowrap;
+		cursor: pointer;
+		transition-property: background-color;
+		transition-duration: var(--duration-state);
+		transition-timing-function: var(--ease-state);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.update-ready:hover {
+			background-color: var(--color-surface-container);
+		}
+	}
+
+	@media (pointer: coarse) {
+		.update-ready {
+			min-height: 44px;
+		}
 	}
 
 	.mobile-brand {
