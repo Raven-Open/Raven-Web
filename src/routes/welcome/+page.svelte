@@ -105,9 +105,20 @@
 				<div id="privacy" class="info-block">
 					<h2 class="type-headline section-title">Privacy in plain words</h2>
 					<div class="info-prose">
-						<p class="type-body">
-							Grades, attendance and your StudentVUE and Minga passwords are encrypted on Raven's server. Raven can read your class list, Classroom structure and your assignment edits so reminders work. Classroom work stays on Google; your browser keeps a copy so pages open fast, and keeps your grades too only if you choose Keep me logged in. No ads or third-party trackers. Delete your account any time in Settings.
-						</p>
+						<ul class="privacy-lines">
+							<li class="type-body">
+								Grades, attendance and your StudentVUE and Minga passwords are encrypted. Raven's server unlocks the passwords only in memory while syncing.
+							</li>
+							<li class="type-body">
+								Raven reads your class list, Classroom structure and assignment edits so reminders work. Edits you make to an assignment are shared by default so they can help classmates once suggestions are live. Turn sharing off per assignment.
+							</li>
+							<li class="type-body">
+								Classroom work stays on Google. Your browser keeps a copy so pages open fast, and keeps your grades too only if you choose Keep me logged in.
+							</li>
+							<li class="type-body">
+								No ads or third-party analytics. The only third-party script is Google reCAPTCHA on the sign-up page. Delete your account any time in Settings.
+							</li>
+						</ul>
 						<a href="/privacy" class="inline-action-link">Read full privacy details</a>
 					</div>
 				</div>
@@ -410,6 +421,15 @@
 		gap: var(--space-compact);
 		max-width: 58ch;
 		color: var(--color-on-surface-variant);
+	}
+
+	.privacy-lines {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-sm);
 	}
 
 	.inline-action-link {

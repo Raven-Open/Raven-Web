@@ -101,7 +101,7 @@
 						role="switch"
 						aria-checked={onlyOpen}
 						aria-label="Show open only"
-						class="switch"
+						class="switch hit"
 						class:on={onlyOpen}
 						onclick={() => (onlyOpen = !onlyOpen)}
 					>
@@ -140,7 +140,7 @@
 						<div class="row-text">
 							<span class="type-label">{c.name}</span>
 							<span class="type-body-sm muted tabular-nums">
-								{[classMeta(c), c.capacity ? `${c.registered}/${c.capacity} enrolled` : `${c.registered} enrolled`]
+								{[classMeta(c), c.capacity ? `${c.registered}/${c.capacity} registered` : `${c.registered} registered`]
 									.filter(Boolean)
 									.join(' · ')}
 							</span>
@@ -196,6 +196,17 @@
 		gap: var(--space-sm);
 		min-height: 44px;
 		flex-shrink: 0;
+	}
+
+	/* The switch is 24 px tall; this stretches its tap area to 44 px without changing the layout. */
+	.hit {
+		position: relative;
+	}
+
+	.hit::before {
+		content: '';
+		position: absolute;
+		inset: -10px -4px;
 	}
 
 	.switch-label {

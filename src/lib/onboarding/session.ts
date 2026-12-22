@@ -1,4 +1,4 @@
-import { errorMessage, goToLogin } from '$lib/auth/guard';
+import { goToLogin, userError } from '$lib/auth/guard';
 import { authStore } from '$lib/stores/auth.svelte';
 import { studentVueStore } from '$lib/stores/studentvue.svelte';
 import { signupToGradesMs } from './helpers';
@@ -16,7 +16,7 @@ export async function requireStudent() {
 }
 
 export function unreachableMessage(err: unknown): string {
-	return errorMessage(err, 'Unable to reach the Raven server.');
+	return userError(err, 'Unable to reach the Raven server.');
 }
 
 function store(): Storage | null {

@@ -23,7 +23,12 @@
 	import Periods from '$lib/components/flextime/Periods.svelte';
 	import Preregistrations from '$lib/components/flextime/Preregistrations.svelte';
 	import { readFlexCache, writeFlexCache } from '$lib/flextime/cache';
-	import { classOptions, filterPeriods, type PeriodFilter } from '$lib/flextime/helpers';
+	import {
+		classOptions,
+		emailBreakSegments,
+		filterPeriods,
+		type PeriodFilter
+	} from '$lib/flextime/helpers';
 	import { splitOpenFirst } from '$lib/flextime/urgency';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -96,8 +101,8 @@
 
 	const filters: { value: PeriodFilter; label: string }[] = [
 		{ value: 'all', label: 'All periods' },
-		{ value: 'enrolled', label: 'Enrolled' },
-		{ value: 'not-enrolled', label: 'Not enrolled' }
+		{ value: 'enrolled', label: 'Registered' },
+		{ value: 'not-enrolled', label: 'Not registered' }
 	];
 	let filter = $state<PeriodFilter>('all');
 	/** The period whose class list is open. */
@@ -112,13 +117,24 @@
 	const shownPeriods = $derived(filterPeriods(periods ?? [], filter));
 	/** Phones: what can be registered for right now goes first; the summary, filters and the rest follow. */
 	const PHONE = '(max-width: 639.98px)';
+	/** Below AppFooter's desktop breakpoint the Minga account line lives in the page body instead of above the bottom nav. */
+	const COMPACT = '(max-width: 1023.98px)';
 	let phone = $state(typeof window !== 'undefined' && window.matchMedia(PHONE).matches);
+	let compact = $state(typeof window !== 'undefined' && window.matchMedia(COMPACT).matches);
 	$effect(() => {
-		const query = window.matchMedia(PHONE);
-		const sync = () => (phone = query.matches);
+		const phoneQuery = window.matchMedia(PHONE);
+		const compactQuery = window.matchMedia(COMPACT);
+		const sync = () => {
+			phone = phoneQuery.matches;
+			compact = compactQuery.matches;
+		};
 		sync();
-		query.addEventListener('change', sync);
-		return () => query.removeEventListener('change', sync);
+		phoneQuery.addEventListener('change', sync);
+		compactQuery.addEventListener('change', sync);
+		return () => {
+			phoneQuery.removeEventListener('change', sync);
+			compactQuery.removeEventListener('change', sync);
+		};
 	});
 	const split = $derived(phone ? splitOpenFirst(shownPeriods) : { openNow: [], rest: shownPeriods });
 	const enrolled = $derived(periods ? filterPeriods(periods, 'enrolled').length : null);
@@ -298,10 +314,18 @@
 		}
 	});
 
+	const accountNote = $derived(
+		status?.connected
+			? status.email
+				? `Minga account: ${status.email}`
+				: 'Minga is connected.'
+			: ''
+	);
+
 	$effect(() => {
 		if (!status?.connected) return;
 		uiStore.pageFooter = {
-			note: status.email ? `Minga account: ${status.email}` : 'Minga is connected.',
+			note: compact ? '' : accountNote,
 			syncedAt,
 			syncing,
 			onSync: () => void load()
@@ -310,7 +334,7 @@
 	});
 
 	function registered() {
-		registeredNote = `You’re signed up for ${picking?.title ?? 'that period'}.`;
+		registeredNote = `Registered for ${picking?.title ?? 'that period'}.`;
 		picking = null;
 		toastedThisLoad = false;
 		void loadPeriods().then(saveCache);
@@ -373,13 +397,13 @@
 			<section class="card summary" aria-label="Period summary">
 				<p>
 					<span class="type-headline tabular-nums">{enrolled ?? '–'}</span>
-					<span class="type-body-sm muted">Registered Periods</span>
+					<span class="type-body-sm muted">Registered</span>
 				</p>
 				<p>
 					<span class="type-headline tabular-nums unregistered">
 						{periods && enrolled !== null ? periods.length - enrolled : '–'}
 					</span>
-					<span class="type-body-sm muted">Unregistered Periods</span>
+					<span class="type-body-sm muted">Not registered</span>
 				</p>
 			</section>
 
@@ -405,7 +429,7 @@
 				/>
 			{:else}
 				<section class="card stack" aria-labelledby="default-h">
-					<h2 id="default-h" class="type-subtitle">Default ACCESS setup</h2>
+					<h2 id="default-h" class="type-subtitle">Default class</h2>
 					{#if defaultError}
 						{@render failed(defaultError, () => void loadDefault())}
 					{:else}
@@ -452,7 +476,7 @@
 				<p class="type-body-sm muted note">No FlexTime in the next two weeks.</p>
 			{:else if shownPeriods.length === 0}
 				<p class="type-body-sm muted note" role="status">
-					{filter === 'enrolled' ? 'You’re not signed up for anything yet.' : 'You’re signed up for every period.'}
+					{filter === 'enrolled' ? 'Not registered for any period yet.' : 'Registered for every period.'}
 				</p>
 			{:else if split.rest.length > 0}
 				<Periods periods={split.rest} onOpen={(p) => (picking = p)} />
@@ -474,6 +498,15 @@
 					saveCache();
 				}}
 			/>
+
+			<p class="type-body-sm muted account-note">
+				{#if status.email}
+					{@const emailParts = emailBreakSegments(status.email)}
+					Minga account: {#each emailParts as part, i (i)}{part}{#if i < emailParts.length - 1}<wbr />{/if}{/each}
+				{:else}
+					Minga is connected.
+				{/if}
+			</p>
 		{/if}
 	{/if}
 </div>
@@ -586,6 +619,12 @@
 		cursor: pointer;
 	}
 
+	@media (pointer: coarse) {
+		.filters button {
+			min-height: 44px;
+		}
+	}
+
 	@media (min-width: 640px) {
 		.filters button {
 			padding: var(--space-sm);
@@ -597,8 +636,10 @@
 		border-left: 1px solid var(--color-outline-variant);
 	}
 
-	.filters button:hover {
-		background-color: var(--color-surface-container-low);
+	@media (hover: hover) and (pointer: fine) {
+		.filters button:hover {
+			background-color: var(--color-surface-container-low);
+		}
 	}
 
 	.filters button[aria-pressed='true'] {
@@ -608,6 +649,18 @@
 
 	.filters button:focus-visible {
 		outline-offset: -2px;
+	}
+
+	.account-note {
+		margin: 0;
+		line-height: 1.4;
+		overflow-wrap: break-word;
+	}
+
+	@media (min-width: 1024px) {
+		.account-note {
+			display: none;
+		}
 	}
 
 	@media (min-width: 960px) {

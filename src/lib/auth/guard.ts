@@ -97,3 +97,15 @@ export async function redirectIfUnauthorized(err: unknown): Promise<boolean> {
 export function errorMessage(err: unknown, fallback: string): string {
 	return err instanceof Error && err.message ? err.message : fallback;
 }
+
+/**
+ * Student-facing text for a failed request. A server message (an `ApiError`) stays, since the
+ * server wrote it for the student; anything else, such as the runtime's "Failed to fetch", gets the
+ * plain fallback. An `ApiError` with an empty message also gets the fallback.
+ */
+export function userError(err: unknown, fallback: string): string {
+	if (typeof err !== 'object' || err === null) return fallback;
+	const e = err as { name?: unknown; message?: unknown };
+	if (e.name !== 'ApiError') return fallback;
+	return typeof e.message === 'string' && e.message.trim() ? e.message : fallback;
+}

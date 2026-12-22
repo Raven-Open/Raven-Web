@@ -196,6 +196,21 @@
 		color: var(--color-on-surface-variant);
 	}
 
+	@media (pointer: coarse) {
+		/* Every link a page puts in the header (Sign up, Skip for now, Back, …) is a 44 px target. */
+		.header-right :global(a),
+		.footer-links a,
+		.brand {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
+		}
+
+		.footer-links a {
+			padding-inline: var(--space-xs);
+		}
+	}
+
 	@media (min-width: 640px) {
 		.auth-header {
 			min-height: 64px;

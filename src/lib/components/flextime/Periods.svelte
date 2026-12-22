@@ -79,11 +79,8 @@
 							<path d="m9 6 6 6-6 6" />
 						</svg>
 					</button>
-				{:else}
-					<div class="empty">
-						<p class="type-label">No registered activity for this period</p>
-						<p class="type-body-sm">Your activity will be visible here</p>
-					</div>
+				{:else if notice.closed}
+					<p class="type-body-sm muted">Not registered</p>
 				{/if}
 			</article>
 		{/each}
@@ -218,17 +215,5 @@
 		gap: 4px;
 		min-width: 0;
 		overflow-wrap: anywhere;
-	}
-
-	.empty {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 4px;
-		padding: var(--space-lg) var(--space-md);
-		border: 1px dashed var(--color-outline-variant);
-		border-radius: var(--radius-md);
-		color: var(--color-on-surface-variant);
-		text-align: center;
 	}
 </style>

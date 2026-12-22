@@ -114,7 +114,7 @@
 			error = `Choose a date from today to ${formatDate(latest)}.`;
 			return;
 		}
-		error = picks.length === 0 ? 'Choose a flex session.' : null;
+		error = picks.length === 0 ? 'Choose a class.' : null;
 		if (error) return;
 		saving = true;
 		const day = date;
@@ -181,7 +181,7 @@
 
 <section class="prereg" aria-labelledby="prereg-h">
 	<div class="head">
-		<h2 id="prereg-h" class="type-subtitle" tabindex="-1" bind:this={heading}>Pre-registration auto-signups</h2>
+		<h2 id="prereg-h" class="type-subtitle" tabindex="-1" bind:this={heading}>Pre-registrations</h2>
 		{#if items}
 			<span class="type-label-md muted tabular-nums">{queued} queued</span>
 		{/if}
@@ -239,15 +239,9 @@
 							</button>
 						{/if}
 					</div>
-					<span
-						class={[
-							'state-pill',
-							tone === 'warn' && 'state-pill-warn',
-							tone === 'error' && 'state-pill-error'
-						]}
-					>
-						{preregStatusLabel(item.status)}
-					</span>
+					{#if item.status === 'waiting'}
+						<span class="state-pill">{preregStatusLabel(item.status)}</span>
+					{/if}
 					<CardMenu
 						label={`Options for ${formatDate(item.date)}`}
 						actions={[
@@ -270,12 +264,12 @@
 </section>
 
 {#if open}
-	<Modal title="Pre-registration auto-signup" width="narrow" onClose={close}>
+	<Modal title="Pre-registration" width="narrow" onClose={close}>
 		<form id="prereg-form" class="stack" onsubmit={submit} novalidate>
-			<p class="type-body-sm muted intro">Pick a future ACCESS date and the flex session to auto-register.</p>
+			<p class="type-body-sm muted intro">Pick a date and a class to pre-register.</p>
 
 			<div class="field">
-				<label class="field-label" for="prereg-date">ACCESS date</label>
+				<label class="field-label" for="prereg-date">Date</label>
 				<input
 					id="prereg-date"
 					class="input"
@@ -294,7 +288,7 @@
 
 			<fieldset aria-labelledby="prereg-session-legend">
 				<div class="fieldset-head">
-					<span id="prereg-session-legend" class="field-label">Flex session</span>
+					<span id="prereg-session-legend" class="field-label">Class</span>
 					{#if onRefreshActivities}
 						<button
 							type="button"
@@ -439,18 +433,6 @@
 
 	.warn {
 		color: var(--color-warn);
-	}
-
-	.state-pill-warn {
-		border-color: var(--color-warn);
-		background-color: var(--color-warn-bg);
-		color: var(--color-warn);
-	}
-
-	.state-pill-error {
-		border-color: var(--color-error);
-		background-color: var(--color-error-container);
-		color: var(--color-on-error-container);
 	}
 
 	.pick-another {

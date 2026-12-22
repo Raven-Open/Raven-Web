@@ -285,29 +285,6 @@
 		gap: var(--space-md);
 	}
 
-	.password-input {
-		padding-right: 42px;
-	}
-
-	.icon-end-btn {
-		position: absolute;
-		right: 4px;
-		width: 36px;
-		min-height: 36px;
-		border: none;
-		border-radius: var(--radius-sm);
-		background: transparent;
-		color: var(--color-on-surface-variant);
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		cursor: pointer;
-	}
-
-	.icon-end-btn:hover {
-		color: var(--color-on-surface);
-	}
-
 	.compact-check {
 		min-height: 36px;
 		padding: 2px 0;
@@ -332,5 +309,11 @@
 		text-decoration: underline;
 		text-underline-offset: 3px;
 		cursor: pointer;
+	}
+
+	@media (pointer: coarse) {
+		.link-btn {
+			min-height: 44px;
+		}
 	}
 </style>

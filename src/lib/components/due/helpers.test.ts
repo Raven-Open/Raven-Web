@@ -120,11 +120,11 @@ describe('formatPointsAndGain', () => {
 	test('formats points and positive estimated gain cleanly', () => {
 		assert.deepEqual(formatPointsAndGain({ points_possible: 20, estimated_gain_pct: 2.4 }), [
 			'20 pts',
-			'Up to +2.4%'
+			'Up to +2.4% in class'
 		]);
 		assert.deepEqual(formatPointsAndGain({ points_possible: 12.5, estimated_gain_pct: 3.0 }), [
 			'12.5 pts',
-			'Up to +3%'
+			'Up to +3% in class'
 		]);
 	});
 
@@ -136,7 +136,9 @@ describe('formatPointsAndGain', () => {
 
 	test('omits points when null or non-positive', () => {
 		assert.deepEqual(formatPointsAndGain({ points_possible: null, estimated_gain_pct: null }), []);
-		assert.deepEqual(formatPointsAndGain({ points_possible: 0, estimated_gain_pct: 1.5 }), ['Up to +1.5%']);
+		assert.deepEqual(formatPointsAndGain({ points_possible: 0, estimated_gain_pct: 1.5 }), [
+			'Up to +1.5% in class'
+		]);
 	});
 });
 

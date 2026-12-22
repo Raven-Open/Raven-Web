@@ -376,7 +376,14 @@ test('status formatters return null without throwing for unknown future kinds, c
 
 	assert.equal(
 		formatSyncStatusLine(
-			{ kind: 'sync_status', code: 'unknown_code' as never, service: 'studentvue', resolved: false, created_at: ts },
+			{ kind: 'sync_status', code: 'unknown_code', service: 'studentvue', resolved: false, created_at: ts },
+			NOW
+		),
+		null
+	);
+	assert.equal(
+		formatSyncStatusLine(
+			{ kind: 'sync_status', code: 'worker_restart_paused', service: 'canvas', resolved: false, created_at: ts },
 			NOW
 		),
 		null
@@ -387,7 +394,7 @@ test('status formatters return null without throwing for unknown future kinds, c
 				kind: 'minga_prereg_status',
 				date: '2026-12-20',
 				revision: 1,
-				status: 'unknown_status' as never,
+				status: 'unknown_status',
 				signed_up_activity_id: null,
 				signed_up_name: null,
 				created_at: ts

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PageFooter } from '$lib/stores/ui.svelte';
 	import type { SyncSnapshot } from '$lib/sync/status';
+	import { emailBreakSegments } from '$lib/flextime/helpers';
 	import SyncStatus from './SyncStatus.svelte';
 
 	interface Props {
@@ -13,11 +14,18 @@
 
 	let { controlShown, snapshot, now, own = null, onSync }: Props = $props();
 	const note = $derived(own?.note ?? '');
+
+	/** Break after @ and . so an email wraps there instead of mid-character. */
+	const pieces = $derived(emailBreakSegments(note));
 </script>
 
-<footer class="app-footer" class:has-note={Boolean(note)}>
+<footer class="app-footer">
 	{#if note}
-		<p class="footer-note tabular-nums">{note}</p>
+		<p class="footer-note tabular-nums">
+			{#each pieces as piece, i (i)}
+				{piece}{#if i < pieces.length - 1}<wbr />{/if}
+			{/each}
+		</p>
 	{:else}
 		<span class="footer-spacer" aria-hidden="true"></span>
 	{/if}
@@ -27,23 +35,17 @@
 </footer>
 
 <style>
+	/* Phones keep the sync control in the top bar. A note here sat alone above the bottom nav. */
 	.app-footer {
 		display: none;
-	}
-
-	/* On phones only a page's note shows down here: its sync button is in the top bar. */
-	.app-footer.has-note {
-		display: block;
-		padding: 0 var(--space-md) var(--space-sm);
-		color: var(--color-on-surface-variant);
 	}
 
 	.footer-note {
 		min-width: 0;
 		margin: 0;
 		font-size: 12px;
-		line-height: 1.2;
-		overflow-wrap: anywhere;
+		line-height: 1.4;
+		overflow-wrap: break-word;
 	}
 
 	.footer-spacer {
@@ -52,8 +54,7 @@
 	}
 
 	@media (min-width: 1024px) {
-		.app-footer,
-		.app-footer.has-note {
+		.app-footer {
 			display: flex;
 			align-items: center;
 			justify-content: space-between;

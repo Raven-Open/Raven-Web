@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Select from '$lib/components/Select.svelte';
+	import { userError } from '$lib/auth/guard';
 
 	interface Props {
 		candidates: { id: string; label: string; meta?: string | null }[];
@@ -29,7 +30,7 @@
 			await onLink(selected);
 			selected = '';
 		} catch (err) {
-			failure = err instanceof Error && err.message ? err.message : 'Couldn’t link that. Try again.';
+			failure = userError(err, 'Couldn’t link that. Try again.');
 		} finally {
 			pending = false;
 		}

@@ -14,12 +14,13 @@ export type SyncStatusCodeLike =
 	| 'sv_password_failed'
 	| 'minga_inactivity_off'
 	| 'minga_restart_paused'
-	| 'minga_login_refused';
+	| 'minga_login_refused'
+	| (string & {});
 
 export interface SyncStatusLike {
 	kind: 'sync_status';
 	code: SyncStatusCodeLike;
-	service: 'studentvue' | 'minga';
+	service: 'studentvue' | 'minga' | (string & {});
 	resolved: boolean;
 	created_at: string | null;
 }
@@ -30,7 +31,8 @@ export type MingaPreregStatusCodeLike =
 	| 'unavailable'
 	| 'cap_full'
 	| 'backup_promoted'
-	| 'already_signed_up';
+	| 'already_signed_up'
+	| (string & {});
 
 export interface MingaPreregStatusLike {
 	kind: 'minga_prereg_status';
@@ -255,12 +257,13 @@ export function formatShortSchoolDate(value: string | null | undefined): string 
 	return shortDateFormatter.format(d);
 }
 
-/** Formats a `sync_status` notification into display lines, tone, and destination route. Returns `null` for unknown kinds or codes. */
+/** Formats a `sync_status` notification into display lines, tone, and destination route. Returns `null` for unknown kinds, services, or codes. */
 export function formatSyncStatusLine(
 	item: SyncStatusLike,
 	nowMs = Date.now()
 ): FormattedStatusNotification | null {
 	if (!item || item.kind !== 'sync_status') return null;
+	if (item.service !== 'studentvue' && item.service !== 'minga') return null;
 	const time = formatRelativeTime(item.created_at, nowMs);
 	switch (item.code) {
 		case 'worker_restart_paused':

@@ -72,9 +72,6 @@
 		<div class="alert-error" role="alert">{loadError}</div>
 		<button type="button" class="btn btn-primary" onclick={load}>Try again</button>
 	{:else if status?.connected && status.needs_relogin}
-		<div class="alert-error" role="status">
-			Minga didn’t accept your saved password, so FlexTime auto-signup is paused. Enter your current Minga password below to turn it back on.
-		</div>
 		<MingaSignIn
 			initialEmail={status.email ?? authStore.user?.email ?? ''}
 			relogin

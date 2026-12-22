@@ -1,5 +1,5 @@
 <script lang="ts" generics="T extends string">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { keepInViewport } from '$lib/actions/keepInViewport';
 
 	interface FilterSection {
@@ -8,6 +8,15 @@
 		options: { value: string; label: string }[];
 		value: string;
 		onSelect: (value: string) => void;
+	}
+
+	interface FilterSearch {
+		value: string;
+		placeholder?: string;
+		label?: string;
+		onInput: (value: string) => void;
+		/** When true, the search field is shown only on phones (<= 639px). */
+		mobileOnly?: boolean;
 	}
 
 	interface FilterFooterAction {
@@ -26,6 +35,8 @@
 		value?: T;
 		/** Multi-section mode: several groups inside the one popover. */
 		sections?: FilterSection[];
+		/** Optional search input rendered at the top of the popover. */
+		search?: FilterSearch;
 		/** Optional secondary action rendered below a hairline divider at the bottom. */
 		footerAction?: FilterFooterAction;
 	}
@@ -36,8 +47,19 @@
 		options = [],
 		value = $bindable(),
 		sections,
+		search,
 		footerAction
 	}: Props = $props();
+
+	let isPhone = $state(false);
+	onMount(() => {
+		if (typeof window === 'undefined' || !window.matchMedia) return;
+		const mq = window.matchMedia('(max-width: 639px)');
+		isPhone = mq.matches;
+		const onChange = (e: MediaQueryListEvent) => (isPhone = e.matches);
+		mq.addEventListener('change', onChange);
+		return () => mq.removeEventListener('change', onChange);
+	});
 
 	let open = $state(false);
 	let mounted = $state(false);
@@ -90,15 +112,20 @@
 		clearTimeout(closeTimer);
 	});
 
+	const searchActive = $derived(
+		!!search && search.value.trim().length > 0 && (!search.mobileOnly || isPhone)
+	);
+
 	const activeCount = $derived(
-		sections
+		(sections
 			? sections.filter((sec) => sec.value !== sec.options[0]?.value).length
 			: options.length > 0 && value !== options[0].value
 				? 1
-				: 0
+				: 0) + (searchActive ? 1 : 0)
 	);
 
 	function clearAll() {
+		if (search && search.value && (!search.mobileOnly || isPhone)) search.onInput('');
 		if (sections) {
 			for (const sec of sections) {
 				if (sec.value !== sec.options[0]?.value) sec.onSelect(sec.options[0].value);
@@ -169,6 +196,20 @@
 			use:keepInViewport
 			onanimationend={onMenuAnimationEnd}
 		>
+			{#if search}
+				<div class="group" class:mobile-only={search.mobileOnly}>
+					<label class="group-label" for={`${uid}-search`}>{search.label ?? 'Search'}</label>
+					<input
+						id={`${uid}-search`}
+						type="search"
+						class="input filter-search-input"
+						placeholder={search.placeholder ?? ''}
+						value={search.value}
+						oninput={(e) => search.onInput(e.currentTarget.value)}
+					/>
+				</div>
+				<hr class="divider" class:mobile-only={search.mobileOnly} />
+			{/if}
 			{#if sections}
 				{#each sections as sec, i (sec.group)}
 					{#if i > 0}<hr class="divider" />{/if}
@@ -459,6 +500,30 @@
 
 	.clear:hover {
 		color: var(--color-on-surface);
+	}
+
+	.filter-search-input {
+		width: 100%;
+		min-width: 0;
+	}
+
+	@media (min-width: 640px) {
+		.mobile-only {
+			display: none;
+		}
+	}
+
+	@media (pointer: coarse) {
+		.filter-btn,
+		.pill,
+		.clear {
+			min-height: 44px;
+		}
+
+		.filter-search-input {
+			min-height: 44px;
+			font-size: 16px;
+		}
 	}
 
 	.menu-footer-action:not(:first-child) {

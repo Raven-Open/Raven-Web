@@ -1,4 +1,5 @@
 import { ApiError } from '$lib/api/client';
+import { userError } from '$lib/auth/guard';
 import { onClassroomRefresh, onPartialChange, refreshClassroomCourses, type ClassroomStatus } from '$lib/api/classroom';
 import {
 	assignmentKey,
@@ -142,7 +143,7 @@ class ClassroomStore {
 	private recordError(err: unknown): void {
 		const online = typeof navigator === 'undefined' ? true : navigator.onLine;
 		this.lastErrorKind = classifySyncError(err, online);
-		this.lastErrorMessage = err instanceof Error ? err.message : null;
+		this.lastErrorMessage = userError(err, '') || null;
 		this.retryAfterSec =
 			this.lastErrorKind === 'rate_limited' && err instanceof ApiError ? (err.retryAfterSec ?? null) : null;
 		this.lastErrorAt = Date.now();

@@ -228,29 +228,6 @@
 		gap: var(--space-sm);
 	}
 
-	.password-input {
-		padding-right: 46px;
-	}
-
-	.icon-end-btn {
-		position: absolute;
-		right: 2px;
-		width: 40px;
-		min-height: 40px;
-		border: none;
-		border-radius: var(--radius-sm);
-		background: transparent;
-		color: var(--color-on-surface-variant);
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		cursor: pointer;
-	}
-
-	.icon-end-btn:hover {
-		color: var(--color-on-surface);
-	}
-
 	.help-link {
 		font-size: 14px;
 		text-align: center;

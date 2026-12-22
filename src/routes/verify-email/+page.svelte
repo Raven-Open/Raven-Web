@@ -302,7 +302,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		gap: 6px;
+		gap: 4px;
 	}
 
 	@media (min-width: 480px) {
@@ -311,8 +311,11 @@
 		}
 	}
 
+	/* Cells are 44 px wide when there is room and shrink to fit a 320 px phone (height stays 44 px). */
 	.otp-input {
-		width: 40px;
+		flex: 0 1 44px;
+		width: 44px;
+		min-width: 0;
 		min-height: 44px;
 		padding: 0;
 		text-align: center;
@@ -320,12 +323,12 @@
 
 	@media (min-width: 480px) {
 		.otp-input {
-			width: 44px;
 			min-height: 48px;
 		}
 	}
 
 	.otp-sep {
+		flex: none;
 		color: var(--color-on-surface-variant);
 	}
 

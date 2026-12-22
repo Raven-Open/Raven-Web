@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { getStudentProfile, type StudentProfileResponse } from '$lib/api/profile';
+	import { userError } from '$lib/auth/guard';
 	import { code128SvgPaths } from '$lib/barcode/code128';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { readLastUser } from '$lib/auth/lastUser';
@@ -90,7 +91,7 @@
 			if (hasSaved) {
 				uiStore.showStaleToast("Couldn't refresh your ID — showing saved copy.");
 			} else {
-				error = err instanceof Error ? err.message : "Couldn't load your student ID.";
+				error = userError(err, "Couldn't load your student ID. Try again.");
 			}
 		} finally {
 			if (activeController === controller) {
@@ -127,7 +128,7 @@
 	// Wire the page's refresh action into the shared top-bar / footer SyncStatus control.
 	$effect(() => {
 		uiStore.pageFooter = {
-			note: 'Student ID',
+			note: '',
 			syncedAt: syncedIso,
 			syncing: refreshing || loading,
 			onSync: handleRefresh

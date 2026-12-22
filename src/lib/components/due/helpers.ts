@@ -153,10 +153,10 @@ export function formatPointsText(pointsPossible: number | null | undefined): str
 	return pts !== null && pts > 0 ? `${trimNumber(pts, 2)} pts` : null;
 }
 
-/** Formats conservative estimated grade gain (`Up to +X%`), or null when missing/non-positive. */
+/** Formats conservative estimated grade gain (`Up to +X% in class`), or null when missing/non-positive. */
 export function formatGainText(estimatedGainPct: number | null | undefined): string | null {
 	const gain = finiteOrNull(estimatedGainPct);
-	return gain !== null && gain > 0 ? `Up to +${trimNumber(gain, 1)}%` : null;
+	return gain !== null && gain > 0 ? `Up to +${trimNumber(gain, 1)}% in class` : null;
 }
 
 /**
