@@ -59,10 +59,9 @@ test('privacy offers Log in only without a session', () => {
 	assert.deepEqual(privacyHeaderLink(true), { href: '/', label: 'Back to Raven' });
 });
 
-test('a signup submit is announced in two stages', () => {
+test('a signup submit is announced while checking StudentVUE', () => {
 	assert.equal(signupStageLabel('idle'), 'Create account');
 	assert.equal(signupStageLabel('checking'), 'Checking StudentVUE…');
-	assert.equal(signupStageLabel('creating'), 'Creating account…');
 });
 
 test('password strength is announced with its name, and not at all when empty', () => {

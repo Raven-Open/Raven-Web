@@ -38,7 +38,7 @@
 
 	<section class="card panel" aria-labelledby="mp-h">
 		<header class="head">
-				<h1 id="mp-h" class="type-headline">Create a Minga password</h1>
+			<h1 id="mp-h" class="type-headline">Create a Minga password</h1>
 			<p class="type-body muted">
 				Raven can’t use Sign in with Google. Create a Minga password for Raven to use. Signing in to Minga with Google keeps working.
 			</p>

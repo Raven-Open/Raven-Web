@@ -198,92 +198,92 @@
 >
 	<div class="trend-content" style:--accent={accent}>
 		<div class="stats" aria-live="polite">
+			<div class="stat">
+				<span class="stat-label">{formatDate(current.date, true)}</span>
+				<span class="stat-big tabular-nums">
+					<GradeValue value={currentValueText} ariaLabel="Reveal grade" revealedOverride={revealAll} />
+				</span>
+			</div>
+			{#if deltaLabel(current.delta)}
 				<div class="stat">
-					<span class="stat-label">{formatDate(current.date, true)}</span>
-					<span class="stat-big tabular-nums">
-						<GradeValue value={currentValueText} ariaLabel="Reveal grade" revealedOverride={revealAll} />
+					<span class="stat-label">Change</span>
+					<span class="delta tabular-nums {deltaSign(current.delta)}">
+						<GradeValue value={deltaLabel(current.delta)} ariaLabel="Reveal change" revealedOverride={revealAll} />
 					</span>
 				</div>
-				{#if deltaLabel(current.delta)}
-					<div class="stat">
-						<span class="stat-label">Change</span>
-						<span class="delta tabular-nums {deltaSign(current.delta)}">
-							<GradeValue value={deltaLabel(current.delta)} ariaLabel="Reveal change" revealedOverride={revealAll} />
-						</span>
-					</div>
+			{/if}
+			<div class="stat">
+				<span class="stat-label">Low</span>
+				<span class="stat-num tabular-nums"><GradeValue value={formatPercent(active.min, 1)} ariaLabel="Reveal low" revealedOverride={revealAll} /></span>
+			</div>
+			<div class="stat">
+				<span class="stat-label">High</span>
+				<span class="stat-num tabular-nums"><GradeValue value={formatPercent(active.max, 1)} ariaLabel="Reveal high" revealedOverride={revealAll} /></span>
+			</div>
+			<div class="stat">
+				<span class="stat-label">Latest</span>
+				<span class="stat-num tabular-nums"><GradeValue value={formatPercent(active.latest, 1)} ariaLabel="Reveal latest" revealedOverride={revealAll} /></span>
+			</div>
+		</div>
+
+		{#if chips.length > 0}
+			<div class="chips" role="group" aria-label="Category">
+				<button type="button" class="chip" aria-pressed={categoryId === 'all'} onclick={() => (categoryId = 'all')}>All</button>
+				{#each chips as c (c.id)}
+					<button type="button" class="chip" aria-pressed={categoryId === c.id} onclick={() => (categoryId = c.id)}>{c.name}</button>
+				{/each}
+			</div>
+		{/if}
+
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (the chart is a scrubber: arrow keys move between dates) -->
+		<div class="chart" role="group" aria-label="Grade chart. Use the left and right arrow keys to move between dates." tabindex="0" onkeydown={onKey}>
+			<svg
+				bind:this={svgEl}
+				viewBox={`0 0 ${W} ${H}`}
+				class="svg"
+				role="img"
+				aria-label={`${className} grade over ${active.points.length} dates`}
+				onpointermove={scrubTo}
+				onpointerdown={scrubTo}
+			>
+				{#each yTicks as t (t)}
+					<line class="grid" x1={PAD.l} x2={W - PAD.r} y1={yAt(t)} y2={yAt(t)} />
+					<text class="grid-label tabular-nums" x={PAD.l - 8} y={yAt(t) + 4} text-anchor="end">{t}%</text>
+				{/each}
+				<line class="axis" x1={PAD.l} x2={PAD.l} y1={PAD.t} y2={H - PAD.b} />
+				<line class="axis" x1={PAD.l} x2={W - PAD.r} y1={H - PAD.b} y2={H - PAD.b} />
+				{#if overlayPath}
+					<path d={overlayPath} class="hypo" fill="none" />
 				{/if}
-				<div class="stat">
-					<span class="stat-label">Low</span>
-					<span class="stat-num tabular-nums"><GradeValue value={formatPercent(active.min, 1)} ariaLabel="Reveal low" revealedOverride={revealAll} /></span>
-				</div>
-				<div class="stat">
-					<span class="stat-label">High</span>
-					<span class="stat-num tabular-nums"><GradeValue value={formatPercent(active.max, 1)} ariaLabel="Reveal high" revealedOverride={revealAll} /></span>
-				</div>
-				<div class="stat">
-					<span class="stat-label">Latest</span>
-					<span class="stat-num tabular-nums"><GradeValue value={formatPercent(active.latest, 1)} ariaLabel="Reveal latest" revealedOverride={revealAll} /></span>
-				</div>
-			</div>
+				<path d={path} fill="none" stroke={accent} stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+				<line class="cross" x1={cursorX} x2={cursorX} y1={PAD.t} y2={H - PAD.b} />
+				{#each coords as c, i (c.p.date)}
+					<circle cx={c.x} cy={c.y} r={i === cursor ? 5.5 : 3} fill={i === cursor ? accent : 'var(--color-card)'} stroke={accent} stroke-width="2" />
+				{/each}
+				{#if xMid >= 0}
+					<text class="date-label" x={xAt(xMid)} y={H - 8} text-anchor="middle">{formatDate(active.points[xMid].date)}</text>
+				{/if}
+				<text class="date-label" x={PAD.l} y={H - 8}>{formatDate(active.points[0].date)}</text>
+				<text class="date-label" x={W - PAD.r} y={H - 8} text-anchor="end">{formatDate(active.points[active.points.length - 1].date)}</text>
+			</svg>
+		</div>
+		{#if overlay}
+			<p class="legend"><span class="solid" aria-hidden="true"></span> Official <span class="dash" aria-hidden="true"></span> What-if</p>
+		{/if}
 
-			{#if chips.length > 0}
-				<div class="chips" role="group" aria-label="Category">
-					<button type="button" class="chip" aria-pressed={categoryId === 'all'} onclick={() => (categoryId = 'all')}>All</button>
-					{#each chips as c (c.id)}
-						<button type="button" class="chip" aria-pressed={categoryId === c.id} onclick={() => (categoryId = c.id)}>{c.name}</button>
-					{/each}
-				</div>
-			{/if}
-
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (the chart is a scrubber: arrow keys move between dates) -->
-			<div class="chart" role="group" aria-label="Grade chart. Use the left and right arrow keys to move between dates." tabindex="0" onkeydown={onKey}>
-				<svg
-					bind:this={svgEl}
-					viewBox={`0 0 ${W} ${H}`}
-					class="svg"
-					role="img"
-					aria-label={`${className} grade over ${active.points.length} dates`}
-					onpointermove={scrubTo}
-					onpointerdown={scrubTo}
-				>
-					{#each yTicks as t (t)}
-						<line class="grid" x1={PAD.l} x2={W - PAD.r} y1={yAt(t)} y2={yAt(t)} />
-						<text class="grid-label tabular-nums" x={PAD.l - 8} y={yAt(t) + 4} text-anchor="end">{t}%</text>
-					{/each}
-					<line class="axis" x1={PAD.l} x2={PAD.l} y1={PAD.t} y2={H - PAD.b} />
-					<line class="axis" x1={PAD.l} x2={W - PAD.r} y1={H - PAD.b} y2={H - PAD.b} />
-					{#if overlayPath}
-						<path d={overlayPath} class="hypo" fill="none" />
-					{/if}
-					<path d={path} fill="none" stroke={accent} stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-					<line class="cross" x1={cursorX} x2={cursorX} y1={PAD.t} y2={H - PAD.b} />
-					{#each coords as c, i (c.p.date)}
-						<circle cx={c.x} cy={c.y} r={i === cursor ? 5.5 : 3} fill={i === cursor ? accent : 'var(--color-card)'} stroke={accent} stroke-width="2" />
-					{/each}
-					{#if xMid >= 0}
-						<text class="date-label" x={xAt(xMid)} y={H - 8} text-anchor="middle">{formatDate(active.points[xMid].date)}</text>
-					{/if}
-					<text class="date-label" x={PAD.l} y={H - 8}>{formatDate(active.points[0].date)}</text>
-					<text class="date-label" x={W - PAD.r} y={H - 8} text-anchor="end">{formatDate(active.points[active.points.length - 1].date)}</text>
-				</svg>
-			</div>
-			{#if overlay}
-				<p class="legend"><span class="solid" aria-hidden="true"></span> Official <span class="dash" aria-hidden="true"></span> What-if</p>
-			{/if}
-
-			<section class="why" aria-label={`Assignments due ${formatDate(current.date, true)}`}>
-				<h3 class="why-title">Due {formatDate(current.date, true)}</h3>
-				<ul class="why-list">
-					{#each current.assignments as a (a.id)}
-						<li class="why-item">
-							<span class="why-name">{a.name}</span>
-							{#if a.category}<span class="pill">{a.category}</span>{/if}
-							<span class="why-score tabular-nums">
-								<GradeValue value={`${a.scoreText}${a.percent !== null ? ` · ${formatPercent(a.percent, 1)}` : ''}`} ariaLabel="Reveal score" revealedOverride={revealAll} />
-							</span>
-						</li>
-					{/each}
-				</ul>
+		<section class="why" aria-label={`Assignments due ${formatDate(current.date, true)}`}>
+			<h3 class="why-title">Due {formatDate(current.date, true)}</h3>
+			<ul class="why-list">
+				{#each current.assignments as a (a.id)}
+					<li class="why-item">
+						<span class="why-name">{a.name}</span>
+						{#if a.category}<span class="pill">{a.category}</span>{/if}
+						<span class="why-score tabular-nums">
+							<GradeValue value={`${a.scoreText}${a.percent !== null ? ` · ${formatPercent(a.percent, 1)}` : ''}`} ariaLabel="Reveal score" revealedOverride={revealAll} />
+						</span>
+					</li>
+				{/each}
+			</ul>
 		</section>
 	</div>
 </Modal>

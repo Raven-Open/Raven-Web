@@ -9,6 +9,7 @@ import {
 	type IgnorePatternMode,
 	type IgnoreStateResponse
 } from '$lib/api/ignores';
+import { untrack } from 'svelte';
 import { errorMessage } from '$lib/auth/guard';
 import {
 	chunkIds,
@@ -77,7 +78,15 @@ class IgnoredDueStore {
 		this.#flushReapplyToday();
 	});
 
+	/**
+	 * Pages call this from `$effect`. Its reads of `loaded`/`loading` are untracked so a failed
+	 * load (which resets `loading`) can't re-run the effect and retry in a tight loop.
+	 */
 	syncUser(userId: string | null): void {
+		untrack(() => this.#syncUser(userId));
+	}
+
+	#syncUser(userId: string | null): void {
 		if (!userId) {
 			if (this.#userId !== null || this.loaded || this.loading) {
 				this.#resetVolatileState();

@@ -9,6 +9,9 @@
 		parseScoreInput
 	} from './sampleData.ts';
 	import type { HypotheticalEdit } from '$lib/grades/calcs';
+	import { defaultClassColorId } from '$lib/styles/classColors';
+
+	const sampleColorVar = `var(--color-class-${defaultClassColorId(SAMPLE_COURSE_TITLE)})`;
 
 	// Draft input strings per assignment id (empty string means ungraded).
 	const initialDrafts: Record<string, string> = Object.fromEntries(
@@ -85,7 +88,7 @@
 <section class="whatif-card" aria-label="Interactive sample grade calculator">
 	<div class="card-head">
 		<div class="course-id">
-			<span class="class-dot" style:background-color="var(--color-class-bio)" aria-hidden="true"></span>
+			<span class="class-dot" style:background-color={sampleColorVar} aria-hidden="true"></span>
 			<div class="course-text">
 				<p class="course-name">{SAMPLE_COURSE_TITLE}</p>
 				<p class="course-meta">Sample · Tests 50%, Labs 30%, Homework 20%</p>

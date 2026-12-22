@@ -273,8 +273,8 @@
 			}
 			connectedCount = res.courses_count;
 			restarting = false;
-			// Setup ends by pairing the classes just imported: the modal opens on the next app page.
-			if (!redeploy) uiStore.pairNext = true;
+			// Setup ends by pairing the classes just imported when StudentVUE is connected: the modal opens on the next app page.
+			if (!redeploy && svConnected) uiStore.pairNext = true;
 			status = {
 				connected: true,
 				service_account_email: status?.service_account_email ?? null,

@@ -160,8 +160,6 @@
 				device_label: detectDeviceLabel()
 			});
 
-			// The server has signed in to StudentVUE and made the account; the rest is opening it.
-			stage = 'creating';
 			authStore.setUser({ ...res.user, remaining_backup_codes: res.backup_codes.length }, { persistent: keepLoggedIn });
 			authStore.setPendingBackupCodes(res.backup_codes);
 			// Grades start loading now, while the student saves their backup codes, and the clock

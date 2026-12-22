@@ -75,13 +75,12 @@ export function privacyHeaderLink(signedIn: boolean): HelpBack {
 	return signedIn ? { href: '/', label: 'Back to Raven' } : { href: '/login', label: 'Log in' };
 }
 
-/** Where a signup submit is: `checking` while the server signs in to StudentVUE, then `creating`. */
-export type SignupStage = 'idle' | 'checking' | 'creating';
+/** Where a signup submit is: `checking` while the server verifies StudentVUE and creates the account. */
+export type SignupStage = 'idle' | 'checking';
 
 /** The submit button's text, also announced while a submit is running. */
 export function signupStageLabel(stage: SignupStage): string {
-	if (stage === 'checking') return 'Checking StudentVUE…';
-	return stage === 'creating' ? 'Creating account…' : 'Create account';
+	return stage === 'checking' ? 'Checking StudentVUE…' : 'Create account';
 }
 
 /** What a screen reader hears for the strength meter; nothing while the field is empty. */
