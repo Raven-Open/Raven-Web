@@ -34,12 +34,12 @@
 		placement?: 'top' | 'footer';
 		own?: OwnSync | null;
 		/** Banners only: kinds not worth showing on this page (its own screen already says it). */
-		hide?: readonly SyncIssueKind[];
+		hide?: (issue: SyncIssue) => boolean;
 		onSync?: () => void;
 		onDismiss?: (kind: SyncIssueKind) => void;
 	}
 
-	let { variant, snapshot, now, placement = 'top', own = null, hide = [], onSync, onDismiss }: Props = $props();
+	let { variant, snapshot, now, placement = 'top', own = null, hide, onSync, onDismiss }: Props = $props();
 
 	// A labelled spinner shows only after about 200 ms and stays at least 300 ms, so quick syncs don't flash.
 	const SHOW_AFTER_MS = 200;
@@ -115,7 +115,7 @@
 		else onSync?.();
 	}
 
-	const issues = $derived(snapshot.issues.filter((i) => !hide.includes(i.kind)));
+	const issues = $derived(hide ? snapshot.issues.filter((i) => !hide(i)) : snapshot.issues);
 
 	function act(issue: SyncIssue) {
 		if (issue.actionKind === 'dismiss') onDismiss?.(issue.kind);

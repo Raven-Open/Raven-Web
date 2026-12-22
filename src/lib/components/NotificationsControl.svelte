@@ -23,15 +23,18 @@
 		context?: string;
 		/** Reports the live device push state whenever it loads or changes. */
 		onStateChange?: (state: PushState | null) => void;
-		/** `variant="setting"`: which alerts the student's connections can send, for the hint while off. */
-		alerts?: { grades: boolean; flextime: boolean };
+		/**
+		 * `variant="setting"`: which alerts the student's connections can send, for the hint while
+		 * off. `null` while that isn't known yet, so the hint isn't written twice.
+		 */
+		alerts?: { grades: boolean; flextime: boolean } | null;
 	}
 
 	let {
 		variant,
 		context = 'Turn on notifications so Raven can tell you when a sign-up fails.',
 		onStateChange,
-		alerts = { grades: false, flextime: false }
+		alerts = null
 	}: Props = $props();
 
 	let push = $state<PushState | null>(null);
@@ -212,7 +215,8 @@
 		<div class="text">
 			<h3 id="notify-h" class="type-subtitle">Notifications</h3>
 			<p class="field-hint" role="status">
-				{help[push] ?? (push === 'on' ? 'On for this device' : notificationsOffHint(alerts))}
+				{help[push] ??
+					(push === 'on' ? 'On for this device' : alerts ? notificationsOffHint(alerts) : '')}
 			</p>
 		</div>
 		<!-- One button for both ways, so keyboard focus stays on it when the state flips. -->

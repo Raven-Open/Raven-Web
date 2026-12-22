@@ -35,11 +35,9 @@ export function mingaState(status: MingaStatusLike | null | undefined): Connecti
 }
 
 /**
- * StudentVUE is optional (TECH.md), so it has a not-connected state too. `connected` is `null`
- * while Raven can't tell.
+ * StudentVUE is how every account is verified, so it is connected unless the worker lost the
+ * login (a changed password).
  */
-export function studentVueState(connected: boolean | null, needsRelogin: boolean): ConnectionState {
-	if (needsRelogin) return PAUSED;
-	if (connected === null) return UNKNOWN;
-	return connected ? CONNECTED : NOT_CONNECTED;
+export function studentVueState(needsRelogin: boolean): ConnectionState {
+	return needsRelogin ? PAUSED : CONNECTED;
 }

@@ -22,10 +22,7 @@ test('mingaState: one answer for Settings and the Minga page', () => {
 	assert.equal(mingaState(null).kind, 'unknown');
 });
 
-test('studentVueState: not connected is a real state, a paused sync wins', () => {
-	assert.equal(studentVueState(true, false).label, 'Connected');
-	assert.equal(studentVueState(false, false).label, 'Not connected');
-	assert.equal(studentVueState(null, false).kind, 'unknown');
-	assert.equal(studentVueState(true, true).label, 'Sync paused');
-	assert.equal(studentVueState(null, true).kind, 'paused');
+test('studentVueState: connected, or paused when the worker lost the login', () => {
+	assert.deepEqual(studentVueState(false), { kind: 'connected', label: 'Connected', warn: false });
+	assert.deepEqual(studentVueState(true), { kind: 'paused', label: 'Sync paused', warn: true });
 });

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, tick } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { getStudentProfile, type StudentProfileResponse } from '$lib/api/profile';
 	import { userError } from '$lib/auth/guard';
 	import { code128SvgPaths } from '$lib/barcode/code128';
@@ -22,7 +22,6 @@
 	const initialCached = initialEntry?.profile.available === true ? initialEntry : null;
 
 	let profile = $state<StudentProfileResponse | null>(initialCached?.profile ?? null);
-	let cachedAt = $state<number | null>(initialCached?.cachedAt ?? null);
 	let loading = $state(false);
 	let refreshing = $state(false);
 	let error = $state<string | null>(null);
@@ -88,8 +87,12 @@
 
 	const studentId = $derived(profile?.student_id?.trim() || null);
 	const barcode = $derived(studentId ? code128SvgPaths(studentId) : null);
+
+	// A background refresh can drop the ID while the sheet is open: close it and release the wake lock.
+	$effect(() => {
+		if (!barcode || !studentId) untrack(() => closeBarcodeSheet());
+	});
 	const showPhoto = $derived(Boolean(profile?.photo_data_url) && !photoFailed);
-	const syncedIso = $derived(cachedAt !== null ? new Date(cachedAt).toISOString() : null);
 
 	async function loadProfile(refresh: boolean): Promise<void> {
 		if (!userId) return;
@@ -109,12 +112,10 @@
 				const now = Date.now();
 				profile = data;
 				photoFailed = false;
-				cachedAt = now;
 				writeProfileCache(userId, persistent, data, undefined, now);
 			} else if (!hasSaved) {
 				profile = data;
 				photoFailed = false;
-				cachedAt = null;
 			} else {
 				uiStore.showStaleToast("Couldn't refresh your ID — showing saved copy.");
 			}
@@ -148,7 +149,6 @@
 		const cached = readProfileCache(id, persistent);
 		if (cached && cached.profile.available === true) {
 			profile = cached.profile;
-			cachedAt = cached.cachedAt;
 			photoFailed = false;
 			error = null;
 			loading = false;
@@ -159,9 +159,10 @@
 
 	// Wire the page's refresh action into the shared top-bar / footer SyncStatus control.
 	$effect(() => {
+		// No `syncedAt`: when Raven fetched the profile isn't when StudentVUE last synced, so the
+		// footer keeps the shared StudentVUE sync age and per-source tooltip.
 		uiStore.pageFooter = {
 			note: '',
-			syncedAt: syncedIso,
 			syncing: refreshing || loading,
 			onSync: handleRefresh
 		};
@@ -256,23 +257,14 @@
 							>
 								<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
 							</svg>
-							<span>Tap to enlarge</span>
+							<span>Enlarge</span>
 						</span>
 					</button>
 				{:else if studentId}
 					<p class="student-id">{studentId}</p>
 					<p class="barcode-empty">Barcode unavailable for this ID format.</p>
 				{:else if profile?.available === false}
-					<div class="barcode-connect">
-						<p class="barcode-empty">Connect StudentVUE to show your school ID.</p>
-						<a
-							href="/settings/studentvue"
-							class="btn btn-primary"
-							data-sveltekit-preload-data="hover"
-						>
-							Connect StudentVUE
-						</a>
-					</div>
+					<p class="barcode-empty">Connect StudentVUE to show your school ID.</p>
 				{:else}
 					<p class="barcode-empty">Student ID not available yet.</p>
 				{/if}
@@ -285,16 +277,12 @@
 				class="barcode-sheet"
 				aria-label={`Full-screen barcode for student ID ${studentId}`}
 				oncancel={onBarcodeSheetCancel}
-				onclick={closeBarcodeSheet}
 			>
 				<button
 					type="button"
 					class="barcode-sheet-close"
 					aria-label="Close barcode"
-					onclick={(e) => {
-						e.stopPropagation();
-						closeBarcodeSheet();
-					}}
+					onclick={closeBarcodeSheet}
 				>
 					<svg
 						viewBox="0 0 24 24"
@@ -517,13 +505,6 @@
 		color: #4d4f5e;
 	}
 
-	.barcode-connect {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--space-compact);
-	}
-
 	.barcode-sheet {
 		position: fixed;
 		inset: 0;
@@ -596,7 +577,7 @@
 		margin: 0;
 		font-family: var(--font-mono);
 		font-variant-numeric: tabular-nums;
-		font-size: clamp(22px, 5vw, 32px);
+		font-size: 24px;
 		font-weight: 600;
 		letter-spacing: 0.1em;
 		line-height: 1.2;

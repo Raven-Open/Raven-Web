@@ -89,6 +89,7 @@
 
 	onDestroy(() => {
 		clearTimeout(closeTimer);
+		clearTimeout(typeAheadTimer);
 	});
 
 	function positionMenu() {
@@ -158,8 +159,27 @@
 		else void openMenu(event.detail === 0);
 	}
 
+	// Closed type-ahead shows each match at once but reports only the settled one, so a few
+	// letters don't each start a fetch.
+	const TYPE_AHEAD_CHANGE_MS = 500;
+	let typeAheadTimer: ReturnType<typeof setTimeout> | undefined;
+	let typeAheadFrom: string | null = null;
+
+	function cancelTypeAheadChange() {
+		clearTimeout(typeAheadTimer);
+		typeAheadTimer = undefined;
+		typeAheadFrom = null;
+	}
+
+	function reportTypeAheadChange() {
+		const from = typeAheadFrom;
+		cancelTypeAheadChange();
+		if (value !== from) onchange?.(value);
+	}
+
 	function pick(option: SelectOption) {
 		if (option.disabled) return;
+		cancelTypeAheadChange();
 		const changed = value !== option.value;
 		value = option.value;
 		if (changed) onchange?.(option.value);
@@ -244,8 +264,10 @@
 					activeIndex = matchIdx;
 					scrollActiveIntoView();
 				} else if (value !== matched.value) {
+					typeAheadFrom ??= value;
 					value = matched.value;
-					onchange?.(matched.value);
+					clearTimeout(typeAheadTimer);
+					typeAheadTimer = setTimeout(reportTypeAheadChange, TYPE_AHEAD_CHANGE_MS);
 				}
 			}
 		} else if (event.key === 'Enter' || event.key === ' ') {

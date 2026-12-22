@@ -14,8 +14,8 @@
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { SIDEBAR_MAX, SIDEBAR_MIN, uiStore } from '$lib/stores/ui.svelte';
-	import { deriveSyncSnapshot, type FlexTimeAttempt, type SyncIssueKind } from '$lib/sync/status';
-	import { hiddenIssueKinds } from '$lib/sync/pageIssues';
+	import { deriveSyncSnapshot, type FlexTimeAttempt, type SyncIssue, type SyncIssueKind } from '$lib/sync/status';
+	import { hidesIssue } from '$lib/sync/pageIssues';
 	import { ShortcutController } from '$lib/actions/shortcuts';
 	import { focusSearchInput, resolveSyncHandler } from '$lib/actions/shortcutHandlers';
 	import AppFooter from './AppFooter.svelte';
@@ -346,7 +346,7 @@
 	);
 
 	/** A page's own screen already says what its banner would. */
-	const hiddenIssues = $derived(hiddenIssueKinds(path));
+	const hideIssue = (issue: SyncIssue) => hidesIssue(path, issue);
 
 	function dismissIssue(kind: SyncIssueKind) {
 		if (kind === 'worker_resumed') onDismissSyncResumed?.();
@@ -639,7 +639,7 @@
 			</div>
 		</header>
 
-		<SyncStatus variant="banners" {snapshot} {now} hide={hiddenIssues} {onSync} onDismiss={dismissIssue} />
+		<SyncStatus variant="banners" {snapshot} {now} hide={hideIssue} {onSync} onDismiss={dismissIssue} />
 
 		<main id="main-content" class="content" tabindex="-1">
 			{#if notifyContext && !uiStore.nextStepsShown}

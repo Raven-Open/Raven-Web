@@ -291,13 +291,14 @@
 
 	$effect(() => {
 		if (!pickDate || pickDate === handledPick) return;
+		if (!status) return;
 		if (!isValidIsoDate(pickDate)) {
 			handledPick = pickDate;
 			clearPickParam();
-			pickNote = "Couldn't find that FlexTime day.";
+			// The note shows only in the connected view; the sign-in card is already on screen otherwise.
+			if (status.connected && !status.needs_relogin) pickNote = "Couldn't find that FlexTime day.";
 			return;
 		}
-		if (!status) return;
 		if (!status.connected || status.needs_relogin) {
 			if (syncing) return;
 			handledPick = pickDate;

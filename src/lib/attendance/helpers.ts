@@ -263,58 +263,66 @@ export interface AttendanceMarkLabel {
 	title: string | undefined;
 }
 
-const ATTENDANCE_CODE_LABELS: Record<string, string> = {
-	t: 'Tardy',
-	tar: 'Tardy',
-	tdy: 'Tardy',
-	tl: 'Tardy',
-	te: 'Excused tardy',
-	tu: 'Unexcused tardy',
-	u: 'Unexcused',
-	ua: 'Unexcused',
-	uv: 'Unexcused',
+/** One StudentVUE legend entry: the portal's own word for an icon code. */
+export interface AttendanceLegendItem {
+	code: string;
+	label: string;
+}
+
+/**
+ * Raven's wording for the icon codes Synergy documents, used only when StudentVUE's legend
+ * has no word for a code. Anything else shows as sent. Keys are lower case.
+ */
+const SYNERGY_CODE_LABELS: Record<string, string> = {
+	unv: 'Unverified',
 	unx: 'Unexcused',
 	une: 'Unexcused',
-	unv: 'Unverified',
-	a: 'Absent',
-	abs: 'Absent',
-	e: 'Excused',
-	ex: 'Excused',
+	tdy: 'Excused tardy',
+	tar: 'Unexcused tardy',
 	exc: 'Excused',
-	ea: 'Excused',
 	act: 'School activity',
-	p: 'Present',
-	prs: 'Present',
-	ill: 'Illness',
-	med: 'Medical',
-	ft: 'Field trip',
-	tru: 'Truant',
-	sus: 'Suspended',
-	hol: 'Holiday',
+	hol: 'Not scheduled',
 	ne: 'Non-enrollment',
-	emg: 'Emergency',
-	emx: 'Emergency',
-	sup: 'Supplemental',
-	na: 'None'
+	emg: 'Emergency, approved',
+	emx: 'Emergency, unapproved',
+	sup: 'Supplemental'
 };
+
+/** StudentVUE's word for `code` from the response's legend; `undefined` when it has none. */
+export function legendLabelFor(
+	code: string,
+	legend: readonly AttendanceLegendItem[] | null | undefined
+): string | undefined {
+	const key = code.trim().toLowerCase();
+	if (!key || !Array.isArray(legend)) return undefined;
+	for (const item of legend) {
+		if (typeof item?.code !== 'string' || typeof item.label !== 'string') continue;
+		if (item.code.trim().toLowerCase() !== key) continue;
+		const label = item.label.trim();
+		if (label) return label;
+	}
+	return undefined;
+}
 
 /**
  * Formats a StudentVUE attendance code for display:
- * - Known short codes (e.g. `"T"`, `"TAR"`, `"UNX"`, `"EXC"`) expand to a readable word, with
- *   StudentVUE's raw code preserved in `title`.
- * - Descriptions or unrecognized strings render as-is with no redundant `title`.
+ * - StudentVUE's own legend word for the code comes first, with the raw code kept in `title`.
+ * - Without one, a documented Synergy code gets Raven's wording, also with the code in `title`.
+ * - Anything else shows as sent, with no redundant `title`.
  * - StudentVUE's `reason` description is always shown separately as-is when sent.
  */
-export function formatAttendanceMarkLabel(code: string, reason?: string | null): AttendanceMarkLabel {
+export function formatAttendanceMarkLabel(
+	code: string,
+	reason?: string | null,
+	legend?: readonly AttendanceLegendItem[] | null
+): AttendanceMarkLabel {
 	const raw = code.trim();
 	if (!raw) {
 		const r = (reason ?? '').trim();
 		return { label: r || 'Other', title: undefined };
 	}
-	const expanded = ATTENDANCE_CODE_LABELS[raw.toLowerCase()];
-	if (expanded) {
-		return { label: expanded, title: raw };
-	}
+	const word = legendLabelFor(raw, legend) ?? SYNERGY_CODE_LABELS[raw.toLowerCase()];
+	if (word && word !== raw) return { label: word, title: raw };
 	return { label: raw, title: undefined };
 }
 
@@ -323,7 +331,8 @@ export function formatAttendanceMarkLabel(code: string, reason?: string | null):
  * (e.g. `"Absent · all periods"`, `"Tardy · 2 periods"`).
  */
 export function summarizeAttendanceDay(
-	day: Pick<AttendanceDayGroup, 'codeCounts' | 'hasAllPeriods' | 'periodCount'>
+	day: Pick<AttendanceDayGroup, 'codeCounts' | 'hasAllPeriods' | 'periodCount'>,
+	legend?: readonly AttendanceLegendItem[] | null
 ): string {
 	const scope = day.hasAllPeriods
 		? 'all periods'
@@ -332,12 +341,12 @@ export function summarizeAttendanceDay(
 		return day.hasAllPeriods ? 'All periods' : scope;
 	}
 	if (day.codeCounts.length === 1) {
-		const mark = formatAttendanceMarkLabel(day.codeCounts[0].code).label;
+		const mark = formatAttendanceMarkLabel(day.codeCounts[0].code, null, legend).label;
 		return `${mark} · ${scope}`;
 	}
 	const marks = day.codeCounts
 		.map((c) => {
-			const mark = formatAttendanceMarkLabel(c.code).label;
+			const mark = formatAttendanceMarkLabel(c.code, null, legend).label;
 			return c.count > 1 ? `${mark} (${c.count})` : mark;
 		})
 		.join(', ');

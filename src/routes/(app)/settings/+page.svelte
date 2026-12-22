@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { version as appVersion } from '$app/environment';
 	import { goto } from '$app/navigation';
 	import { getMe, getSessions, resetNextSteps, revokeSession, type SessionInfo } from '$lib/api/auth';
@@ -39,8 +39,23 @@
 	let classroomChecked = $state(false);
 	let mingaStatus = $state<MingaStatus | null>(null);
 	let svInfo = $state<StudentVueCredentialInfo | null>(null);
-	let svChecked = $state(false);
 	let shortcutsOpen = $state(false);
+	let mingaChecked = $state(false);
+	let logoutEverywhereBtn = $state<HTMLButtonElement | null>(null);
+	let cancelLogoutEverywhereBtn = $state<HTMLButtonElement | null>(null);
+
+	/** The confirm replaces the trigger, so focus moves into it (Cancel, the safe choice) and back out. */
+	async function askLogOutEverywhere() {
+		confirmingAll = true;
+		await tick();
+		cancelLogoutEverywhereBtn?.focus();
+	}
+
+	async function cancelLogOutEverywhere() {
+		confirmingAll = false;
+		await tick();
+		logoutEverywhereBtn?.focus();
+	}
 
 	let blurError = $state<string | null>(null);
 
@@ -58,19 +73,11 @@
 	const isDev = $derived(authStore.user?.is_dev === true);
 	/** Connected, but Raven's script was updated and has to be redeployed. */
 	const classroomUpdate = $derived(classroom?.connected === true && classroom.needs_setup === true);
-	/** The saved login says whether StudentVUE is connected; until it loads, the synced data does. */
-	const svConnected = $derived<boolean | null>(
-		svInfo
-			? svInfo.connected
-			: studentVueStore.lastSyncedAt !== null ||
-				  authStore.user?.verified_via === 'studentvue' ||
-				  studentVueStore.courses.some((c) => c.source === 'sv')
-				? true
-				: null
+	const sv = $derived(studentVueState(studentVueStore.workerNeedsRelogin));
+	/** Which alerts the connections can send, for the Notifications hint; `null` until Minga's status is known. */
+	const alerts = $derived(
+		mingaChecked ? { grades: true, flextime: mingaStatus?.connected === true } : null
 	);
-	const sv = $derived(studentVueState(svConnected, studentVueStore.workerNeedsRelogin));
-	/** Which alerts the connections can send, for the Notifications hint. */
-	const alerts = $derived({ grades: sv.kind === 'connected' || sv.kind === 'paused', flextime: mingaStatus?.connected === true });
 	let devBusy = $state(false);
 	let devSummary = $state('');
 	let devOutput = $state('');
@@ -122,13 +129,12 @@
 		}
 	});
 
+	// Only for the account line under StudentVUE; a failed read just leaves the line out.
 	onMount(async () => {
 		try {
 			svInfo = await getStudentVueCredentials();
 		} catch {
 			svInfo = null;
-		} finally {
-			svChecked = true;
 		}
 	});
 
@@ -363,9 +369,6 @@
 									Couldn't check the connection
 								{/if}
 							</SettingsStatus>
-							{#if classroom?.connected && classroom.script_id_hint}
-								<p class="field-hint account">Script {classroom.script_id_hint}</p>
-							{/if}
 						</div>
 						{#if classroom?.connected}
 							<a href="/settings/classroom" data-sveltekit-preload-data="hover" class="btn btn-secondary btn-sm">
@@ -382,13 +385,18 @@
 						{/if}
 					</section>
 
-					<MingaSettings onStatus={(s) => (mingaStatus = s)} />
+					<MingaSettings
+						onStatus={(s) => {
+							mingaStatus = s;
+							mingaChecked = true;
+						}}
+					/>
 
 					<section id="studentvue" class="card row" aria-labelledby="studentvue-h">
 						<div class="row-text">
 							<h3 id="studentvue-h" class="type-subtitle">StudentVUE</h3>
-							<SettingsStatus warn={sv.warn}>{svConnected === null && !svChecked ? 'Checking…' : sv.label}</SettingsStatus>
-							{#if svInfo?.connected && svInfo.username}
+							<SettingsStatus warn={sv.warn}>{sv.label}</SettingsStatus>
+							{#if svInfo?.username}
 								<p class="field-hint account">{svInfo.username}</p>
 							{/if}
 						</div>
@@ -478,7 +486,13 @@
 									<button type="button" class="btn btn-danger" disabled={loggingOut} onclick={() => logOut(true)}>
 										{loggingOut ? 'Logging out…' : 'Log out everywhere'}
 									</button>
-									<button type="button" class="btn btn-secondary" disabled={loggingOut} onclick={() => (confirmingAll = false)}>
+									<button
+										type="button"
+										class="btn btn-secondary"
+										bind:this={cancelLogoutEverywhereBtn}
+										disabled={loggingOut}
+										onclick={cancelLogOutEverywhere}
+									>
 										Cancel
 									</button>
 								</div>
@@ -488,7 +502,13 @@
 								<button type="button" class="btn btn-secondary" disabled={loggingOut} onclick={() => logOut(false)}>
 									{loggingOut ? 'Logging out…' : 'Log out'}
 								</button>
-								<button type="button" class="btn btn-danger" disabled={loggingOut} onclick={() => (confirmingAll = true)}>
+								<button
+									type="button"
+									class="btn btn-danger"
+									bind:this={logoutEverywhereBtn}
+									disabled={loggingOut}
+									onclick={askLogOutEverywhere}
+								>
 									Log out everywhere
 								</button>
 							</div>

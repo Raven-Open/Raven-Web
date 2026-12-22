@@ -37,7 +37,6 @@
 	const initialData = getCachedAttendanceForTerm(initialCache, null);
 
 	let data = $state<AttendanceResponse | null>(initialData);
-	let cachedAt = $state<number | null>(initialData ? (initialCache?.cachedAt ?? null) : null);
 	let loading = $state(initialData === null);
 	let refreshing = $state(false);
 	let loadError = $state<string | null>(null);
@@ -45,8 +44,6 @@
 	let openDays = $state<Record<string, boolean>>({});
 	let hydratedForUser = '';
 	let token = 0;
-
-	const syncedIso = $derived(cachedAt !== null ? new Date(cachedAt).toISOString() : null);
 
 	async function load(term: string | null) {
 		const mine = ++token;
@@ -56,7 +53,6 @@
 			if (cachedForTerm.active_term !== data?.active_term) openDays = {};
 			data = cachedForTerm;
 			termChoice = cachedForTerm.active_term;
-			cachedAt = cache?.cachedAt ?? cachedAt;
 		}
 		const hasShown = data !== null && (term === null || cachedForTerm !== null);
 		if (hasShown) refreshing = true;
@@ -66,15 +62,10 @@
 			const res = await getAttendance(term);
 			if (mine !== token) return;
 			if (res.active_term !== data?.active_term) openDays = {};
-			const now = Date.now();
 			data = res;
 			termChoice = res.active_term;
-			cachedAt = now;
 			if (userId) {
-				writeAttendanceCache(userId, persistent, res, {
-					isDefaultTerm: term === null,
-					now
-				});
+				writeAttendanceCache(userId, persistent, res, { isDefaultTerm: term === null });
 			}
 		} catch (err) {
 			if (mine !== token) return;
@@ -121,16 +112,16 @@
 		if (cached) {
 			data = cached;
 			termChoice = cached.active_term;
-			cachedAt = cache?.cachedAt ?? null;
 			loading = false;
 		}
 		void load(null);
 	});
 
 	$effect(() => {
+		// No `syncedAt`: reading the vault says nothing about when StudentVUE last synced, so the
+		// footer keeps the shared StudentVUE sync age and per-source tooltip.
 		uiStore.pageFooter = {
 			note: '',
-			syncedAt: syncedIso,
 			syncing: refreshing || loading || studentVueStore.syncing,
 			onSync: () => void handleSync()
 		};
@@ -155,6 +146,7 @@
 				(data.summary.days_present ?? 0) > 0)
 	);
 
+	const legend = $derived(data?.legend ?? []);
 	const dayGroups = $derived(data ? groupAttendanceByDay(data.records) : []);
 	const tardyBreakdown = $derived(data ? summarizeTardyBreakdown(data.records) : { excused: 0, unexcused: 0 });
 	const byClassRows = $derived(
@@ -272,7 +264,7 @@
 									>
 										<span class="day-date tabular-nums">{formatDate(day.date, true)}</span>
 										<span class="day-count type-label-md muted">
-											{summarizeAttendanceDay(day)}
+											{summarizeAttendanceDay(day, legend)}
 										</span>
 										<span class="day-chevron-slot" aria-hidden="true">
 											<svg class="day-chevron" class:open={expanded} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false">
@@ -284,7 +276,7 @@
 										<ul class="day-records">
 											{#each day.records as r (r.id)}
 												{@const kind = classifyAttendanceMark(r.code, r.reason)}
-												{@const mark = formatAttendanceMarkLabel(r.code, r.reason)}
+												{@const mark = formatAttendanceMarkLabel(r.code, r.reason, legend)}
 												<li class="day-record">
 													<div class="record-info">
 														<span class="record-course">
@@ -317,7 +309,7 @@
 							{:else}
 								{@const r = day.records[0]}
 								{@const kind = classifyAttendanceMark(r.code, r.reason)}
-								{@const mark = formatAttendanceMarkLabel(r.code, r.reason)}
+								{@const mark = formatAttendanceMarkLabel(r.code, r.reason, legend)}
 								<li class="day record">
 									<div class="record-body">
 										<span class="record-date tabular-nums">{formatDate(r.date, true)}</span>

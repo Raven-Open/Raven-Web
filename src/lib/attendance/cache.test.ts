@@ -143,4 +143,20 @@ describe('attendance cache', () => {
 		assert.equal(s.session!.getItem(attendanceCacheKey('u2')), null);
 		assert.equal(s.local!.getItem('unrelated-key'), 'keep');
 	});
+
+	test('the legend is cached with the response; an old copy without one still reads', () => {
+		const s = stores();
+		const withLegend: AttendanceResponse = {
+			...response('Semester 1'),
+			legend: [{ code: 'EXC', label: 'Excused' }]
+		};
+		writeAttendanceCache('u1', true, withLegend, { storages: s, now: 1000 });
+		const back = getCachedAttendanceForTerm(readAttendanceCache('u1', true, s, 2000), 'Semester 1');
+		assert.deepEqual(back?.legend, [{ code: 'EXC', label: 'Excused' }]);
+
+		writeAttendanceCache('u2', true, response('Semester 1'), { storages: s, now: 1000 });
+		const old = getCachedAttendanceForTerm(readAttendanceCache('u2', true, s, 2000), 'Semester 1');
+		assert.ok(old);
+		assert.equal(old.legend, undefined);
+	});
 });

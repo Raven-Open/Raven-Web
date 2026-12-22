@@ -5,6 +5,7 @@ import {
 	buildUnverifiedWatchList,
 	classifyAttendanceMark,
 	formatAttendanceMarkLabel,
+	legendLabelFor,
 	groupAttendanceByDay,
 	isAllPeriodsRecord,
 	summarizeAttendanceDay,
@@ -161,27 +162,24 @@ test('summarizeTardyBreakdown separates excused and unexcused tardies', () => {
 	assert.deepEqual(counts, { excused: 2, unexcused: 2 });
 });
 
-test('formatAttendanceMarkLabel expands known abbreviations with title and preserves descriptions as-is', () => {
-	assert.deepEqual(formatAttendanceMarkLabel('T'), { label: 'Tardy', title: 'T' });
-	assert.deepEqual(formatAttendanceMarkLabel('TAR', 'Late'), { label: 'Tardy', title: 'TAR' });
-	assert.deepEqual(formatAttendanceMarkLabel('TDY'), { label: 'Tardy', title: 'TDY' });
-	assert.deepEqual(formatAttendanceMarkLabel('TE'), { label: 'Excused tardy', title: 'TE' });
-	assert.deepEqual(formatAttendanceMarkLabel('TU'), { label: 'Unexcused tardy', title: 'TU' });
+test('formatAttendanceMarkLabel: fallback wording only for documented Synergy codes', () => {
+	assert.deepEqual(formatAttendanceMarkLabel('TDY'), { label: 'Excused tardy', title: 'TDY' });
+	assert.deepEqual(formatAttendanceMarkLabel('TAR', 'Late'), { label: 'Unexcused tardy', title: 'TAR' });
 	assert.deepEqual(formatAttendanceMarkLabel('UNX'), { label: 'Unexcused', title: 'UNX' });
-	assert.deepEqual(formatAttendanceMarkLabel('UNE'), { label: 'Unexcused', title: 'UNE' });
+	assert.deepEqual(formatAttendanceMarkLabel('une'), { label: 'Unexcused', title: 'une' });
 	assert.deepEqual(formatAttendanceMarkLabel('UNV'), { label: 'Unverified', title: 'UNV' });
 	assert.deepEqual(formatAttendanceMarkLabel('EXC'), { label: 'Excused', title: 'EXC' });
-	assert.deepEqual(formatAttendanceMarkLabel('A'), { label: 'Absent', title: 'A' });
 	assert.deepEqual(formatAttendanceMarkLabel('ACT'), { label: 'School activity', title: 'ACT' });
-	assert.deepEqual(formatAttendanceMarkLabel('P'), { label: 'Present', title: 'P' });
+	assert.deepEqual(formatAttendanceMarkLabel('HOL'), { label: 'Not scheduled', title: 'HOL' });
+
+	// Guessed codes are gone: they show as sent.
+	for (const guess of ['T', 'TE', 'TU', 'A', 'E', 'U', 'P', 'NA', 'ILL', 'MED', 'TRU']) {
+		assert.deepEqual(formatAttendanceMarkLabel(guess), { label: guess, title: undefined }, guess);
+	}
 
 	// Descriptions from StudentVUE render verbatim with no redundant title.
 	assert.deepEqual(formatAttendanceMarkLabel('Unexcused Absence'), {
 		label: 'Unexcused Absence',
-		title: undefined
-	});
-	assert.deepEqual(formatAttendanceMarkLabel('Field Trip'), {
-		label: 'Field Trip',
 		title: undefined
 	});
 	assert.deepEqual(formatAttendanceMarkLabel('', 'Medical appointment'), {
@@ -191,14 +189,43 @@ test('formatAttendanceMarkLabel expands known abbreviations with title and prese
 	assert.deepEqual(formatAttendanceMarkLabel(''), { label: 'Other', title: undefined });
 });
 
+test("formatAttendanceMarkLabel: StudentVUE's legend word wins over Raven's table", () => {
+	const legend = [
+		{ code: 'EXC', label: 'Excused Absence' },
+		{ code: 'ZZ', label: ' Band trip ' },
+		{ code: 'ACT', label: '' }
+	];
+	// The legend beats the fallback table for the same code, matched without case or spaces.
+	assert.deepEqual(formatAttendanceMarkLabel('EXC', null, legend), { label: 'Excused Absence', title: 'EXC' });
+	assert.deepEqual(formatAttendanceMarkLabel(' exc ', null, legend), { label: 'Excused Absence', title: 'exc' });
+	// A code only the legend knows.
+	assert.deepEqual(formatAttendanceMarkLabel('ZZ', null, legend), { label: 'Band trip', title: 'ZZ' });
+	// An empty legend label falls back to Raven's table; an unknown code shows as sent.
+	assert.deepEqual(formatAttendanceMarkLabel('ACT', null, legend), { label: 'School activity', title: 'ACT' });
+	assert.deepEqual(formatAttendanceMarkLabel('QQ', null, legend), { label: 'QQ', title: undefined });
+	// A legend that says the code itself adds no title.
+	assert.deepEqual(formatAttendanceMarkLabel('QQ', null, [{ code: 'QQ', label: 'QQ' }]), {
+		label: 'QQ',
+		title: undefined
+	});
+});
+
+test('legendLabelFor tolerates a missing or malformed legend', () => {
+	assert.equal(legendLabelFor('EXC', undefined), undefined);
+	assert.equal(legendLabelFor('EXC', null), undefined);
+	assert.equal(legendLabelFor('EXC', 'nope' as never), undefined);
+	assert.equal(legendLabelFor('', [{ code: '', label: 'x' }]), undefined);
+	assert.equal(legendLabelFor('EXC', [null, { code: 5, label: 'x' }, { code: 'EXC', label: 'Excused' }] as never), 'Excused');
+});
+
 test('summarizeAttendanceDay shows marks on collapsed day rows', () => {
 	assert.equal(
 		summarizeAttendanceDay({
-			codeCounts: [{ code: 'A', count: 1 }],
+			codeCounts: [{ code: 'UNX', count: 1 }],
 			hasAllPeriods: true,
 			periodCount: 0
 		}),
-		'Absent · all periods'
+		'Unexcused · all periods'
 	);
 	assert.equal(
 		summarizeAttendanceDay({
@@ -217,7 +244,7 @@ test('summarizeAttendanceDay shows marks on collapsed day rows', () => {
 			hasAllPeriods: false,
 			periodCount: 3
 		}),
-		'Unexcused (2), Tardy · 3 periods'
+		'Unexcused (2), Unexcused tardy · 3 periods'
 	);
 	assert.equal(
 		summarizeAttendanceDay({
@@ -234,5 +261,15 @@ test('summarizeAttendanceDay shows marks on collapsed day rows', () => {
 			periodCount: 0
 		}),
 		'All periods'
+	);
+});
+
+test("summarizeAttendanceDay uses StudentVUE's legend words", () => {
+	assert.equal(
+		summarizeAttendanceDay(
+			{ codeCounts: [{ code: 'EXC', count: 1 }], hasAllPeriods: true, periodCount: 0 },
+			[{ code: 'EXC', label: 'Excused Absence' }]
+		),
+		'Excused Absence · all periods'
 	);
 });

@@ -21,9 +21,7 @@
 	let loadError = $state<string | null>(null);
 	let loadDetail = $state<string | null>(null);
 	let connectedAs = $state<string | null>(null);
-	/** `null` until the saved login has been read. */
-	let connected = $state<boolean | null>(null);
-	const conn = $derived(studentVueState(connected, studentVueStore.workerNeedsRelogin));
+	const conn = $derived(studentVueState(studentVueStore.workerNeedsRelogin));
 
 	const isDev = $derived(authStore.user?.is_dev === true);
 	const showDev = $derived(isDev && !uiStore.hideDevButtons);
@@ -48,7 +46,6 @@
 			}
 			const [info] = await Promise.all([getStudentVueCredentials(), studentVueStore.refresh()]);
 			connectedAs = info.username;
-			connected = info.connected;
 			if (!username) username = info.username ?? '';
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
@@ -89,7 +86,6 @@
 					skip_verify: skipVerify
 				});
 				if (saved.username) connectedAs = saved.username;
-				connected = true;
 				notice = skipped
 					? `StudentVUE login saved without a portal check (${elapsed(started)} ms).`
 					: `StudentVUE login updated (${elapsed(started)} ms). Background sync is resuming.`;
