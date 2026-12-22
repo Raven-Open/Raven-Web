@@ -24,20 +24,23 @@ afterEach(() => {
 });
 
 describe('apiRequest and the web release window', () => {
-	it('sends X-Raven-Release with this build\'s release on every call', async () => {
+	it('sends this build\'s release in the Accept header on every call', async () => {
 		setCurrentVersion('r7-0123456789ab-20261221-1449-u3');
 		stubFetch(200, { ok: true });
 		await apiRequest('/api/v1/today');
 		await apiRequest('/api/v1/today/not-a-test', { method: 'POST', body: {} });
 		assert.equal(sent.length, 2);
-		for (const call of sent) assert.equal(call.headers['X-Raven-Release'], '7');
+		for (const call of sent) {
+			assert.equal(call.headers['Accept'], 'application/json; raven-release=7');
+			assert.equal(call.headers['X-Raven-Release'], undefined);
+		}
 	});
 
 	it('a build from before releases sends release 0', async () => {
 		setCurrentVersion('0123456789ab-20261220-2131-p2');
 		stubFetch(200, {});
 		await apiRequest('/api/v1/today');
-		assert.equal(sent[0].headers['X-Raven-Release'], '0');
+		assert.equal(sent[0].headers['Accept'], 'application/json; raven-release=0');
 	});
 
 	it('treats 426 client_too_old as a forced update and still throws the ApiError', async () => {

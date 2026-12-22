@@ -11,8 +11,14 @@
 /** How many releases behind a build may be before the update is forced. */
 export const RELEASE_WINDOW = 3;
 
-/** The request header that tells the server which web release is calling. */
-export const RELEASE_HEADER = 'X-Raven-Release';
+/**
+ * The `Accept` header value that tells the server which web release is calling:
+ * `application/json; raven-release=<n>`. `Accept` is CORS-safelisted, so the cross-origin
+ * request needs no preflight, and a server that doesn't know the parameter ignores it.
+ */
+export function acceptWithRelease(release: number | null): string {
+	return release === null ? 'application/json' : `application/json; raven-release=${release}`;
+}
 
 /** The leading `r<number>` of a build version. Builds from before releases existed have none: 0. */
 export function parseRelease(version: string | null | undefined): number {

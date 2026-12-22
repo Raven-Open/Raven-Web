@@ -19,7 +19,7 @@
 
 	let { children } = $props();
 
-	// Before any child runs, so every API call carries `X-Raven-Release`.
+	// Before any child runs, so every API call carries its release in `Accept`.
 	setCurrentVersion(version);
 
 	let updater: ReturnType<typeof startPwaAutoUpdater> | null = null;

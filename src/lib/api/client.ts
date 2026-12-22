@@ -1,5 +1,5 @@
 import {
-	RELEASE_HEADER,
+	acceptWithRelease,
 	getCurrentRelease,
 	isClientTooOld,
 	requestForcedUpdate
@@ -53,11 +53,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 	const url = `${getApiBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
 
 	const headers: Record<string, string> = {
-		Accept: 'application/json'
+		Accept: acceptWithRelease(getCurrentRelease())
 	};
-
-	const release = getCurrentRelease();
-	if (release !== null) headers[RELEASE_HEADER] = String(release);
 
 	let serializedBody: string | undefined;
 	if (body !== undefined) {
