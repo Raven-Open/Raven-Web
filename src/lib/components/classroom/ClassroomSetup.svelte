@@ -17,6 +17,7 @@
 	import { ApiError } from '$lib/api/client';
 	import { getStudentVueCredentials } from '$lib/api/studentvue';
 	import { bankedSteps } from '$lib/onboarding/helpers';
+	import { screenshot, type ScreenshotName } from '$lib/onboarding/screenshots';
 	import { errorMessage, redirectIfUnauthorized, userError } from '$lib/auth/guard';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
@@ -25,23 +26,13 @@
 	import ClassroomSetupCard from './ClassroomSetupCard.svelte';
 
 	/**
-	 * `onboarding` is the setup right after signup; otherwise it's the Settings page.
-	 * `restart` (a dev tool) walks through it again even when already connected, without
-	 * disconnecting anything.
+	 * Opened from Next steps, a contextual prompt or Settings. `restart` (a dev tool) walks
+	 * through it again even when already connected, without disconnecting anything.
 	 */
-	let {
-		onboarding = false,
-		restart = false,
-		redeploy = false
-	}: { onboarding?: boolean; restart?: boolean; redeploy?: boolean } = $props();
+	let { restart = false, redeploy = false }: { restart?: boolean; redeploy?: boolean } = $props();
 	let restarting = $state(untrack(() => restart));
 
-	/** Onboarding goes on to Minga; from Settings the same page leads back to Settings. */
-	const later = $derived(
-		onboarding
-			? { href: '/onboarding/minga', label: 'Skip for now' }
-			: { href: '/settings', label: 'Back to settings' }
-	);
+	const later = { href: '/settings', label: 'Back to settings' };
 
 	type Step = 1 | 2 | 3;
 
@@ -100,12 +91,7 @@
 	const connected = $derived(status?.connected === true && !needsSetup && !restarting);
 	const current = $derived(steps[step - 1]);
 	/** The full setup page hands an out-of-date connection over to the redeploy page. */
-	const handingOff = $derived(needsSetup && !redeploy && !onboarding);
-
-	// Onboarding ends by pairing the classes just imported.
-	$effect(() => {
-		if (onboarding && connected) uiStore.pairNext = true;
-	});
+	const handingOff = $derived(needsSetup && !redeploy);
 
 	/**
 	 * Whether StudentVUE is connected, for the ahead-start rows on top of the rail (#47): the
@@ -185,7 +171,7 @@
 				await goto('/settings/classroom', { replaceState: true });
 				return;
 			}
-			if (!redeploy && !onboarding && status?.needs_setup) {
+			if (!redeploy && status?.needs_setup) {
 				await goto('/settings/classroom/redeploy', { replaceState: true });
 				return;
 			}
@@ -287,6 +273,8 @@
 			}
 			connectedCount = res.courses_count;
 			restarting = false;
+			// Setup ends by pairing the classes just imported: the modal opens on the next app page.
+			if (!redeploy) uiStore.pairNext = true;
 			status = {
 				connected: true,
 				service_account_email: status?.service_account_email ?? null,
@@ -345,6 +333,7 @@
 		try {
 			await disconnectClassroom();
 			classroomStore.disconnected();
+			uiStore.pairNext = false;
 			confirmingDisconnect = false;
 			connectedCount = null;
 			refreshError = null;
@@ -496,9 +485,13 @@
 	}
 </script>
 
-{#snippet shot(src: string, alt: string, marks: { n: number; left: number; top: number }[] = [])}
+{#snippet shot(src: ScreenshotName, alt: string, marks: { n: number; left: number; top: number }[] = [])}
+	{@const image = screenshot(`classroom/${src}`)}
 	<figure class="shot">
-		<img src={`/classroom/${src}`} {alt} loading="lazy" decoding="async" />
+		<picture>
+			<source type="image/webp" srcset={image.webp} />
+			<img src={image.src} {alt} width={image.width} height={image.height} loading="lazy" decoding="async" />
+		</picture>
 		{#each marks as m (m.n)}
 			<span class="mark tabular-nums" style:left={`${m.left}%`} style:top={`${m.top}%`} aria-hidden="true">{m.n}</span>
 		{/each}
@@ -523,7 +516,7 @@
 		</li>
 		<li>
 			<p class="type-body">Pick <code class="type-mono">grantPermissions</code> in the toolbar and click <strong>Run</strong>.</p>
-			{@render shot('grant-permissions.png', 'Apps Script toolbar with grantPermissions selected and Run button', [
+			{@render shot('grant-permissions', 'Apps Script toolbar with grantPermissions selected and Run button', [
 				{ n: 1, left: 74.5, top: 26.5 },
 				{ n: 2, left: 50.2, top: 26.5 }
 			])}
@@ -628,9 +621,6 @@
 				<div class="actions">
 					<a href={later.href} class="btn btn-primary">{later.label}</a>
 				</div>
-				{#if onboarding}
-					<p class="field-hint">You can connect it any time from Settings.</p>
-				{/if}
 			</section>
 		{/if}
 
@@ -678,8 +668,7 @@
 				</ol>
 				{#if !redeploy}
 					<p class="field-hint">
-						About five minutes, once. Raven only reads Classroom; it never turns work in for you.{#if onboarding}
-							You can also do this later from Settings.{/if}
+						About five minutes, once. Raven only reads Classroom; it never turns work in for you.
 					</p>
 				{/if}
 			</aside>
@@ -713,13 +702,13 @@
 							<p class="field-hint">Script <span class="type-mono">{status.script_id_hint}</span></p>
 						{/if}
 						<div class="actions">
-							<a href={onboarding ? '/onboarding/minga' : redeploy ? '/settings' : '/classes'} class="btn btn-primary">
-								{onboarding ? 'Continue' : redeploy ? 'Back to settings' : 'Go to your classes'}
+							<a href={redeploy ? '/settings' : '/classes'} class="btn btn-primary">
+								{redeploy ? 'Back to settings' : 'Go to your classes'}
 							</a>
 							<button type="button" class="btn btn-secondary" onclick={refreshCourses} disabled={refreshing}>
 								{refreshing ? 'Refreshing…' : 'Refresh classes'}
 							</button>
-							{#if !confirmingDisconnect && !onboarding && !redeploy}
+							{#if !confirmingDisconnect && !redeploy}
 								<button type="button" id="disconnect-open" class="btn btn-danger" onclick={askDisconnect}>
 									Disconnect
 								</button>
@@ -811,7 +800,7 @@
 									</a>
 									<p class="field-hint">Creates a blank script in your Google account.</p>
 									<p class="field-hint">Keep this tab open and come back here after each step.</p>
-									{@render shot('blank-editor.png', 'Google Apps Script blank editor with Share icon at top right', [
+									{@render shot('blank-editor', 'Google Apps Script blank editor with Share icon at top right', [
 										{ n: 1, left: 84.3, top: 13.5 }
 									])}
 								</li>
@@ -835,11 +824,11 @@
 											whoever runs Raven to finish setup, then come back.
 										</div>
 									{/if}
-									{@render shot('share-dialog.png', 'Google Apps Script share dialog with service account address entered', [
+									{@render shot('share-dialog', 'Google Apps Script share dialog with service account address entered', [
 										{ n: 1, left: 88, top: 26 }
 									])}
 									<p class="field-hint">If your school warns the address is external, click <strong>Share anyway</strong>.</p>
-									{@render shot('share-anyway.png', 'External sharing warning dialog with Share anyway button', [
+									{@render shot('share-anyway', 'External sharing warning dialog with Share anyway button', [
 										{ n: 1, left: 83, top: 88 }
 									])}
 								</li>
@@ -942,7 +931,7 @@
 									<p class="type-body">
 										Click <strong>Deploy → New deployment → Deploy</strong>. The settings are already filled in.
 									</p>
-									{@render shot('deploy-dialog.png', 'New deployment dialog with Deploy button highlighted', [
+									{@render shot('deploy-dialog', 'New deployment dialog with Deploy button highlighted', [
 										{ n: 1, left: 91.7, top: 94.5 }
 									])}
 								</li>
@@ -950,11 +939,11 @@
 									<p class="type-body">
 										Click <strong>Authorize access</strong>, tick <strong>Select all</strong> and click <strong>Continue</strong>.
 									</p>
-									{@render shot('authorize.png', 'Authorize access dialog and Select all checkbox', [
+									{@render shot('authorize', 'Authorize access dialog and Select all checkbox', [
 										{ n: 1, left: 24, top: 22.5 },
 										{ n: 2, left: 54, top: 60.5 }
 									])}
-									{@render shot('consent-continue.png', 'Google consent screen with Continue button', [
+									{@render shot('consent-continue', 'Google consent screen with Continue button', [
 										{ n: 1, left: 73, top: 92 }
 									])}
 								</li>
@@ -962,7 +951,7 @@
 									<p class="type-body">
 										When Google shows <strong>Deployment successfully created</strong>, click <strong>Done</strong>.
 									</p>
-									{@render shot('deployed.png', 'Deployment successfully created dialog')}
+									{@render shot('deployed', 'Deployment successfully created dialog')}
 								</li>
 							</ol>
 						</div>

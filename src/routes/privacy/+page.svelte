@@ -1,5 +1,12 @@
 <script lang="ts">
+	import { readLastUser } from '$lib/auth/lastUser';
 	import AuthShell from '$lib/components/AuthShell.svelte';
+	import { privacyHeaderLink } from '$lib/onboarding/helpers';
+	import { authStore } from '$lib/stores/auth.svelte';
+
+	// The device hint is enough: this public page never asks the server who is reading it.
+	const signedInHere = readLastUser() !== null;
+	const headerLink = $derived(privacyHeaderLink(authStore.user !== null || signedInHere));
 
 	const SECTIONS = [
 		{ id: 'what-raven-collects', label: 'What Raven collects' },
@@ -62,7 +69,7 @@
 
 <AuthShell maxWidth="wide" alignTop={true}>
 	{#snippet headerRight()}
-		<a href="/login" class="btn btn-secondary btn-sm">Log in</a>
+		<a href={headerLink.href} class="btn btn-secondary btn-sm">{headerLink.label}</a>
 	{/snippet}
 
 	<div class="privacy-page">
@@ -358,6 +365,12 @@
 
 	.toc-mobile[open] .toc-chevron {
 		transform: rotate(180deg);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.toc-chevron {
+			transition: none;
+		}
 	}
 
 	.toc-nav-mobile {

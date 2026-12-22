@@ -85,7 +85,7 @@ class UiStore {
 	/** The width the student dragged the sidebar to; `null` sizes it to the window. */
 	sidebarWidth = $state<number | null>(readWidth());
 	pairOpen = $state(false);
-	/** Opens the pair modal on the next app page: set once Classroom is connected in onboarding. */
+	/** Opens the pair modal on the next app page: set once Classroom setup connects. */
 	pairNext = $state(false);
 	/** True while the Next steps card is on screen, so the soft notification prompt doesn't ask a second time. */
 	nextStepsShown = $state(false);

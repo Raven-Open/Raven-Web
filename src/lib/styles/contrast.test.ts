@@ -149,7 +149,11 @@ const MUTED_TEXT_PAIRS: ReadonlyArray<[string, string]> = [
 const UI_OUTLINE_PAIRS: ReadonlyArray<[string, string]> = [
 	['--color-outline', '--color-background'],
 	['--color-outline', '--color-card'],
-	['--color-outline', '--color-surface-container-low']
+	['--color-outline', '--color-surface-container-low'],
+	['--color-warn', '--color-background'],
+	['--color-warn', '--color-card'],
+	['--color-warn', '--color-popover'],
+	['--color-warn', '--color-surface-container-low']
 ];
 
 describe('tokens.css contrast and theme invariants', () => {

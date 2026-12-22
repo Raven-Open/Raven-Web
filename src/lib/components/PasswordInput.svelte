@@ -10,6 +10,11 @@
 		label,
 		invalid = false,
 		describedby,
+		name,
+		onblur,
+		lockIcon = false,
+		toggleName = 'password',
+		ignoreManagers = false,
 		input = $bindable<HTMLInputElement | null>(null)
 	}: {
 		value?: string;
@@ -22,15 +27,37 @@
 		label?: string;
 		invalid?: boolean;
 		describedby?: string;
+		name?: string;
+		onblur?: () => void;
+		/** A lock inside the left edge, as on the sign-in and sign-up forms. */
+		lockIcon?: boolean;
+		/** What the eye button says it shows or hides, e.g. "StudentVUE password". */
+		toggleName?: string;
+		/** Asks password managers to leave a field for another site's login alone. */
+		ignoreManagers?: boolean;
 		input?: HTMLInputElement | null;
 	} = $props();
 
 	let shown = $state(false);
 </script>
 
-<div class="pw-wrap">
+<div class={lockIcon ? 'input-icon-wrap' : 'pw-wrap'}>
+	{#if lockIcon}
+		<span class="input-icon" aria-hidden="true">
+			<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+				<rect x="4" y="11" width="16" height="10" rx="2" />
+				<path d="M8 11V7a4 4 0 0 1 8 0v4" />
+			</svg>
+		</span>
+	{/if}
 	<input
 		{id}
+		{name}
+		{onblur}
+		data-1p-ignore={ignoreManagers ? true : undefined}
+		data-lpignore={ignoreManagers ? 'true' : undefined}
+		data-bwignore={ignoreManagers ? true : undefined}
+		data-form-type={ignoreManagers ? 'other' : undefined}
 		bind:this={input}
 		type={shown ? 'text' : 'password'}
 		class="input password-input"
@@ -47,7 +74,7 @@
 		type="button"
 		class="icon-end-btn"
 		aria-pressed={shown}
-		aria-label={shown ? 'Hide password' : 'Show password'}
+		aria-label={`${shown ? 'Hide' : 'Show'} ${toggleName}`}
 		onclick={() => (shown = !shown)}
 	>
 		{#if shown}

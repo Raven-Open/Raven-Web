@@ -5,13 +5,16 @@
 		helpBack,
 		PLEASANTON_PASSWORD_HELP_URL
 	} from '$lib/onboarding/helpers';
+	import { screenshot } from '$lib/onboarding/screenshots';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import '$lib/styles/app.css';
 
 	const from = $derived(page.url.searchParams.get('from'));
 	const back = $derived(helpBack('studentvue', from));
 	const beforeSignup = $derived(from !== 'settings');
-	const primaryLabel = $derived(from === 'onboarding' ? 'Continue to StudentVUE' : 'Continue to sign up');
+	const continueLabel = $derived(from === 'onboarding' ? 'Continue to StudentVUE' : 'Continue to sign up');
+
+	const moreOptions = screenshot('help/studentvue-more-options');
 
 	let pasted = $state('');
 	let pasteError = $state<string | null>(null);
@@ -33,8 +36,11 @@
 </svelte:head>
 
 <AuthShell maxWidth="medium">
+	<!-- Before signup the way back is "Continue to…" at the end, so the header doesn't repeat it. -->
 	{#snippet headerRight()}
-		<a href={back.href} class="link back">{back.label}</a>
+		{#if !beforeSignup}
+			<a href={back.href} class="link back">{back.label}</a>
+		{/if}
 	{/snippet}
 
 	<section class="card panel" aria-labelledby="svp-h">
@@ -68,13 +74,16 @@
 					<li><span class="n tabular-nums" aria-hidden="true">2</span><span>Open <strong>More Options</strong>.</span></li>
 					<li><span class="n tabular-nums" aria-hidden="true">3</span><span>Click <strong>Forgot Password</strong>. It doesn’t matter if you never had one.</span></li>
 				</ol>
-				<img
-					src="/help/studentvue-more-options.png"
-					alt="StudentVUE login page with More Options open, showing the Forgot Password link"
-					width="961"
-					height="1242"
-					loading="lazy"
-				/>
+				<picture>
+					<source type="image/webp" srcset={moreOptions.webp} />
+					<img
+						src={moreOptions.src}
+						alt="StudentVUE login page with More Options open, showing the Forgot Password link"
+						width={moreOptions.width}
+						height={moreOptions.height}
+						loading="lazy"
+					/>
+				</picture>
 			</div>
 		</section>
 
@@ -110,7 +119,7 @@
 
 		{#if beforeSignup}
 			<footer class="foot">
-				<a href={back.href} class="btn btn-primary">{primaryLabel}</a>
+				<a href={back.href} class="btn btn-secondary">{continueLabel}</a>
 			</footer>
 		{/if}
 	</section>
@@ -215,6 +224,7 @@
 	}
 
 	img {
+		display: block;
 		width: 100%;
 		height: auto;
 		border: 1px solid var(--color-outline-variant);

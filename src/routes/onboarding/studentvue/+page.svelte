@@ -7,10 +7,8 @@
 	import { requireStudent } from '$lib/onboarding/session';
 	import { leaveIfOnboarded, restarting } from '$lib/onboarding/guard';
 	import { finishIfConnected } from '$lib/onboarding/resume';
-	import { stepLabel } from '$lib/onboarding/helpers';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import AuthShell from '$lib/components/AuthShell.svelte';
-	import OnboardingSteps from '$lib/components/onboarding/OnboardingSteps.svelte';
 	import '$lib/styles/app.css';
 
 	let loading = $state(true);
@@ -35,7 +33,7 @@
 			]);
 			info = credentials;
 			// Nothing else is mandatory: with StudentVUE connected the student goes to their grades.
-			// Only a dev `?restart` stays to walk the optional steps.
+			// Only a dev `?restart` stays to show this page.
 			if (!restarting()) {
 				const next = await finishIfConnected(credentials.connected);
 				if (next) {
@@ -61,9 +59,7 @@
 	<title>StudentVUE — Raven</title>
 </svelte:head>
 
-<AuthShell maxWidth="wide" footer="StudentVUE" footerStep={stepLabel('studentvue')}>
-	<OnboardingSteps current="studentvue" studentvueConnected={info?.connected === true} />
-
+<AuthShell maxWidth="wide" footer="StudentVUE">
 	<h1 class="sr-only">StudentVUE</h1>
 
 	{#if loading}
@@ -120,7 +116,7 @@
 							<dd class="tabular-nums count">{classCount}</dd>
 						</div>
 					</dl>
-					<a href="/onboarding/classroom" class="btn btn-primary">Continue</a>
+					<a href="/classes" class="btn btn-primary">Continue</a>
 				{:else}
 					<div class="actions">
 						<button type="button" class="btn btn-primary" onclick={load}>Check again</button>

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import GradeValue from '$lib/components/GradeValue.svelte';
+	import Modal from '$lib/components/Modal.svelte';
 	import { formatDate, formatPercent } from '$lib/format';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { resolveClassColorVar } from '$lib/styles/classColors';
@@ -43,12 +43,10 @@
 		revealAll?: boolean;
 	} = $props();
 
-	const uid = $props.id();
 	const W = 900;
 	const H = 360;
 	const PAD = { l: 52, r: 20, t: 16, b: 28 };
 
-	let dialog = $state<HTMLDialogElement | null>(null);
 	let svgEl = $state<SVGSVGElement | null>(null);
 	let categoryId = $state('all');
 	let selected = $state<number | null>(null);
@@ -191,45 +189,15 @@
 	function close() {
 		open = false;
 	}
-
-	onMount(() => {
-		const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-		dialog?.showModal();
-		return () => {
-			dialog?.close();
-			if (opener?.isConnected) opener.focus();
-		};
-	});
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Escape is the keyboard way out) -->
-<dialog
-	bind:this={dialog}
-	class="trend-modal"
-	aria-labelledby={`${uid}-title`}
-	onclick={(e) => {
-		if (e.target === dialog) close();
-	}}
-	oncancel={(e) => {
-		e.preventDefault();
-		close();
-	}}
-	style:--accent={accent}
+<Modal
+	title={`${series.uncertain ? 'Grade trend (Estimate)' : 'Grade trend'} · ${className}`}
+	width="xl"
+	onClose={close}
 >
-	<div class="box">
-		<header class="head">
-			<h2 id={`${uid}-title`} class="type-title">
-				{series.uncertain ? 'Grade trend (Estimate)' : 'Grade trend'} · {className}
-			</h2>
-			<button type="button" class="close" aria-label="Close" onclick={close}>
-				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-					<path d="M6 6l12 12M18 6 6 18" />
-				</svg>
-			</button>
-		</header>
-
-		<div class="body">
-			<div class="stats" aria-live="polite">
+	<div class="trend-content" style:--accent={accent}>
+		<div class="stats" aria-live="polite">
 				<div class="stat">
 					<span class="stat-label">{formatDate(current.date, true)}</span>
 					<span class="stat-big tabular-nums">
@@ -316,71 +284,15 @@
 						</li>
 					{/each}
 				</ul>
-			</section>
-		</div>
+		</section>
 	</div>
-</dialog>
+</Modal>
 
 <style>
-	.trend-modal {
-		width: min(1100px, 94vw);
-		max-width: none;
-		max-height: min(94dvh, 900px);
-		padding: 0;
-		margin: auto;
-		color: var(--color-on-surface);
-		background-color: var(--color-card);
-		border: 1px solid var(--color-outline-variant);
-		border-radius: var(--radius-xl);
-		overflow: hidden;
-	}
-
-	.trend-modal::backdrop {
-		background: rgba(0, 0, 0, 0.45);
-	}
-
-	.box {
-		display: flex;
-		flex-direction: column;
-		max-height: min(94dvh, 900px);
-	}
-
-	.head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-sm);
-		padding: var(--space-md);
-		border-bottom: 1px solid var(--color-outline-variant);
-	}
-
-	.head h2 {
-		margin: 0;
-	}
-
-	.close {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 44px;
-		min-height: 44px;
-		color: var(--color-on-surface-variant);
-		background: none;
-		border: none;
-		border-radius: var(--radius-md);
-		cursor: pointer;
-	}
-
-	.close:hover {
-		color: var(--color-on-surface);
-	}
-
-	.body {
+	.trend-content {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-md);
-		padding: var(--space-md);
-		overflow-y: auto;
 	}
 
 	.stats {
@@ -565,18 +477,5 @@
 
 	.why-score {
 		font-weight: 600;
-	}
-
-	@media (prefers-reduced-motion: no-preference) {
-		.trend-modal[open] {
-			animation: trend-modal-in 180ms ease-out;
-		}
-	}
-
-	@keyframes trend-modal-in {
-		from {
-			opacity: 0;
-			transform: translateY(8px) scale(0.985);
-		}
 	}
 </style>

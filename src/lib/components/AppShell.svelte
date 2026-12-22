@@ -742,17 +742,22 @@
 	}
 
 	@keyframes pinned-grade-jump {
-		0% {
+		from {
 			opacity: 0;
-			transform: translateY(14px) scale(0.94);
+			transform: translateY(4px);
 		}
-		65% {
+		to {
 			opacity: 1;
-			transform: translateY(-2px) scale(1.01);
+			transform: translateY(0);
 		}
-		100% {
+	}
+
+	@keyframes pinned-grade-fade {
+		from {
+			opacity: 0;
+		}
+		to {
 			opacity: 1;
-			transform: translateY(0) scale(1);
 		}
 	}
 
@@ -1276,17 +1281,6 @@
 			font-weight: 600;
 		}
 
-		.nav-link.active::before {
-			content: '';
-			position: absolute;
-			left: -1px;
-			top: 7px;
-			bottom: 7px;
-			width: 3px;
-			border-radius: var(--radius-full);
-			background-color: var(--color-primary);
-		}
-
 		.nav-link.active .nav-icon {
 			color: var(--color-primary);
 		}
@@ -1410,7 +1404,7 @@
 			background-color: var(--color-surface-container, var(--color-background));
 			border: 1px solid var(--color-outline-variant);
 			border-radius: var(--radius-full);
-			animation: pinned-grade-jump 280ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+			animation: pinned-grade-jump var(--duration-enter) var(--ease-enter) both;
 		}
 
 		.pinned-dot {
@@ -1451,7 +1445,7 @@
 
 		@media (prefers-reduced-motion: reduce) {
 			.pinned-grade {
-				animation: none;
+				animation: pinned-grade-fade var(--duration-enter) var(--ease-state) both;
 			}
 		}
 

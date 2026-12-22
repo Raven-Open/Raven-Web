@@ -302,6 +302,12 @@
 		cursor: not-allowed;
 	}
 
+	@media (prefers-reduced-motion: reduce) {
+		.tool-btn:active:not(:disabled) {
+			transform: none;
+		}
+	}
+
 	@media (hover: hover) and (pointer: fine) {
 		.tool-btn:hover:not(:disabled) {
 			background-color: var(--color-surface-container);

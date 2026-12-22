@@ -15,8 +15,12 @@
 	import {
 		blurError,
 		defaultDistrictId,
+		describedBy,
 		districtLabel,
+		signupStageLabel,
 		singleDistrict,
+		strengthAnnouncement,
+		type SignupStage,
 		validateEmail,
 		validateNewPassword,
 		validateRequiredPassword
@@ -24,6 +28,7 @@
 	import { recordSignupStart, rememberSignupStudentvue, startFirstGrades } from '$lib/onboarding/session';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import InfoTip from '$lib/components/InfoTip.svelte';
+	import PasswordInput from '$lib/components/PasswordInput.svelte';
 	import RecaptchaWidget from '$lib/components/RecaptchaWidget.svelte';
 
 	let loadingChallenge = $state(true);
@@ -34,7 +39,6 @@
 
 	let email = $state('');
 	let password = $state('');
-	let showPassword = $state(false);
 	let districtId = $state('');
 
 	let trySameForStudentvue = $state(true);
@@ -42,7 +46,6 @@
 
 	let needsSeparateStudentvue = $state(false);
 	let studentvuePassword = $state('');
-	let showStudentvuePassword = $state(false);
 	let studentvuePasswordInput = $state<HTMLInputElement | null>(null);
 
 	let recaptchaToken = $state('');
@@ -67,7 +70,8 @@
 
 	let separateStudentvue = $derived(needsSeparateStudentvue || !trySameForStudentvue);
 
-	let submitting = $state(false);
+	let stage = $state<SignupStage>('idle');
+	const submitting = $derived(stage !== 'idle');
 	let formError = $state<string | null>(null);
 
 	const BEFORE_CHALLENGE_SPENT = new Set([
@@ -140,7 +144,7 @@
 			return;
 		}
 
-		submitting = true;
+		stage = 'checking';
 		const startedAt = Date.now();
 		try {
 			const res = await signup({
@@ -156,6 +160,8 @@
 				device_label: detectDeviceLabel()
 			});
 
+			// The server has signed in to StudentVUE and made the account; the rest is opening it.
+			stage = 'creating';
 			authStore.setUser({ ...res.user, remaining_backup_codes: res.backup_codes.length }, { persistent: keepLoggedIn });
 			authStore.setPendingBackupCodes(res.backup_codes);
 			// Grades start loading now, while the student saves their backup codes, and the clock
@@ -174,14 +180,14 @@
 					err.message ||
 					'Your Raven password did not work on StudentVUE. Enter your StudentVUE login below.';
 				recaptchaRef?.reset();
-				submitting = false; // A disabled input can't take focus.
+				stage = 'idle'; // A disabled input can't take focus.
 				await tick();
 				studentvuePasswordInput?.focus();
 			} else if (err instanceof ApiError) {
 				formError = err.message;
 				if (err.code === 'studentvue_required') {
 					trySameForStudentvue = false;
-					submitting = false; // A disabled input can't take focus.
+					stage = 'idle'; // A disabled input can't take focus.
 					await tick();
 					studentvuePasswordInput?.focus();
 				}
@@ -199,7 +205,7 @@
 				await refreshNonce();
 			}
 		} finally {
-			submitting = false;
+			stage = 'idle';
 		}
 	}
 </script>
@@ -269,45 +275,18 @@
 
 				<div class="field">
 					<label for="signup-password" class="field-label">Create a Raven password</label>
-					<div class="input-icon-wrap">
-						<span class="input-icon" aria-hidden="true">
-							<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-								<rect x="4" y="11" width="16" height="10" rx="2" />
-								<path d="M8 11V7a4 4 0 0 1 8 0v4" />
-							</svg>
-						</span>
-						<input
-							id="signup-password"
-							name="password"
-							type={showPassword ? 'text' : 'password'}
-							class="input password-input"
-							autocomplete="new-password"
-							bind:value={password}
-							onblur={() => (touchedPassword = true)}
-							required
-							disabled={submitting}
-							aria-invalid={passwordError ? 'true' : undefined}
-							aria-describedby={passwordError ? 'signup-password-error password-hint' : 'password-hint'}
-						/>
-						<button
-							type="button"
-							class="icon-end-btn"
-							aria-pressed={showPassword}
-							aria-label={showPassword ? 'Hide password' : 'Show password'}
-							onclick={() => (showPassword = !showPassword)}
-						>
-							{#if showPassword}
-								<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-									<path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.8 21.8 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.66 3.74M1 1l22 22" />
-								</svg>
-							{:else}
-								<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-									<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
-									<circle cx="12" cy="12" r="3" />
-								</svg>
-							{/if}
-						</button>
-					</div>
+					<PasswordInput
+						id="signup-password"
+						name="password"
+						lockIcon
+						autocomplete="new-password"
+						bind:value={password}
+						onblur={() => (touchedPassword = true)}
+						required
+						disabled={submitting}
+						invalid={!!passwordError}
+						describedby={describedBy(passwordError && 'signup-password-error', 'password-hint', strength.label && 'password-strength')}
+					/>
 					<div class="strength-row">
 						<div class="strength" aria-hidden="true">
 							{#each [1, 2, 3, 4] as bar (bar)}
@@ -315,8 +294,10 @@
 							{/each}
 						</div>
 						{#if strength.label}
-							<span class="strength-label">{strength.label}</span>
+							<span class="strength-label" aria-hidden="true">{strength.label}</span>
 						{/if}
+						<!-- Always in the page, so a screen reader hears the label change. -->
+						<span id="password-strength" class="sr-only" role="status">{strengthAnnouncement(strength.label)}</span>
 					</div>
 					{#if passwordError}
 						<p id="signup-password-error" class="field-error">{passwordError}</p>
@@ -386,51 +367,22 @@
 									text="Used with the school email above. Raven saves it encrypted, separate from your Raven password, and uses it only to sync your grades. Delete your account in Settings to remove it."
 								/>
 							</div>
-							<div class="input-icon-wrap">
-								<span class="input-icon" aria-hidden="true">
-									<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-										<rect x="4" y="11" width="16" height="10" rx="2" />
-										<path d="M8 11V7a4 4 0 0 1 8 0v4" />
-									</svg>
-								</span>
-								<input
-									bind:this={studentvuePasswordInput}
-									id="studentvue-password"
-									name="studentvue-password"
-									type={showStudentvuePassword ? 'text' : 'password'}
-									class="input password-input"
-									autocomplete="off"
-									data-1p-ignore
-									data-lpignore="true"
-									data-bwignore
-									data-form-type="other"
-									placeholder="Enter your StudentVUE password"
-									bind:value={studentvuePassword}
-									onblur={() => (touchedSvPassword = true)}
-									required
-									disabled={submitting}
-									aria-invalid={svPasswordError ? 'true' : undefined}
-									aria-describedby={svPasswordError ? 'studentvue-password-error' : undefined}
-								/>
-								<button
-									type="button"
-									class="icon-end-btn"
-									aria-pressed={showStudentvuePassword}
-									aria-label={showStudentvuePassword ? 'Hide StudentVUE password' : 'Show StudentVUE password'}
-									onclick={() => (showStudentvuePassword = !showStudentvuePassword)}
-								>
-									{#if showStudentvuePassword}
-										<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-											<path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.8 21.8 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.66 3.74M1 1l22 22" />
-										</svg>
-									{:else}
-										<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-											<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
-											<circle cx="12" cy="12" r="3" />
-										</svg>
-									{/if}
-								</button>
-							</div>
+							<PasswordInput
+								bind:input={studentvuePasswordInput}
+								id="studentvue-password"
+								name="studentvue-password"
+								lockIcon
+								toggleName="StudentVUE password"
+								ignoreManagers
+								autocomplete="off"
+								placeholder="Enter your StudentVUE password"
+								bind:value={studentvuePassword}
+								onblur={() => (touchedSvPassword = true)}
+								required
+								disabled={submitting}
+								invalid={!!svPasswordError}
+								describedby={svPasswordError ? 'studentvue-password-error' : undefined}
+							/>
 							{#if svPasswordError}
 								<p id="studentvue-password-error" class="field-error">{svPasswordError}</p>
 							{/if}
@@ -454,8 +406,9 @@
 
 				<div class="submit-block">
 					<button type="submit" class="btn btn-primary btn-block" disabled={submitting}>
-						{submitting ? 'Creating account…' : 'Create account'}
+						{signupStageLabel(stage)}
 					</button>
+					<p class="sr-only" role="status">{submitting ? signupStageLabel(stage) : ''}</p>
 					<p class="field-hint privacy-note">
 						How Raven handles your data: <a href="/privacy" class="link">Privacy</a>.
 					</p>

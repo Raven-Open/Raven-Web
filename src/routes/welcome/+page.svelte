@@ -1,9 +1,8 @@
 <script lang="ts">
+	import PublicFooter from '$lib/components/PublicFooter.svelte';
 	import RavenMark from '$lib/components/RavenMark.svelte';
 	import ThemeSwitcher from '$lib/components/ThemeSwitcher.svelte';
 	import SampleWhatIf from '$lib/components/welcome/SampleWhatIf.svelte';
-
-	const CONTACT_EMAIL = 'developer@raven.chronosirius.xyz';
 </script>
 
 <svelte:head>
@@ -24,7 +23,7 @@
 			<nav class="header-actions" aria-label="Account">
 				<ThemeSwitcher />
 				<a href="/login" class="btn btn-secondary btn-header">Log in</a>
-				<a href="/signup" class="btn btn-primary btn-header">Create account</a>
+				<a href="/signup" class="btn btn-primary btn-header header-signup">Create account</a>
 			</nav>
 		</div>
 	</header>
@@ -126,17 +125,7 @@
 		</section>
 	</main>
 
-	<footer class="welcome-footer">
-		<div class="container footer-inner">
-			<p class="type-body-sm footer-credit">
-				Built by a Pleasanton high school student. Not affiliated with your school, Edupoint, Google, or Minga.
-			</p>
-			<nav aria-label="Footer links" class="footer-links">
-				<a href="/privacy" class="footer-link">Privacy</a>
-				<a href={`mailto:${CONTACT_EMAIL}`} class="footer-link">{CONTACT_EMAIL}</a>
-			</nav>
-		</div>
-	</footer>
+	<PublicFooter welcome />
 </div>
 
 <style>
@@ -202,6 +191,13 @@
 		padding: 0 var(--space-compact);
 		font-size: 13px;
 		white-space: nowrap;
+	}
+
+	/* On a phone the hero's two buttons are right below, so the header keeps only "Log in". */
+	@media (max-width: 639px) {
+		.header-signup {
+			display: none;
+		}
 	}
 
 	@media (min-width: 640px) {
@@ -447,51 +443,6 @@
 	@media (hover: hover) and (pointer: fine) {
 		.inline-action-link:hover {
 			text-decoration-thickness: 2px;
-		}
-	}
-
-	/* Footer */
-	.welcome-footer {
-		border-top: 1px solid var(--color-outline-variant);
-		background-color: var(--color-surface-container-low);
-	}
-
-	.footer-inner {
-		padding-block: var(--space-lg);
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-sm) var(--space-lg);
-	}
-
-	.footer-credit {
-		color: var(--color-on-surface-variant);
-	}
-
-	.footer-links {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-sm) var(--space-md);
-	}
-
-	.footer-link {
-		display: inline-flex;
-		align-items: center;
-		min-height: 44px;
-		font-family: var(--font-sans);
-		font-size: 13px;
-		font-weight: 500;
-		color: var(--color-on-surface-variant);
-		text-decoration: underline;
-		text-underline-offset: 3px;
-		overflow-wrap: anywhere;
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		.footer-link:hover {
-			color: var(--color-on-surface);
 		}
 	}
 </style>

@@ -24,6 +24,6 @@
 
 	.warn {
 		flex-shrink: 0;
-		color: var(--color-warning);
+		color: var(--color-warn);
 	}
 </style>

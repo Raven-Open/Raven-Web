@@ -285,7 +285,7 @@
 		}
 		transitionStarted = false;
 		// A link inside the modal leaves the page, so the modal goes with it. Coming from
-		// onboarding, it opens instead.
+		// Classroom setup, it opens instead.
 		uiStore.pairOpen = uiStore.pairNext;
 		uiStore.pairNext = false;
 		// Drop the notice once the student has set Classroom up again.
