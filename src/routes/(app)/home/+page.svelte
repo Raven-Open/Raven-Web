@@ -5,7 +5,6 @@
 	import { todayStore } from '$lib/stores/today.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
-	import Modal from '$lib/components/Modal.svelte';
 	import { notificationsStore } from '$lib/stores/notifications.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import type { DuePatternMatchHint } from '$lib/api/ignores';
@@ -18,8 +17,13 @@
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import ChangedTodayRow from '$lib/components/today/ChangedTodayRow.svelte';
 	import FlexTimeCard from '$lib/components/today/FlexTimeCard.svelte';
-	import { missingLabel, projectTodayForDate } from '$lib/components/today/helpers';
-	import type { DueItemLike } from '$lib/components/today/helpers';
+	import {
+		dayPageHeading,
+		missingLabel,
+		projectTodayForDate,
+		todaySyncedAt
+	} from '$lib/components/today/helpers';
+	import { voteTestWithUndo } from '$lib/components/today/testChip';
 	import { toSchoolDateKey } from '$lib/components/today/weekAhead';
 	import TodayDueList from '$lib/components/today/TodayDueList.svelte';
 	import WeekAhead from '$lib/components/today/WeekAhead.svelte';
@@ -59,19 +63,15 @@
 	const data = $derived(todayStore.data);
 	const notATestSet = $derived(todayStore.notATestSet);
 
-	/** Day shown (`YYYY-MM-DD`); changing it replays the directional swipe. */
+	/** Day shown (`YYYY-MM-DD`); changing it swaps the content with a short fade, no movement. */
 	const activeDateKey = $derived(selectedDateKey ?? todayDateKey);
 	let prevDateKey: string | null = null;
-	let dayDirection = $state<1 | -1>(1);
 	let dayChanged = $state(false);
 
 	$effect.pre(() => {
 		const key = activeDateKey;
 		if (!key) return;
-		if (prevDateKey !== null && prevDateKey !== key) {
-			dayDirection = key > prevDateKey ? 1 : -1;
-			dayChanged = true;
-		}
+		if (prevDateKey !== null && prevDateKey !== key) dayChanged = true;
 		prevDateKey = key;
 	});
 	const loadError = $derived(todayStore.error);
@@ -104,10 +104,24 @@
 				: "StudentVUE didn't load. Showing Google Classroom only."
 	);
 
+	/** When the sources last synced (the older of StudentVUE's and Classroom's), not when Today was fetched. */
+	const sourcesSyncedAt = $derived(
+		todaySyncedAt(
+			{
+				connected:
+					studentVueStore.lastSyncedAt !== null ||
+					authStore.user?.verified_via === 'studentvue' ||
+					studentVueStore.courses.some((c) => c.source === 'sv'),
+				syncedAt: studentVueStore.lastSyncedAt
+			},
+			{ connected: classroomStore.connected, syncedAt: classroomStore.lastSyncedAt }
+		)
+	);
+
 	$effect(() => {
 		uiStore.pageFooter = {
 			note: '',
-			syncedAt: todayStore.fetchedAt ? new Date(todayStore.fetchedAt).toISOString() : null,
+			syncedAt: sourcesSyncedAt,
 			syncing: todayStore.loading || studentVueStore.syncing || classroomStore.syncing,
 			onSync: () => void todayStore.fullSync()
 		};
@@ -174,36 +188,18 @@
 		}
 	}
 
-	let notATestItem = $state<DueItemLike | null>(null);
-	let notATestModal = $state<{ close: () => void } | undefined>();
-
-	const askSignal = $derived(
-		notATestItem ? todayStore.data?.test_signals?.[notATestItem.id] : undefined
-	);
-	const askIsTest = $derived(askSignal?.modal_mode === 'ask_is_test');
-
-	function confirmNotATest() {
-		castVote(-1);
-	}
-
-	function castVote(vote: -1 | 1) {
-		const item = notATestItem;
-		if (!item) return;
-		notATestModal?.close();
-		const markPromise = todayStore.voteTest(item.id, vote);
-		const toastId = uiStore.showToast({
-			message: vote === 1 ? 'Marked as a test.' : 'Removed Test label.',
-			undoLabel: 'Undo',
-			onUndo: () => {
-				void markPromise.then(
-					() => void todayStore.undoNotATest(item.id).catch(() => {}),
-					() => {}
-				);
-			}
-		});
-		void markPromise.catch(() => {
-			uiStore.dismissToast(toastId);
-		});
+	/** Tapping a Test chip records the vote at once; the toast offers Undo. */
+	function handleTestVote(item: { id: string }, vote: -1 | 1) {
+		void voteTestWithUndo(
+			{
+				voteTest: (id, v) => todayStore.voteTest(id, v),
+				undoNotATest: (id) => todayStore.undoNotATest(id),
+				showToast: (options) => uiStore.showToast(options),
+				dismissToast: (id) => uiStore.dismissToast(id)
+			},
+			item.id,
+			vote
+		);
 	}
 
 	function retry() {
@@ -219,8 +215,8 @@
 	<header class="today-header">
 		<div class="header-row">
 			{#key activeDateKey}
-				<h1 class="day-heading" class:swipe={dayChanged} class:back={dayDirection < 0}>
-					{projected.heading}
+				<h1 class="day-heading" class:fade={dayChanged}>
+					{dayPageHeading(projected, todayDateKey)}
 				</h1>
 			{/key}
 			{#if !projected.isToday}
@@ -252,7 +248,7 @@
 				{/if}
 
 				{#key activeDateKey}
-					<div class="day-content" class:swipe={dayChanged} class:back={dayDirection < 0}>
+					<div class="day-content" class:fade={dayChanged}>
 						{#if projected.isClear && !partialError}
 							<EmptyState message={projected.summary} />
 						{:else if !projected.isClear}
@@ -265,7 +261,7 @@
 								onIgnore={projected.isToday ? handleIgnore : undefined}
 								notATestIds={notATestSet}
 								testSignals={todayStore.data?.test_signals}
-								onNotATestClick={(item) => (notATestItem = item)}
+								onTestVote={handleTestVote}
 							/>
 						{/if}
 					</div>
@@ -295,37 +291,6 @@
 		</div>
 	{/if}
 </div>
-
-{#if notATestItem}
-	<Modal
-		bind:this={notATestModal}
-		title={askIsTest ? 'Is this a test?' : 'Not a test?'}
-		width="narrow"
-		onClose={() => (notATestItem = null)}
-	>
-		<div class="nat-body">
-			<p class="type-body nat-item">
-				<strong>{notATestItem.title}</strong>
-				<span class="type-body-sm nat-class">{notATestItem.class_name}</span>
-			</p>
-			{#if askIsTest}
-				<p class="type-body">Does this count as a test or quiz?</p>
-				<div class="nat-actions">
-					<button type="button" class="btn btn-secondary" onclick={() => castVote(-1)}>No, not a test</button>
-					<button type="button" class="btn btn-primary" onclick={() => castVote(1)}>Yes, it's a test</button>
-				</div>
-			{:else}
-				<p class="type-body">
-					This removes the Test label for you and helps improve test detection for other students.
-				</p>
-				<div class="nat-actions">
-					<button type="button" class="btn btn-secondary" onclick={() => notATestModal?.close()}>Cancel</button>
-					<button type="button" class="btn btn-primary" onclick={confirmNotATest}>Not a test</button>
-				</div>
-			{/if}
-		</div>
-	</Modal>
-{/if}
 
 <style>
 	.today {
@@ -373,41 +338,9 @@
 		min-width: 0;
 	}
 
-	.swipe {
-		animation: day-swipe var(--duration-enter) var(--ease-enter) both;
-	}
-
-	.swipe.back {
-		animation-name: day-swipe-back;
-	}
-
-	@keyframes day-swipe {
-		from {
-			opacity: 0;
-			transform: translateY(14px);
-		}
-		to {
-			opacity: 1;
-			transform: translateY(0);
-		}
-	}
-
-	@keyframes day-swipe-back {
-		from {
-			opacity: 0;
-			transform: translateY(-14px);
-		}
-		to {
-			opacity: 1;
-			transform: translateY(0);
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.swipe,
-		.swipe.back {
-			animation-name: day-fade;
-		}
+	/* Frequent action: the new day fades in, no slide. */
+	.fade {
+		animation: day-fade 120ms var(--ease-enter) both;
 	}
 
 	@keyframes day-fade {
@@ -419,31 +352,10 @@
 		}
 	}
 
-	.nat-body {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-md);
-	}
-
-	.nat-item {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		margin: 0;
-	}
-
-	.nat-class {
-		color: var(--color-on-surface-variant);
-	}
-
-	.nat-body p {
-		margin: 0;
-	}
-
-	.nat-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: var(--space-sm);
+	@media (prefers-reduced-motion: reduce) {
+		.fade {
+			animation: none;
+		}
 	}
 
 	.today-grid {

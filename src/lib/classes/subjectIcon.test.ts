@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { classIcon, upcomingDueForCourse } from './subjectIcon.ts';
+import { cardSecondaryLine, classIcon, upcomingDueForCourse } from './subjectIcon.ts';
 
 describe('classIcon', () => {
 	test('matches subject keywords', () => {
@@ -60,5 +60,30 @@ describe('upcomingDueForCourse', () => {
 			upcomingDueForCourse({ id: 'c1' }, timed, nowMs).map((i) => i.id),
 			['night', 'sv_day']
 		);
+	});
+});
+
+describe('cardSecondaryLine', () => {
+	const base = { missing_count: 0, upcoming_count: 0, teacher: 'Mrs. Patel', period: '3' };
+
+	test('missing work always shows, with or without the strip', () => {
+		for (const strip of [true, false]) {
+			assert.deepEqual(cardSecondaryLine({ ...base, missing_count: 2, upcoming_count: 4 }, strip), {
+				text: '2 missing',
+				error: true
+			});
+		}
+	});
+
+	test('drops "N upcoming" while the due-soon strip is on the card', () => {
+		assert.deepEqual(cardSecondaryLine({ ...base, upcoming_count: 3 }, true), {
+			text: 'Mrs. Patel · Period 3'
+		});
+		assert.deepEqual(cardSecondaryLine({ ...base, upcoming_count: 3 }, false), { text: '3 upcoming' });
+	});
+
+	test('falls back to teacher and period, or nothing', () => {
+		assert.deepEqual(cardSecondaryLine({ ...base, teacher: null }, false), { text: 'Period 3' });
+		assert.equal(cardSecondaryLine({ missing_count: 0, upcoming_count: 0, teacher: null, period: null }, false), null);
 	});
 });

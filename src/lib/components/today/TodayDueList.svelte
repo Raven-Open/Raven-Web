@@ -9,6 +9,7 @@
 	import type { TestSignalDto } from '$lib/api/today';
 	import { isEffectiveTest } from './weekAhead';
 	import { groupDue, type DueItemLike, type TodayGroup } from './helpers';
+	import { testChipAriaLabel, testChipLabel, testChipMode } from './testChip';
 
 	type TodayListItem = DueItemLike & {
 		assignment_href?: string | null;
@@ -25,14 +26,104 @@
 		groups?: readonly TodayGroup<TodayListItem>[];
 		onIgnore?: (item: TodayListItem) => void;
 		notATestIds?: ReadonlySet<string>;
-		onNotATestClick?: (item: TodayListItem) => void;
+		/** Records the student's vote: `-1` = not a test, `1` = a test. Without it the chip is a plain badge. */
+		onTestVote?: (item: TodayListItem, vote: -1 | 1) => void;
 		testSignals?: Record<string, TestSignalDto>;
 	}
 
-	let { items = [], groups: groupsOverride, onIgnore, notATestIds, onNotATestClick, testSignals }: Props = $props();
+	let { items = [], groups: groupsOverride, onIgnore, notATestIds, onTestVote, testSignals }: Props = $props();
 
 	const groups = $derived(groupsOverride ?? groupDue(items));
+
+	/** The row whose "Test?" question is open. Only one at a time. */
+	let askId = $state<string | null>(null);
+	let askChip = $state<HTMLButtonElement | null>(null);
+
+	function closeAsk(returnFocus = false) {
+		const chip = askChip;
+		askId = null;
+		askChip = null;
+		if (returnFocus) chip?.focus();
+	}
+
+	function answer(item: TodayListItem, vote: -1 | 1) {
+		closeAsk(false);
+		onTestVote?.(item, vote);
+	}
+
+	function onChipClick(item: TodayListItem, mode: 'ask' | 'remove', chip: HTMLButtonElement) {
+		if (mode === 'remove') {
+			onTestVote?.(item, -1);
+			return;
+		}
+		if (askId === item.id) {
+			closeAsk();
+			return;
+		}
+		askId = item.id;
+		askChip = chip;
+	}
+
+	function onWindowClick(event: MouseEvent) {
+		if (askId === null) return;
+		const target = event.target as Node;
+		if (askChip?.contains(target)) return;
+		if ((target as Element).closest?.('.ask-pop')) return;
+		closeAsk();
+	}
+
+	/** Capture phase, so Escape closes the question without leaving the page. */
+	function onWindowKeydown(event: KeyboardEvent) {
+		if (askId !== null && event.key === 'Escape') {
+			event.preventDefault();
+			event.stopPropagation();
+			closeAsk(true);
+		}
+	}
+
+	/** Top-layer, fixed under the chip, so no clipped row can hide it; closes when the page scrolls. */
+	function placeAsk(node: HTMLElement) {
+		const GAP = 6;
+		const MARGIN = 8;
+		function place() {
+			if (!askChip) return;
+			const anchor = askChip.getBoundingClientRect();
+			const vw = document.documentElement.clientWidth;
+			const vh = window.innerHeight;
+			const w = node.offsetWidth;
+			const h = node.offsetHeight;
+			let top = anchor.bottom + GAP;
+			if (top + h > vh - MARGIN && anchor.top - GAP - h >= MARGIN) top = anchor.top - GAP - h;
+			top = Math.max(MARGIN, top);
+			const left = Math.max(MARGIN, Math.min(anchor.right - w, vw - MARGIN - w));
+			node.style.top = `${top}px`;
+			node.style.left = `${left}px`;
+		}
+		const close = () => closeAsk();
+		try {
+			node.showPopover?.();
+		} catch {
+			// Already open or unsupported: it still renders, fixed-positioned.
+		}
+		place();
+		node.querySelector<HTMLButtonElement>('button')?.focus();
+		window.addEventListener('resize', place);
+		window.addEventListener('scroll', close, { capture: true, passive: true });
+		return {
+			destroy() {
+				window.removeEventListener('resize', place);
+				window.removeEventListener('scroll', close, { capture: true });
+				try {
+					if (node.matches(':popover-open')) node.hidePopover();
+				} catch {
+					// Node is already detached.
+				}
+			}
+		};
+	}
 </script>
+
+<svelte:window onclick={onWindowClick} onkeydowncapture={onWindowKeydown} />
 
 {#each groups as group (group.bucket)}
 	{@const headingLabel =
@@ -88,19 +179,31 @@
 							<span class="type-body-sm muted class-name">{item.class_name}</span>
 						</span>
 						{#if isEffectiveTest(item, testSignals, notATestIds)}
-							{@const signal = testSignals?.[item.id]}
-							{@const uncertain = signal?.modal_mode === 'ask_is_test' && signal?.user_vote !== 1}
-							{#if onNotATestClick}
+							{#if onTestVote}
+								{@const mode = testChipMode(testSignals?.[item.id])}
 								<button
 									type="button"
 									class="test-pill"
-									aria-label={uncertain
-										? `Confirm whether ${item.title} is a test`
-										: `Test label for ${item.title}. Click if this is not a test`}
-									onclick={() => onNotATestClick(item)}
+									aria-label={testChipAriaLabel(mode, item.title)}
+									aria-haspopup={mode === 'ask' ? 'dialog' : undefined}
+									aria-expanded={mode === 'ask' ? askId === item.id : undefined}
+									onclick={(e) => onChipClick(item, mode, e.currentTarget)}
 								>
-									{uncertain ? 'Test?' : 'Test'}
+									{testChipLabel(mode)}
 								</button>
+								{#if mode === 'ask' && askId === item.id}
+									<div
+										class="ask-pop"
+										role="dialog"
+										aria-label={`Is ${item.title} a test?`}
+										popover="manual"
+										use:placeAsk
+									>
+										<span class="type-body-sm ask-text">Is this a test?</span>
+										<button type="button" class="btn btn-secondary btn-sm ask-btn" onclick={() => answer(item, 1)}>Yes</button>
+										<button type="button" class="btn btn-secondary btn-sm ask-btn" onclick={() => answer(item, -1)}>No</button>
+									</div>
+								{/if}
 							{:else}
 								<span class="badge badge-primary test-badge">Test</span>
 							{/if}
@@ -287,6 +390,33 @@
 		.test-pill:active {
 			transform: none;
 		}
+	}
+
+	.ask-pop {
+		position: fixed;
+		inset: auto;
+		margin: 0;
+		z-index: 40;
+		display: flex;
+		align-items: center;
+		gap: var(--space-xs);
+		width: max-content;
+		max-width: calc(100vw - 16px);
+		padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-sm);
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-md);
+		background-color: var(--color-popover);
+		color: var(--color-on-surface);
+		box-shadow: var(--shadow-floating);
+	}
+
+	.ask-text {
+		margin-inline-end: var(--space-xs);
+	}
+
+	.ask-btn {
+		min-height: 44px;
+		min-width: 44px;
 	}
 
 	.time {

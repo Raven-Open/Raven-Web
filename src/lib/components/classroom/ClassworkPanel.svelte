@@ -29,6 +29,7 @@
 		itemKind,
 		itemStatusKey,
 		itemTypeLabel,
+		matchesStatusFilter,
 		resolveClassworkBadgeState,
 		singleMaterialUrl,
 		type ClassroomDueBadge,
@@ -55,12 +56,9 @@
 
 	const statusFilters: { value: StatusFilter; label: string }[] = [
 		{ value: 'all', label: 'All' },
-		{ value: 'due_soon', label: 'Due soon' },
-		{ value: 'overdue', label: 'Overdue' },
+		{ value: 'todo', label: 'To do' },
 		{ value: 'missing', label: 'Missing' },
-		{ value: 'not_turned_in', label: 'Not turned in' },
-		{ value: 'turned_in', label: 'Turned in' },
-		{ value: 'returned', label: 'Returned' },
+		{ value: 'done', label: 'Done' },
 		{ value: 'ignored', label: 'Ignored' }
 	];
 
@@ -142,7 +140,8 @@
 		filterItems(items, type, query).filter((item) => {
 			if (status === 'all') return true;
 			const due = item.partial?.due_at_override ?? item.due_at;
-			return (
+			return matchesStatusFilter(
+				status,
 				itemStatusKey(
 					due,
 					item.submission_state,
@@ -150,7 +149,7 @@
 					undefined,
 					Boolean(item.ignored),
 					Boolean(item.ignored_by_pattern_id)
-				) === status
+				)
 			);
 		})
 	);

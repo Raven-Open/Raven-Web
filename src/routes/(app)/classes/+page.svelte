@@ -24,10 +24,11 @@
 	import ClassroomSetupCard from '$lib/components/classroom/ClassroomSetupCard.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { todayStore } from '$lib/stores/today.svelte';
-	import { classIcon, upcomingDueForCourse, type ClassIcon } from '$lib/classes/subjectIcon';
+	import { cardSecondaryLine, classIcon, upcomingDueForCourse, type ClassIcon } from '$lib/classes/subjectIcon';
 	import { recordFunnelEvent } from '$lib/api/funnel';
 	import { takeSignupToGradesMs } from '$lib/onboarding/session';
 	import { hasRealGrades, markRealGradesSeen } from '$lib/push/prompt';
+	import ShowGradesToggle from '$lib/components/ShowGradesToggle.svelte';
 
 	/** Not before onboarding is finished or skipped (the field is missing on older servers). */
 	const onboardingDone = $derived(
@@ -225,13 +226,6 @@
 		return course.source === 'gc' ? 'Classroom' : 'StudentVUE';
 	}
 
-	function secondaryLine(course: CourseListItem): { text: string; error?: boolean } | null {
-		if (course.missing_count > 0) return { text: `${course.missing_count} missing`, error: true };
-		if (course.upcoming_count > 0) return { text: `${course.upcoming_count} upcoming` };
-		const meta = [course.teacher, course.period ? `Period ${course.period}` : null].filter(Boolean).join(' · ');
-		return meta ? { text: meta } : null;
-	}
-
 	/** StudentVUE's own grade only: a marks-only class never shows Raven's calculated percent here. */
 	function cardGrade(course: CourseListItem): string {
 		const official = officialDisplay(course);
@@ -247,7 +241,7 @@
 {#snippet pairButton(suggested: number)}
 	<button
 		type="button"
-		class="btn btn-primary pair-btn"
+		class="btn btn-secondary pair-btn"
 		aria-haspopup="dialog"
 		onclick={() => (uiStore.pairOpen = true)}
 	>
@@ -307,8 +301,6 @@
 		</div>
 	{/if}
 
-	<NextSteps hideClassroom={showClassroomSetup} />
-
 	<div class="controls">
 		<label class="input-icon-wrap search-box">
 			<span class="sr-only">Search classes</span>
@@ -332,16 +324,7 @@
 			<FilterMenu label="Filter classes" group="Source" options={filters} bind:value={source} />
 		{/if}
 
-		{#if privacyStore.blurGrades}
-			<button
-				type="button"
-				class="btn btn-secondary reveal-all-btn"
-				aria-pressed={revealAll}
-				onclick={() => (revealAll = !revealAll)}
-			>
-				Show grades
-			</button>
-		{/if}
+		<ShowGradesToggle bind:revealed={revealAll} />
 
 		{#if canPair && store.courseSuggestionsCount > 0}
 			{@render pairButton(store.courseSuggestionsCount)}
@@ -386,11 +369,11 @@
 		<ul class="grid" aria-label="Your classes">
 			{#each visible as course (course.id)}
 				{@const grade = cardGrade(course)}
-				{@const secondary = secondaryLine(course)}
 				{@const label = mixedSources ? sourceLabel(course) : null}
 				{@const accent = resolveClassColorVar(course.id, course.name, privacyStore.classColors)}
 				{@const transitionName = classTitleTransitionName(course.id)}
 				{@const upcoming = upcomingDueForCourse(course, dueItems, Date.now())}
+				{@const secondary = cardSecondaryLine(course, upcoming.length > 0)}
 				<li
 					class="grid-item class-card"
 					style:--accent={accent}
@@ -481,6 +464,8 @@
 	{#if showClassroomSetup}
 		<ClassroomSetupCard />
 	{/if}
+
+	<NextSteps hideClassroom={showClassroomSetup} />
 
 	{#if hidden.length > 0 || showBottomPair}
 		<div class="bottom-section">
@@ -589,7 +574,7 @@
 		padding-bottom: var(--space-sm);
 	}
 
-	.reveal-all-btn,
+	.controls :global(.reveal-all-btn),
 	.pair-btn {
 		flex-shrink: 0;
 		min-height: 44px;
@@ -702,7 +687,7 @@
 
 	@media (min-width: 768px) {
 		.search-input,
-		.reveal-all-btn,
+		.controls :global(.reveal-all-btn),
 		.due-link,
 		.pair-btn {
 			min-height: 40px;
@@ -718,10 +703,6 @@
 		font-size: 11px;
 		line-height: 18px;
 		text-align: center;
-	}
-
-	.btn-primary .pair-count {
-		background-color: color-mix(in srgb, var(--color-on-primary) 20%, transparent);
 	}
 
 	.grid,
@@ -962,8 +943,9 @@
 		color: var(--color-on-surface);
 	}
 
+	/* Directly under the grade; the due-soon strip takes the card's bottom. */
 	.card-secondary {
-		margin: auto 0 0;
+		margin: 0;
 		overflow-wrap: anywhere;
 	}
 

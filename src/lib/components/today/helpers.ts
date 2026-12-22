@@ -11,6 +11,7 @@ import {
 	toSchoolDateKey,
 	weekdayOf
 } from './weekAhead.ts';
+import { oldestSyncedAt } from '../../sync/status.ts';
 
 export type DueBucket = 'overdue' | 'today' | 'tomorrow' | 'later';
 
@@ -365,4 +366,25 @@ export function flexTimeView(flex: FlexTimeLike): FlexCardView {
 		actions,
 		showMingaPrompt: false
 	};
+}
+
+/**
+ * The page's h1. The top bar already says "Today", so on today the heading is the date; picking
+ * another day gives that day's own heading.
+ */
+export function dayPageHeading(projected: { isToday: boolean; heading: string }, todayDateKey: string): string {
+	if (!projected.isToday) return projected.heading;
+	return todayDateKey ? formatFullDateLabel(todayDateKey) : projected.heading;
+}
+
+/**
+ * When Today's sources last synced: the older of StudentVUE's and Classroom's, counting only the
+ * ones that are connected. Never when Today itself was fetched. `null` while a connected source
+ * hasn't synced.
+ */
+export function todaySyncedAt(
+	studentvue: { connected: boolean; syncedAt: string | null },
+	classroom: { connected: boolean; syncedAt: string | null }
+): string | null {
+	return oldestSyncedAt([studentvue, classroom]);
 }

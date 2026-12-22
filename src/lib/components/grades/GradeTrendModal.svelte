@@ -6,6 +6,7 @@
 	import { resolveClassColorVar } from '$lib/styles/classColors';
 	import {
 		buildGradeTrend,
+		trendDatePositions,
 		type GradeTrendSeries,
 		type TrendAssignmentInput,
 		type TrendCategoryInput
@@ -26,7 +27,8 @@
 		isWeightingOn = false,
 		hypoSeries = null,
 		percentageRoundingOn,
-		percentageRoundingPlaces
+		percentageRoundingPlaces,
+		revealAll = false
 	}: {
 		open: boolean;
 		series: GradeTrendSeries;
@@ -38,6 +40,7 @@
 		hypoSeries?: GradeTrendSeries | null;
 		percentageRoundingOn?: boolean;
 		percentageRoundingPlaces?: number;
+		revealAll?: boolean;
 	} = $props();
 
 	const uid = $props.id();
@@ -92,14 +95,17 @@
 		return { lo: lo - padv, hi: hi + padv };
 	});
 
-	function xAt(i: number, n: number): number {
-		return PAD.l + (n <= 1 ? 0 : (i / (n - 1)) * (W - PAD.l - PAD.r));
+	const xFracs = $derived(trendDatePositions(active.points.map((p) => p.date)));
+
+	function xAt(i: number): number {
+		const frac = xFracs[i] ?? 0;
+		return PAD.l + frac * (W - PAD.l - PAD.r);
 	}
 	function yAt(v: number): number {
 		return PAD.t + (1 - (v - view.lo) / (view.hi - view.lo)) * (H - PAD.t - PAD.b);
 	}
 
-	const coords = $derived(active.points.map((p, i) => ({ x: xAt(i, active.points.length), y: yAt(p.percent), p })));
+	const coords = $derived(active.points.map((p, i) => ({ x: xAt(i), y: yAt(p.percent), p })));
 	const path = $derived(
 		coords.reduce((d, c, i, all) => {
 			if (i === 0) return `M${c.x.toFixed(1)},${c.y.toFixed(1)}`;
@@ -114,7 +120,7 @@
 		return overlay.points
 			.map((p) => ({ i: dates.indexOf(p.date), v: p.percent }))
 			.filter((p) => p.i >= 0)
-			.map((p, k) => `${k ? 'L' : 'M'}${xAt(p.i, dates.length).toFixed(1)},${yAt(p.v).toFixed(1)}`)
+			.map((p, k) => `${k ? 'L' : 'M'}${xAt(p.i).toFixed(1)},${yAt(p.v).toFixed(1)}`)
 			.join(' ');
 	});
 	/** 4–6 clean percent ticks inside [view.lo, view.hi]: the smallest nice step that fits. */
@@ -128,11 +134,25 @@
 		}
 		return [Math.round(lo), Math.round(hi)];
 	});
-	const xMid = $derived(Math.floor((active.points.length - 1) / 2));
+	const xMid = $derived.by(() => {
+		if (active.points.length <= 2) return -1;
+		let best = -1;
+		let bestDist = Infinity;
+		for (let i = 1; i < xFracs.length - 1; i++) {
+			const f = xFracs[i];
+			if (f <= 0.18 || f >= 0.82) continue;
+			const d = Math.abs(f - 0.5);
+			if (d < bestDist) {
+				bestDist = d;
+				best = i;
+			}
+		}
+		return best;
+	});
 
 	const cursor = $derived(selected ?? active.points.length - 1);
 	const current = $derived(active.points[Math.min(cursor, active.points.length - 1)]);
-	const cursorX = $derived(xAt(cursor, active.points.length));
+	const cursorX = $derived(xAt(cursor));
 	const currentValueText = $derived(formatPercent(current.percent, 1));
 
 	function deltaLabel(d: number | null): string {
@@ -213,28 +233,28 @@
 				<div class="stat">
 					<span class="stat-label">{formatDate(current.date, true)}</span>
 					<span class="stat-big tabular-nums">
-						<GradeValue value={currentValueText} ariaLabel="Reveal grade" />
+						<GradeValue value={currentValueText} ariaLabel="Reveal grade" revealedOverride={revealAll} />
 					</span>
 				</div>
 				{#if deltaLabel(current.delta)}
 					<div class="stat">
 						<span class="stat-label">Change</span>
 						<span class="delta tabular-nums {deltaSign(current.delta)}">
-							<GradeValue value={deltaLabel(current.delta)} ariaLabel="Reveal change" />
+							<GradeValue value={deltaLabel(current.delta)} ariaLabel="Reveal change" revealedOverride={revealAll} />
 						</span>
 					</div>
 				{/if}
 				<div class="stat">
 					<span class="stat-label">Low</span>
-					<span class="stat-num tabular-nums"><GradeValue value={formatPercent(active.min, 1)} ariaLabel="Reveal low" /></span>
+					<span class="stat-num tabular-nums"><GradeValue value={formatPercent(active.min, 1)} ariaLabel="Reveal low" revealedOverride={revealAll} /></span>
 				</div>
 				<div class="stat">
 					<span class="stat-label">High</span>
-					<span class="stat-num tabular-nums"><GradeValue value={formatPercent(active.max, 1)} ariaLabel="Reveal high" /></span>
+					<span class="stat-num tabular-nums"><GradeValue value={formatPercent(active.max, 1)} ariaLabel="Reveal high" revealedOverride={revealAll} /></span>
 				</div>
 				<div class="stat">
 					<span class="stat-label">Latest</span>
-					<span class="stat-num tabular-nums"><GradeValue value={formatPercent(active.latest, 1)} ariaLabel="Reveal latest" /></span>
+					<span class="stat-num tabular-nums"><GradeValue value={formatPercent(active.latest, 1)} ariaLabel="Reveal latest" revealedOverride={revealAll} /></span>
 				</div>
 			</div>
 
@@ -272,8 +292,8 @@
 					{#each coords as c, i (c.p.date)}
 						<circle cx={c.x} cy={c.y} r={i === cursor ? 5.5 : 3} fill={i === cursor ? accent : 'var(--color-card)'} stroke={accent} stroke-width="2" />
 					{/each}
-					{#if active.points.length > 2}
-						<text class="date-label" x={xAt(xMid, active.points.length)} y={H - 8} text-anchor="middle">{formatDate(active.points[xMid].date)}</text>
+					{#if xMid >= 0}
+						<text class="date-label" x={xAt(xMid)} y={H - 8} text-anchor="middle">{formatDate(active.points[xMid].date)}</text>
 					{/if}
 					<text class="date-label" x={PAD.l} y={H - 8}>{formatDate(active.points[0].date)}</text>
 					<text class="date-label" x={W - PAD.r} y={H - 8} text-anchor="end">{formatDate(active.points[active.points.length - 1].date)}</text>
@@ -291,7 +311,7 @@
 							<span class="why-name">{a.name}</span>
 							{#if a.category}<span class="pill">{a.category}</span>{/if}
 							<span class="why-score tabular-nums">
-								<GradeValue value={`${a.scoreText}${a.percent !== null ? ` · ${formatPercent(a.percent, 1)}` : ''}`} ariaLabel="Reveal score" />
+								<GradeValue value={`${a.scoreText}${a.percent !== null ? ` · ${formatPercent(a.percent, 1)}` : ''}`} ariaLabel="Reveal score" revealedOverride={revealAll} />
 							</span>
 						</li>
 					{/each}

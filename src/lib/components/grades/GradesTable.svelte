@@ -32,9 +32,15 @@
 	} from '$lib/grades/calcs';
 	import { formatAssignmentPercent, formatAssignmentScore } from '$lib/grades/assignmentScore';
 	import { rowScoreDisplay } from '$lib/grades/rowScore';
-	import { assignmentTitle, formatDate, formatDelta, formatPercent, formatPoints } from '$lib/format';
+	import { assignmentTitle, formatDate, formatPercent, formatPoints } from '$lib/format';
 	import { readCategoriesCollapsed, writeCategoriesCollapsed } from './categoriesCollapse';
-	import { dropRuleText, parseScoreInput, type GradeFilter } from './helpers';
+	import {
+		dropRuleText,
+		formatImpactDelta,
+		formatPenaltyPercent,
+		parseScoreInput,
+		type GradeFilter
+	} from './helpers';
 	import { assignmentImpacts } from './trend';
 	import { isEffectiveTest, toSchoolDateKey } from '$lib/components/today/weekAhead';
 
@@ -68,6 +74,8 @@
 		onVoteTest?: (itemId: string, vote: -1 | 1) => void;
 		/** Clears active status/category/search filters from the empty state. */
 		onClearFilters?: () => void;
+		/** When true, overrides per-value blur while "Blur grades" is enabled (header "Show grades" toggle). */
+		revealAll?: boolean;
 		/** Rendered between the category breakdown and the assignments (what-if bar, solver). */
 		between?: Snippet;
 	}
@@ -90,6 +98,7 @@
 		onCommit,
 		onVoteTest,
 		onClearFilters,
+		revealAll = false,
 		between
 	}: Props = $props();
 
@@ -525,9 +534,9 @@
 		focusedField = null;
 	}
 
-	/** With Blur grades on, a real (unedited) score stays hidden until the student taps into it. */
+	/** With Blur grades on, a real (unedited) score stays hidden until the student taps into it or toggles "Show grades". */
 	function earnedBlurred(r: Row): boolean {
-		return privacyStore.blurGrades && !r.edited && !r.added && focusedField !== `earned:${r.id}`;
+		return privacyStore.blurGrades && !revealAll && !r.edited && !r.added && focusedField !== `earned:${r.id}`;
 	}
 
 	function onEarnedInput(r: Row, raw: string) {
@@ -603,26 +612,32 @@
 
 <!-- How much this assignment moved the class grade from the one before it; follows hypothetical edits. -->
 {#snippet impactValue(impact: number | null, title: string, graded: boolean)}
-	{#if impact === null || Math.abs(impact) < 0.005}
+	{@const fmt = formatImpactDelta(impact, whatIf.uncertain)}
+	{#if !fmt}
 		{#if graded}
 			<span class="impact flat">–%<span class="sr-only"> no change to class grade</span></span>
 		{/if}
 	{:else}
-		<span class="impact tabular-nums" class:up={impact > 0} class:down={impact < 0}>
-			<GradeValue value={`${formatDelta(impact, 2)}%`} ariaLabel={`Reveal grade change for ${title}`}>
-				{#if hypoOn}
+		<span class="impact tabular-nums" class:up={impact !== null && impact > 0} class:down={impact !== null && impact < 0}>
+			<GradeValue
+				value={fmt.text}
+				ariaLabel={whatIf.uncertain ? `Reveal estimated grade change for ${title}` : `Reveal grade change for ${title}`}
+				revealedOverride={revealAll}
+			>
+				{#if hypoOn && impact !== null}
 					<NumberFlow
+						prefix={fmt.prefix}
 						value={impact / 100}
-						format={{ style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2 }}
+						format={{ style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: fmt.places }}
 						spinTiming={CELL_SPIN_TIMING}
 						transformTiming={GRADE_TRANSFORM_TIMING}
 						opacityTiming={GRADE_OPACITY_TIMING}
 					/>
 				{:else}
-					{formatDelta(impact, 2)}%
+					{fmt.text}
 				{/if}
 			</GradeValue>
-			<span class="sr-only"> change to class grade</span>
+			<span class="sr-only">{whatIf.uncertain ? ' estimated change to class grade' : ' change to class grade'}</span>
 		</span>
 	{/if}
 {/snippet}
@@ -727,7 +742,7 @@
 									<th scope="row">
 										<span class="cat-name">{c.name}</span>
 										<span class="sub muted narrow tabular-nums">
-											{weight ? `${weight} of grade · ` : ''}<GradeValue value={points} ariaLabel={`Reveal ${c.name} points`} />
+											{weight ? `${weight} of grade · ` : ''}<GradeValue value={points} ariaLabel={`Reveal ${c.name} points`} revealedOverride={revealAll} />
 										</span>
 										{#if c.drop}<span class="sub muted">{c.drop}</span>{/if}
 									</th>
@@ -735,10 +750,10 @@
 										<td class="num wide tabular-nums">{weight ?? '—'}</td>
 									{/if}
 									<td class="num wide tabular-nums">
-										<GradeValue value={points} ariaLabel={`Reveal ${c.name} points`} />
+										<GradeValue value={points} ariaLabel={`Reveal ${c.name} points`} revealedOverride={revealAll} />
 									</td>
 									<td class="num tabular-nums">
-										<GradeValue value={formatPercent(c.percent)} ariaLabel={`Reveal ${c.name} percent`}>
+										<GradeValue value={formatPercent(c.percent)} ariaLabel={`Reveal ${c.name} percent`} revealedOverride={revealAll}>
 											{#if c.percent !== null && Number.isFinite(c.percent)}
 												<NumberFlow
 													value={c.percent / 100}
@@ -757,6 +772,7 @@
 											<GradeValue
 												value={formatPercent(c.hypoPercent)}
 												ariaLabel={`Reveal ${c.name} what-if percent`}
+												revealedOverride={revealAll}
 											>
 												{#if c.hypoPercent !== null && Number.isFinite(c.hypoPercent)}
 													<NumberFlow
@@ -823,7 +839,7 @@
 			<thead>
 				<tr>
 					<th scope="col">Assignment</th>
-					<th scope="col" class="num col-impact">Change</th>
+					<th scope="col" class="num col-impact">{whatIf.uncertain ? 'Change (est.)' : 'Change'}</th>
 					<th scope="col" class="num">Score</th>
 					<th scope="col" class="num col-pct">Percent</th>
 				</tr>
@@ -837,6 +853,8 @@
 					{@const hypo = r.edited || r.added}
 					{@const expandable = r.sv !== null}
 					{@const isExpanded = expandable && expandedId === r.id}
+					{@const showRowToggles = hypoOn && (isExpanded || r.edited)}
+					{@const latePenalty = formatPenaltyPercent(r.sv?.penalty_pct)}
 					{@const linkedItems = classroomLinks.get(r.id) ?? []}
 					{@const impact = impacts.get(r.id) ?? null}
 					{@const tName = r.sv ? itemTitleTransitionName('sv', r.sv.gradebook_id) : null}
@@ -883,7 +901,7 @@
 										class="asg-name"
 										style:view-transition-name={tName && uiStore.activeTitleTransition === tName ? tName : undefined}
 									>{title}</span>
-									{#if hypoOn}{@render rowToggles(r, title)}{/if}
+									{#if showRowToggles}{@render rowToggles(r, title)}{/if}
 								</span>
 								{#if expandable}
 									<button
@@ -918,12 +936,12 @@
 								</span>
 							{/if}
 							{/if}
-							{#if r.added || (r.calc.isMissing && !hypoOn) || r.sv?.is_late || (r.calc.isExcused && !hypoOn) || isDropped(r) || r.calc.isExtraCredit || !r.calc.isForGrading || linkedItems.length > 0}
+							{#if r.added || (r.calc.isMissing && !showRowToggles) || r.sv?.is_late || (r.calc.isExcused && !showRowToggles) || isDropped(r) || r.calc.isExtraCredit || !r.calc.isForGrading || linkedItems.length > 0}
 								<span class="badges" in:growIn>
 									{#if r.added}<span class="badge badge-primary">Hypothetical</span>{/if}
-									{#if r.calc.isMissing && !hypoOn}<span class="badge badge-error">Missing</span>{/if}
-									{#if r.sv?.is_late}<span class="badge">Late{r.sv.penalty_pct ? ` −${formatPoints(r.sv.penalty_pct)}%` : ''}</span>{/if}
-									{#if r.calc.isExcused && !hypoOn}<span class="badge">Excused</span>{/if}
+									{#if r.calc.isMissing && !showRowToggles}<span class="badge badge-error">Missing</span>{/if}
+									{#if r.sv?.is_late}<span class="badge">Late{latePenalty ? ` ${latePenalty}` : ''}</span>{/if}
+									{#if r.calc.isExcused && !showRowToggles}<span class="badge">Excused</span>{/if}
 									{#if isDropped(r)}<span class="badge">Dropped</span>{/if}
 									{#if r.calc.isExtraCredit && !r.added}<span class="badge">Extra credit</span>{/if}
 									{#if !r.calc.isForGrading}<span class="badge">Not for grading</span>{/if}
@@ -998,12 +1016,12 @@
 									</span>
 									{#if r.edited}
 										<span class="real-score muted">
-											Real <GradeValue value={realScore(r)} ariaLabel={`Reveal real score for ${title}`} />
+											Real <GradeValue value={realScore(r)} ariaLabel={`Reveal real score for ${title}`} revealedOverride={revealAll} />
 										</span>
 									{/if}
 									{#if pct}
 										<span class="pct-inline muted">
-											<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`}>
+											<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`} revealedOverride={revealAll}>
 												{#if pctVal !== null}
 													<NumberFlow
 														value={pctVal / 100}
@@ -1027,13 +1045,14 @@
 									<GradeValue
 										value={score}
 										ariaLabel={`Reveal score for ${title}`}
+										revealedOverride={revealAll}
 										class={['score', rowDisplay(r).missing && 'score-missing', isDropped(r) && 'score-dropped']
 											.filter(Boolean)
 											.join(' ')}
 									/>
 									{#if pct}
 										<span class="pct-inline muted">
-											<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`}>
+											<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`} revealedOverride={revealAll}>
 												{#if pctVal !== null}
 													<NumberFlow
 														value={pctVal / 100}
@@ -1053,7 +1072,7 @@
 						</td>
 						<td class="num col-pct tabular-nums">
 							{#if pct}
-								<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`}>
+								<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`} revealedOverride={revealAll}>
 									{#if hypoOn && pctVal !== null}
 										<NumberFlow
 											value={pctVal / 100}
@@ -1106,10 +1125,10 @@
 													<dd class="detail-val tabular-nums">{formatPoints(sv.weight)}×</dd>
 												</div>
 											{/if}
-											{#if sv.penalty_pct !== null && sv.penalty_pct !== 0}
+											{#if latePenalty}
 												<div class="detail-item">
 													<dt class="detail-term muted">Penalty</dt>
-													<dd class="detail-val tabular-nums">−{formatPoints(sv.penalty_pct)}%</dd>
+													<dd class="detail-val tabular-nums">{latePenalty}</dd>
 												</div>
 											{/if}
 										</dl>
@@ -1150,21 +1169,26 @@
 										<div class="detail-actions">
 											<div class="type-switcher">
 												<span class="type-label-md muted" id={domId('type-lbl', r.id)}>Type</span>
-												<button
-													type="button"
-													class="belt-btn"
-													class:is-test={testInfo.isTest}
-													aria-pressed={testInfo.isTest}
-													aria-label={`Assignment type: ${testInfo.isTest ? 'Test' : 'Assignment'}. Switch to ${testInfo.isTest ? 'Assignment' : 'Test'}`}
-													onclick={() => onVoteTest?.(itemId, testInfo.isTest ? -1 : 1)}
-												>
-													<span class="belt-window" aria-hidden="true">
-														<span class="belt-track" class:shifted={testInfo.isTest}>
-															<span class="belt-sign belt-assignment">Assignment</span>
-															<span class="belt-sign belt-test">Test</span>
-														</span>
-													</span>
-												</button>
+												<div class="segmented" role="group" aria-labelledby={domId('type-lbl', r.id)}>
+													<button
+														type="button"
+														aria-pressed={!testInfo.isTest}
+														onclick={() => {
+															if (testInfo.isTest) onVoteTest?.(itemId, -1);
+														}}
+													>
+														Assignment
+													</button>
+													<button
+														type="button"
+														aria-pressed={testInfo.isTest}
+														onclick={() => {
+															if (!testInfo.isTest) onVoteTest?.(itemId, 1);
+														}}
+													>
+														Test
+													</button>
+												</div>
 												{#if hint}
 													<span class="type-label-md muted">{hint}</span>
 												{/if}
@@ -1607,7 +1631,7 @@
 		border-top: 1px solid var(--color-outline-variant);
 	}
 
-	/* ---- Sideways belt-driven Assignment ↔ Test switcher ---- */
+	/* ---- Assignment ↔ Test segmented control ---- */
 
 	.type-switcher {
 		display: flex;
@@ -1616,77 +1640,10 @@
 		gap: var(--space-sm);
 	}
 
-	.belt-btn {
-		display: inline-flex;
-		align-items: center;
-		min-height: 44px;
-		padding: 0;
-		border: 0;
-		background: transparent;
-		font-family: var(--font-sans);
-		cursor: pointer;
-	}
-
-	.belt-btn:focus-visible {
-		outline: 2px solid var(--color-primary);
-		outline-offset: 2px;
-		border-radius: var(--radius-sm);
-	}
-
-	.belt-btn:active .belt-window {
-		transform: scale(var(--press-scale));
-	}
-
-	.belt-window {
-		display: block;
-		width: 108px;
-		overflow: hidden;
-		position: relative;
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--color-outline-variant);
-		background-color: var(--color-surface);
-		transition: transform var(--duration-state) var(--ease-state);
-	}
-
-	.belt-track {
-		display: flex;
-		width: 200%;
-		transform: translateX(0%);
-		transition: transform var(--duration-enter) var(--ease-enter);
-	}
-
-	.belt-track.shifted {
-		transform: translateX(-50%);
-	}
-
-	.belt-sign {
-		flex: 0 0 50%;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-height: 30px;
-		padding: var(--space-xs) var(--space-compact);
-		font-family: var(--font-sans);
-		font-size: 13px;
-		font-weight: 600;
-		line-height: 1.2;
-		white-space: nowrap;
-		color: var(--color-on-surface);
-		background-color: var(--color-surface);
-	}
-
-	.belt-test {
-		background-color: var(--color-primary-container, var(--color-secondary-container));
-		color: var(--color-on-primary-container, var(--color-on-secondary-container));
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		.belt-btn {
-			min-height: 32px;
-		}
-
-		.belt-btn:hover .belt-window {
-			border-color: var(--color-outline);
+	@media (pointer: coarse) {
+		.type-switcher .segmented button {
+			min-height: 44px;
+			padding-inline: 14px;
 		}
 	}
 
@@ -1696,18 +1653,12 @@
 
 	@media (prefers-reduced-motion: reduce) {
 		.chevron,
-		.collapse-panel,
-		.belt-window,
-		.belt-track {
+		.collapse-panel {
 			transition: none;
 		}
 
 		.detail-animate {
 			animation: none;
-		}
-
-		.belt-btn:active .belt-window {
-			transform: none;
 		}
 	}
 
@@ -1759,7 +1710,7 @@
 
 	/* Its own column, right-aligned, so every change lines up under the one above. */
 	.grid .col-impact {
-		width: 5.5rem;
+		min-width: 5.5rem;
 		white-space: nowrap;
 	}
 

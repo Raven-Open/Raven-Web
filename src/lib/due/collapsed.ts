@@ -65,3 +65,19 @@ export function clearAllCollapsedSections(storage?: Storage | null): void {
 		// Nothing to clear in storage we can't reach.
 	}
 }
+
+/** The sections the student must see when Due opens from a link to one class. */
+const DEEP_LINK_OPEN_SECTIONS = ['missing', 'overdue'] as const;
+
+/**
+ * Overrides for one visit that comes from a `?course=` link: Missing and Overdue open even if the
+ * student collapsed them before. Every other section, and the saved flags themselves, are left
+ * alone, so the same flags apply again on the next ordinary visit.
+ */
+export function deepLinkCollapseOverrides(saved: Record<string, boolean>): Record<string, boolean> {
+	const out: Record<string, boolean> = {};
+	for (const key of DEEP_LINK_OPEN_SECTIONS) {
+		if (saved[key]) out[key] = false;
+	}
+	return out;
+}

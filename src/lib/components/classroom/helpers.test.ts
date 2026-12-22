@@ -471,3 +471,30 @@ test('resolveClassworkStatusBadge deduplicates identical states and picks the wo
 	);
 	assert.equal(resolveClassworkStatusBadge(null, null), null);
 });
+
+test('matchesStatusFilter groups the detailed statuses into To do, Missing, Done and Ignored', async () => {
+	const { matchesStatusFilter } = await import('./helpers.ts');
+	const filters = ['todo', 'missing', 'done', 'ignored'] as const;
+	const expected = {
+		due_soon: 'todo',
+		overdue: 'todo',
+		not_turned_in: 'todo',
+		missing: 'missing',
+		turned_in: 'done',
+		returned: 'done',
+		ignored: 'ignored'
+	} as const;
+	for (const [key, filter] of Object.entries(expected)) {
+		for (const f of filters) {
+			assert.equal(
+				matchesStatusFilter(f, key as keyof typeof expected),
+				f === filter,
+				`${key} under ${f}`
+			);
+		}
+		assert.equal(matchesStatusFilter('all', key as keyof typeof expected), true);
+	}
+	// A row without a status (a material) shows under All only.
+	assert.equal(matchesStatusFilter('all', null), true);
+	for (const f of filters) assert.equal(matchesStatusFilter(f, null), false);
+});

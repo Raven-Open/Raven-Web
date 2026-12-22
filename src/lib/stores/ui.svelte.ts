@@ -66,6 +66,8 @@ export interface PinnedGrade {
 	deltaSign: 'up' | 'down' | 'flat';
 	hypothetical: boolean;
 	accent: string;
+	/** True while the class page's "Show grades" is on, so blurred grades show here too. */
+	revealed?: boolean;
 }
 
 class UiStore {

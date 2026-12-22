@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 import {
 	clearAllCollapsedSections,
 	collapsedStorageKey,
+	deepLinkCollapseOverrides,
 	readCollapsedSections,
 	writeCollapsedSections
 } from './collapsed.ts';
@@ -61,5 +62,26 @@ describe('collapsed sections', () => {
 		assert.deepEqual(readCollapsedSections('u1', s), {});
 		assert.deepEqual(readCollapsedSections('u2', s), {});
 		assert.equal(s.getItem('other'), 'keep');
+	});
+});
+
+describe('deepLinkCollapseOverrides', () => {
+	test('opens Missing and Overdue only when they were saved collapsed', () => {
+		assert.deepEqual(deepLinkCollapseOverrides({ missing: true, overdue: true }), {
+			missing: false,
+			overdue: false
+		});
+		assert.deepEqual(deepLinkCollapseOverrides({ missing: true, overdue: false }), { missing: false });
+	});
+
+	test('keeps every other saved flag and the default', () => {
+		assert.deepEqual(deepLinkCollapseOverrides({}), {});
+		assert.deepEqual(deepLinkCollapseOverrides({ ignored: true, later: true, today: true }), {});
+	});
+
+	test('does not touch the saved map', () => {
+		const saved = { missing: true, later: true };
+		deepLinkCollapseOverrides(saved);
+		assert.deepEqual(saved, { missing: true, later: true });
 	});
 });

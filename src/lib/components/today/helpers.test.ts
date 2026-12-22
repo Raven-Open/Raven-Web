@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+	dayPageHeading,
 	dueSummary,
 	EMPTY_MESSAGE,
 	flexTimeView,
@@ -9,6 +10,7 @@ import {
 	isTodayClear,
 	missingLabel,
 	projectTodayForDate,
+	todaySyncedAt,
 	type DueItemLike,
 	type FlexTimeLike
 } from './helpers.ts';
@@ -284,4 +286,24 @@ test('Today overdue includes same-day past-time items and promotes stale today i
 	);
 	assert.equal(r.earlierOverdueCount, 1);
 	assert.equal(r.summary, '3 overdue · 2 due today');
+});
+
+test('dayPageHeading shows the date on today and the picked day otherwise', () => {
+	const today = projectTodayForDate([], null, '2026-12-21');
+	assert.equal(today.heading, 'Today');
+	assert.equal(dayPageHeading(today, '2026-12-21'), 'Monday, Dec 21');
+	// Before the clock is known there is no date to show.
+	assert.equal(dayPageHeading(today, ''), 'Today');
+	const other = projectTodayForDate([], '2026-12-23', '2026-12-21');
+	assert.equal(dayPageHeading(other, '2026-12-21'), 'Wednesday, Dec 23');
+});
+
+test('todaySyncedAt is the older connected source and never a fetch time', () => {
+	const sv = '2026-12-21T15:00:00Z';
+	const gc = '2026-12-21T14:00:00Z';
+	assert.equal(todaySyncedAt({ connected: true, syncedAt: sv }, { connected: true, syncedAt: gc }), gc);
+	assert.equal(todaySyncedAt({ connected: true, syncedAt: sv }, { connected: false, syncedAt: null }), sv);
+	// A connected source that hasn't synced makes the whole picture "not synced yet".
+	assert.equal(todaySyncedAt({ connected: true, syncedAt: sv }, { connected: true, syncedAt: null }), null);
+	assert.equal(todaySyncedAt({ connected: false, syncedAt: null }, { connected: false, syncedAt: null }), null);
 });
