@@ -234,11 +234,11 @@
 		};
 	});
 
-	async function setTestType(wantTest: boolean) {
-		if (!sv || voting || wantTest === isTest) return;
-		const nextVote: -1 | 1 = wantTest ? 1 : -1;
+	async function toggleTestType() {
+		if (!sv || voting) return;
+		const nextVote: -1 | 1 = isTest ? -1 : 1;
 		const prev = localIsTestOverride;
-		localIsTestOverride = wantTest;
+		localIsTestOverride = nextVote === 1;
 		voting = true;
 		try {
 			await voteTestItem(itemId, nextVote);
@@ -417,25 +417,23 @@
 
 			<div class="controls">
 				<div class="type-switcher">
-					<span id="sv-type-label" class="type-label-md muted">Type</span>
-					<div class="segmented" role="group" aria-labelledby="sv-type-label">
-						<button
-							type="button"
-							aria-pressed={!isTest}
-							disabled={voting}
-							onclick={() => setTestType(false)}
-						>
-							Assignment
-						</button>
-						<button
-							type="button"
-							aria-pressed={isTest}
-							disabled={voting}
-							onclick={() => setTestType(true)}
-						>
-							Test
-						</button>
-					</div>
+					<span class="type-label-md muted">Type</span>
+					<button
+						type="button"
+						class="belt-btn"
+						class:is-test={isTest}
+						aria-pressed={isTest}
+						disabled={voting}
+						aria-label={`Assignment type: ${isTest ? 'Test' : 'Assignment'}. Switch to ${isTest ? 'Assignment' : 'Test'}`}
+						onclick={toggleTestType}
+					>
+						<span class="belt-window" aria-hidden="true">
+							<span class="belt-track" class:shifted={isTest}>
+								<span class="belt-sign belt-assignment">Assignment</span>
+								<span class="belt-sign belt-test">Test</span>
+							</span>
+						</span>
+					</button>
 				</div>
 
 				{#if ignored}
@@ -669,11 +667,74 @@
 		gap: var(--space-sm);
 	}
 
-	@media (pointer: coarse) {
-		.type-switcher .segmented button {
-			min-height: 44px;
-			padding-inline: 14px;
-		}
+	.belt-btn {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		font-family: var(--font-sans);
+		cursor: pointer;
+	}
+
+	.belt-btn:disabled {
+		opacity: 0.65;
+		cursor: default;
+	}
+
+	.belt-btn:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
+		border-radius: var(--radius-sm);
+	}
+
+	.belt-btn:active .belt-window {
+		transform: scale(var(--press-scale));
+	}
+
+	.belt-window {
+		display: block;
+		width: 108px;
+		overflow: hidden;
+		position: relative;
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-outline-variant);
+		background-color: var(--color-surface);
+		transition: transform var(--duration-state) var(--ease-state);
+	}
+
+	.belt-track {
+		display: flex;
+		width: 200%;
+		transform: translateX(0%);
+		transition: transform var(--duration-enter) var(--ease-enter);
+	}
+
+	.belt-track.shifted {
+		transform: translateX(-50%);
+	}
+
+	.belt-sign {
+		flex: 0 0 50%;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 30px;
+		font-size: 12px;
+		font-weight: 600;
+		line-height: 1.2;
+		white-space: nowrap;
+	}
+
+	.belt-assignment {
+		color: var(--color-on-surface-variant);
+		background-color: var(--color-surface-container);
+	}
+
+	.belt-test {
+		color: var(--color-primary);
+		background-color: var(--color-secondary-container);
 	}
 
 	.history-card {
@@ -780,5 +841,15 @@
 	.pair-empty {
 		margin: 0;
 		font-size: 13px;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.belt-track,
+		.belt-window {
+			transition: none;
+		}
+		.belt-btn:active .belt-window {
+			transform: none;
+		}
 	}
 </style>

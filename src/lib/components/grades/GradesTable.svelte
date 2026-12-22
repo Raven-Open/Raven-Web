@@ -1169,26 +1169,21 @@
 										<div class="detail-actions">
 											<div class="type-switcher">
 												<span class="type-label-md muted" id={domId('type-lbl', r.id)}>Type</span>
-												<div class="segmented" role="group" aria-labelledby={domId('type-lbl', r.id)}>
-													<button
-														type="button"
-														aria-pressed={!testInfo.isTest}
-														onclick={() => {
-															if (testInfo.isTest) onVoteTest?.(itemId, -1);
-														}}
-													>
-														Assignment
-													</button>
-													<button
-														type="button"
-														aria-pressed={testInfo.isTest}
-														onclick={() => {
-															if (!testInfo.isTest) onVoteTest?.(itemId, 1);
-														}}
-													>
-														Test
-													</button>
-												</div>
+												<button
+													type="button"
+													class="belt-btn"
+													class:is-test={testInfo.isTest}
+													aria-pressed={testInfo.isTest}
+													aria-label={`Assignment type: ${testInfo.isTest ? 'Test' : 'Assignment'}. Switch to ${testInfo.isTest ? 'Assignment' : 'Test'}`}
+													onclick={() => onVoteTest?.(itemId, testInfo.isTest ? -1 : 1)}
+												>
+													<span class="belt-window" aria-hidden="true">
+														<span class="belt-track" class:shifted={testInfo.isTest}>
+															<span class="belt-sign belt-assignment">Assignment</span>
+															<span class="belt-sign belt-test">Test</span>
+														</span>
+													</span>
+												</button>
 												{#if hint}
 													<span class="type-label-md muted">{hint}</span>
 												{/if}
@@ -1631,7 +1626,7 @@
 		border-top: 1px solid var(--color-outline-variant);
 	}
 
-	/* ---- Assignment ↔ Test segmented control ---- */
+	/* ---- Sideways belt-driven Assignment ↔ Test switcher ---- */
 
 	.type-switcher {
 		display: flex;
@@ -1640,10 +1635,77 @@
 		gap: var(--space-sm);
 	}
 
-	@media (pointer: coarse) {
-		.type-switcher .segmented button {
-			min-height: 44px;
-			padding-inline: 14px;
+	.belt-btn {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		font-family: var(--font-sans);
+		cursor: pointer;
+	}
+
+	.belt-btn:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
+		border-radius: var(--radius-sm);
+	}
+
+	.belt-btn:active .belt-window {
+		transform: scale(var(--press-scale));
+	}
+
+	.belt-window {
+		display: block;
+		width: 108px;
+		overflow: hidden;
+		position: relative;
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-outline-variant);
+		background-color: var(--color-surface);
+		transition: transform var(--duration-state) var(--ease-state);
+	}
+
+	.belt-track {
+		display: flex;
+		width: 200%;
+		transform: translateX(0%);
+		transition: transform var(--duration-enter) var(--ease-enter);
+	}
+
+	.belt-track.shifted {
+		transform: translateX(-50%);
+	}
+
+	.belt-sign {
+		flex: 0 0 50%;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 30px;
+		padding: var(--space-xs) var(--space-compact);
+		font-family: var(--font-sans);
+		font-size: 13px;
+		font-weight: 600;
+		line-height: 1.2;
+		white-space: nowrap;
+		color: var(--color-on-surface);
+		background-color: var(--color-surface);
+	}
+
+	.belt-test {
+		background-color: var(--color-primary-container, var(--color-secondary-container));
+		color: var(--color-on-primary-container, var(--color-on-secondary-container));
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.belt-btn {
+			min-height: 32px;
+		}
+
+		.belt-btn:hover .belt-window {
+			border-color: var(--color-outline);
 		}
 	}
 
@@ -1653,12 +1715,18 @@
 
 	@media (prefers-reduced-motion: reduce) {
 		.chevron,
-		.collapse-panel {
+		.collapse-panel,
+		.belt-window,
+		.belt-track {
 			transition: none;
 		}
 
 		.detail-animate {
 			animation: none;
+		}
+
+		.belt-btn:active .belt-window {
+			transform: none;
 		}
 	}
 
