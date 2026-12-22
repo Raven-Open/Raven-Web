@@ -1,4 +1,5 @@
 import { apiRequest } from './client';
+import type { Flag } from '$lib/generated/flags';
 
 /** `GET /api/v1/districts` and the `districts` of the signup challenge. */
 export interface District {
@@ -38,10 +39,16 @@ export interface UserProfile extends UserSummary {
 	sync_resumed?: boolean;
 	/** This session is a "keep me logged in" one. Only `GET /auth/me` says so. */
 	session_persistent?: boolean;
+	/** Feature flags on for this account. Absent from servers that predate flags. */
+	flags?: Flag[];
 }
 
 /** What the auth store keeps: a profile, or a summary plus the backup-code count. */
-export type AuthUser = UserSummary & { remaining_backup_codes: number; session_persistent?: boolean };
+export type AuthUser = UserSummary & {
+	remaining_backup_codes: number;
+	session_persistent?: boolean;
+	flags?: Flag[];
+};
 
 export interface SignupChallengeResponse {
 	nonce: string;
