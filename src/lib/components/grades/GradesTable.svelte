@@ -39,6 +39,7 @@
 		formatImpactDelta,
 		formatPenaltyPercent,
 		parseScoreInput,
+		shouldShowRowToggles,
 		type GradeFilter
 	} from './helpers';
 	import { assignmentImpacts } from './trend';
@@ -853,7 +854,7 @@
 					{@const hypo = r.edited || r.added}
 					{@const expandable = r.sv !== null}
 					{@const isExpanded = expandable && expandedId === r.id}
-					{@const showRowToggles = hypoOn && (isExpanded || r.edited)}
+					{@const showRowToggles = shouldShowRowToggles(hypoOn, r, isExpanded)}
 					{@const latePenalty = formatPenaltyPercent(r.sv?.penalty_pct)}
 					{@const linkedItems = classroomLinks.get(r.id) ?? []}
 					{@const impact = impacts.get(r.id) ?? null}
@@ -955,7 +956,7 @@
 										</a>
 									{/each}
 									<!-- Added rows: Extra credit / Remove share the Hypothetical badge's line, on the right. -->
-									{#if r.added}{@render rowToggles(r, title)}{/if}
+									{#if r.added && showRowToggles}{@render rowToggles(r, title)}{/if}
 								</span>
 							{/if}
 							{#if r.sv?.notes}

@@ -393,7 +393,7 @@ test('resolveClassworkBadgeState distinguishes manual vs rule ignore while prese
 	// Turned in / Returned are never replaced by Ignored.
 	assert.deepEqual(
 		resolveClassworkBadgeState({ label: 'Turned in', tone: 'done' }, { is_late: true }, true),
-		{ badge: { label: 'Late', tone: 'warn' }, hideSvFlags: true, suppressed: false }
+		{ badge: { label: 'Late', tone: 'neutral' }, hideSvFlags: true, suppressed: false }
 	);
 
 	// Non-ignored item keeps unified single-pill behavior.
@@ -453,12 +453,12 @@ test('resolveClassworkStatusBadge deduplicates identical states and picks the wo
 	);
 	assert.deepEqual(
 		resolveClassworkStatusBadge({ label: 'Turned in', tone: 'done' }, { is_late: true }),
-		{ label: 'Late', tone: 'warn' }
+		{ label: 'Late', tone: 'neutral' }
 	);
 	// Muted Missing loses to SV Late / Overdue / Missing error
 	assert.deepEqual(
 		resolveClassworkStatusBadge({ label: 'Missing', tone: 'muted' }, { is_late: true }),
-		{ label: 'Late', tone: 'warn' }
+		{ label: 'Late', tone: 'neutral' }
 	);
 	// Only GC badge or only SV flag
 	assert.deepEqual(

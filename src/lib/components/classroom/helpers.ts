@@ -352,7 +352,7 @@ export function resolveClassworkStatusBadge(
 	const candidates: ClassroomDueBadge[] = [];
 	if (classroomBadge) candidates.push(classroomBadge);
 	if (svSummary?.is_missing) candidates.push({ label: 'Missing', tone: 'error' });
-	if (svSummary?.is_late) candidates.push({ label: 'Late', tone: 'warn' });
+	if (svSummary?.is_late) candidates.push({ label: 'Late', tone: 'neutral' });
 	if (svSummary?.is_excused) candidates.push({ label: 'Excused', tone: 'neutral' });
 	if (candidates.length === 0) return null;
 

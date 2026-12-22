@@ -26,3 +26,11 @@
 		Show grades
 	</button>
 {/if}
+
+<style>
+	@media (pointer: coarse) {
+		.reveal-all-btn {
+			min-height: 44px;
+		}
+	}
+</style>

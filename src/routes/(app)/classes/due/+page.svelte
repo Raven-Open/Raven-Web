@@ -91,6 +91,9 @@
 		if (id && id !== collapsedUserId) {
 			collapsedUserId = id;
 			collapsedMap = { ...DEFAULT_COLLAPSED, ...readCollapsedSections(id) };
+			if (lastHandledCourse !== null) {
+				localCollapseOverrides = deepLinkCollapseOverrides(collapsedMap);
+			}
 		}
 	});
 

@@ -20,8 +20,7 @@
 	import {
 		dayPageHeading,
 		missingLabel,
-		projectTodayForDate,
-		todaySyncedAt
+		projectTodayForDate
 	} from '$lib/components/today/helpers';
 	import { voteTestWithUndo } from '$lib/components/today/testChip';
 	import { toSchoolDateKey } from '$lib/components/today/weekAhead';
@@ -104,24 +103,10 @@
 				: "StudentVUE didn't load. Showing Google Classroom only."
 	);
 
-	/** When the sources last synced (the older of StudentVUE's and Classroom's), not when Today was fetched. */
-	const sourcesSyncedAt = $derived(
-		todaySyncedAt(
-			{
-				connected:
-					studentVueStore.lastSyncedAt !== null ||
-					authStore.user?.verified_via === 'studentvue' ||
-					studentVueStore.courses.some((c) => c.source === 'sv'),
-				syncedAt: studentVueStore.lastSyncedAt
-			},
-			{ connected: classroomStore.connected, syncedAt: classroomStore.lastSyncedAt }
-		)
-	);
-
 	$effect(() => {
+		// Omit `syncedAt` so the footer reuses AppShell's shared StudentVUE/Classroom sync age & tooltip.
 		uiStore.pageFooter = {
 			note: '',
-			syncedAt: sourcesSyncedAt,
 			syncing: todayStore.loading || studentVueStore.syncing || classroomStore.syncing,
 			onSync: () => void todayStore.fullSync()
 		};
@@ -340,7 +325,7 @@
 
 	/* Frequent action: the new day fades in, no slide. */
 	.fade {
-		animation: day-fade 120ms var(--ease-enter) both;
+		animation: day-fade var(--duration-state) var(--ease-enter) both;
 	}
 
 	@keyframes day-fade {

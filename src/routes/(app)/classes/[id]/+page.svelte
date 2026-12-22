@@ -502,7 +502,7 @@
 	function resultSentence(): string {
 		if (!whatIf.changed) return 'Showing your StudentVUE grades.';
 		// With blurring on, screen readers get grades only once revealed (DESIGN.md §9).
-		if (privacyStore.blurGrades) return `${whatIfLabel(whatIf.uncertain)} updated.`;
+		if (privacyStore.blurGrades && !revealAll) return `${whatIfLabel(whatIf.uncertain)} updated.`;
 		const h = whatIf.hypothetical;
 		const pct = hypoOn ? hypoPercent : h.percent;
 		if (pct === null) return 'No what-if grade yet.';
@@ -728,11 +728,14 @@
 	let heroVisible = $state(true);
 	let headSentinelEl = $state<HTMLElement | null>(null);
 	let headStuck = $state(false);
+	let unstuckHeadHeight = $state(0);
+	let headSpacerH = $state(0);
 
 	$effect(() => {
 		const el = headSentinelEl;
 		if (!el || !data || typeof window === 'undefined') {
 			headStuck = false;
+			headSpacerH = 0;
 			return;
 		}
 		const desktop = window.matchMedia('(min-width: 1024px)');
@@ -746,6 +749,7 @@
 			}
 			if (desktop.matches) {
 				headStuck = false;
+				headSpacerH = 0;
 				return;
 			}
 			io = new IntersectionObserver(
@@ -763,6 +767,36 @@
 			desktop.removeEventListener('change', syncSentinel);
 			io?.disconnect();
 		};
+	});
+
+	/** Keep total in-flow height (header + spacer) constant when `.class-head` shrinks on stick,
+	 *  preventing mid-scroll layout jumps and sentinel flicker on short class pages. */
+	$effect(() => {
+		const el = heroEl;
+		const stuck = headStuck;
+		// Track controls that change unstuck height (Reset, Show grades) so the spacer stays exact.
+		void privacyStore.blurGrades;
+		void hypoOn;
+		void whatIf.changed;
+		if (!el || !data || typeof window === 'undefined') {
+			unstuckHeadHeight = 0;
+			headSpacerH = 0;
+			return;
+		}
+		const measure = () => {
+			const h = el.getBoundingClientRect().height;
+			if (!stuck) {
+				if (h > 0) unstuckHeadHeight = h;
+				headSpacerH = 0;
+			} else if (unstuckHeadHeight > 0) {
+				headSpacerH = Math.max(0, Math.round(unstuckHeadHeight - h));
+			}
+		};
+		measure();
+		if (typeof ResizeObserver === 'undefined') return;
+		const ro = new ResizeObserver(measure);
+		ro.observe(el);
+		return () => ro.disconnect();
 	});
 
 	$effect(() => {
@@ -1150,6 +1184,11 @@
 			{/if}
 		</div>
 	</div>
+	<div
+		class="head-spacer"
+		aria-hidden="true"
+		style:height={headStuck && headSpacerH > 0 ? `${headSpacerH}px` : undefined}
+	></div>
 
 	<ClassInfoPanel info={classInfo} />
 
@@ -1482,8 +1521,17 @@
 		flex-shrink: 0;
 	}
 
-	.class-head.stuck .head-actions {
+	.class-head.stuck .head-actions :global(.reveal-all-btn) {
 		display: none;
+	}
+
+	.class-head.stuck .head-actions:not(:has(.hypo-reset)) {
+		display: none;
+	}
+
+	.head-spacer {
+		height: 0;
+		pointer-events: none;
 	}
 
 	@media (min-width: 640px) {
@@ -1528,8 +1576,8 @@
 
 	@media (min-width: 768px) {
 		.overall-inline :global(.overall-val) {
-			font-size: 32px;
-			line-height: 36px;
+			font-size: 36px;
+			line-height: 40px;
 		}
 
 		.class-head.stuck .overall-inline :global(.overall-val) {
@@ -1539,7 +1587,8 @@
 	}
 
 	@media (min-width: 1024px) {
-		.head-sentinel {
+		.head-sentinel,
+		.head-spacer {
 			display: none;
 		}
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { resolveClassColorVar, transitionNameFromHref } from '$lib/styles/classColors';
 	import { isIgnorableDueItem } from '$lib/due/ignored';
 	import { formatDueCompact } from '$lib/format';
@@ -46,9 +47,17 @@
 		if (returnFocus) chip?.focus();
 	}
 
-	function answer(item: TodayListItem, vote: -1 | 1) {
+	async function answer(item: TodayListItem, vote: -1 | 1) {
+		const chip = askChip;
+		const row = chip?.closest('.row') ?? null;
 		closeAsk(false);
 		onTestVote?.(item, vote);
+		await tick();
+		if (chip?.isConnected) {
+			chip.focus();
+		} else {
+			row?.querySelector<HTMLAnchorElement>('.row-link')?.focus();
+		}
 	}
 
 	function onChipClick(item: TodayListItem, mode: 'ask' | 'remove', chip: HTMLButtonElement) {
@@ -367,14 +376,18 @@
 		inset: -8px -4px;
 	}
 
-	.test-pill:hover,
+	@media (hover: hover) and (pointer: fine) {
+		.test-pill:hover {
+			background-color: var(--color-primary);
+			color: var(--color-on-primary);
+			border-color: var(--color-primary);
+		}
+	}
+
 	.test-pill:focus-visible {
 		background-color: var(--color-primary);
 		color: var(--color-on-primary);
 		border-color: var(--color-primary);
-	}
-
-	.test-pill:focus-visible {
 		outline: 2px solid var(--color-primary);
 		outline-offset: 2px;
 	}

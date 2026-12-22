@@ -368,7 +368,7 @@ export function resolveLetterScale(markScale?: MarkScale | null): LetterScaleRes
 			const key = range.score.trim().toUpperCase().replace(/\s+/g, '');
 			if (!key || !Number.isFinite(range.low_score)) continue;
 			const pct = max === 100 ? range.low_score : Number(((range.low_score / max) * 100).toFixed(2));
-			if (pct > 0 && pct <= 200 && (cutoffs[key] === undefined || pct < cutoffs[key])) {
+			if (pct > 0 && pct <= 100 && (cutoffs[key] === undefined || pct < cutoffs[key])) {
 				cutoffs[key] = pct;
 			}
 		}
@@ -462,6 +462,15 @@ export function canTryTarget(result: TargetScoreResult | null): boolean {
 
 /** The assignment filter on the Grades tab. */
 export type GradeFilter = 'all' | 'missing' | 'graded' | 'ungraded';
+
+/** Whether a row's inline hypothetical-mode chips (Excused/Missing/Extra credit/Remove/Undo edit) show. */
+export function shouldShowRowToggles(
+	hypoOn: boolean,
+	row: { added: boolean; edited: boolean },
+	isExpanded: boolean
+): boolean {
+	return hypoOn && (row.added || isExpanded || row.edited);
+}
 
 /** "Drops lowest 2" for a category drop rule, or null. */
 export function dropRuleText(dropScores: number): string | null {

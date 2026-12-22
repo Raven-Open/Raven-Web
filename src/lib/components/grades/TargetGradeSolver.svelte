@@ -69,7 +69,11 @@
 		return newPossibleRaw.trim() !== '' && Number.isFinite(n) && n > 0 ? n : null;
 	});
 	const targetError = $derived(
-		targetRaw.trim() !== '' && targetPercent === null ? 'Enter a percent like 90, or a letter like A-.' : null
+		targetRaw.trim() !== '' && targetPercent === null
+			? letterChips.length > 0
+				? 'Enter a percent like 90, or a letter like A-.'
+				: 'Enter a percent like 90.'
+			: null
 	);
 	const targetDescribedBy = $derived(
 		[targetError ? `${uid}-target-err` : '', letterScale.assumed ? `${uid}-scale-note` : '']
@@ -139,23 +143,25 @@
 						type="text"
 						inputmode="text"
 						autocomplete="off"
-						placeholder="90 or A-"
+						placeholder={letterChips.length > 0 ? '90 or A-' : '90'}
 						aria-invalid={targetError ? 'true' : undefined}
 						aria-describedby={targetDescribedBy}
 						bind:value={targetRaw}
 					/>
-					<div class="letters" role="group" aria-label="Target letter grades">
-						{#each letterChips as chip (chip.letter)}
-							<button
-								type="button"
-								class="btn btn-secondary btn-sm letter-chip tabular-nums"
-								aria-pressed={targetRaw.trim().toUpperCase() === chip.letter}
-								onclick={() => (targetRaw = chip.letter)}
-							>
-								{chip.label}
-							</button>
-						{/each}
-					</div>
+					{#if letterChips.length > 0}
+						<div class="letters" role="group" aria-label="Target letter grades">
+							{#each letterChips as chip (chip.letter)}
+								<button
+									type="button"
+									class="btn btn-secondary btn-sm letter-chip tabular-nums"
+									aria-pressed={targetRaw.trim().toUpperCase() === chip.letter}
+									onclick={() => (targetRaw = chip.letter)}
+								>
+									{chip.label}
+								</button>
+							{/each}
+						</div>
+					{/if}
 				</div>
 				{#if letterScale.assumed}
 					<p id={`${uid}-scale-note`} class="field-hint">Standard scale assumed.</p>

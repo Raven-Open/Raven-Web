@@ -20,6 +20,7 @@ import {
 	resolveLetterScale,
 	restoreAddition,
 	scoreInputText,
+	shouldShowRowToggles,
 	splitGradePrecision,
 	targetLetterChips,
 	targetMessage,
@@ -480,4 +481,32 @@ test('resolveLetterScale normalizes scales whose max is below 100', () => {
 		targetLetterChips(fourPointScale).map((c) => c.label),
 		['A · 90%', 'B · 75%']
 	);
+});
+
+test('resolveLetterScale returns no chips and assumed=false for non-letter scales and ignores cutoffs over 100', () => {
+	const standardsScale: MarkScale = {
+		max: 100,
+		ranges: [
+			{ score: '4', low_score: 90, high_score: 100 },
+			{ score: '3', low_score: 75, high_score: 89.99 },
+			{ score: 'A+', low_score: 105, high_score: 110 }
+		]
+	};
+	const res = resolveLetterScale(standardsScale);
+	assert.equal(res.assumed, false);
+	assert.equal(res.cutoffs['A+'], undefined);
+	assert.deepEqual(targetLetterChips(standardsScale), []);
+	assert.equal(parseTargetInput('A-', standardsScale), null);
+});
+
+// ---- Hypothetical row toggles (FIX-PLAN #55) ----
+
+test('shouldShowRowToggles shows chips for added, edited and expanded rows only while hypothetical is on', () => {
+	assert.equal(shouldShowRowToggles(false, { added: true, edited: false }, false), false);
+	assert.equal(shouldShowRowToggles(false, { added: false, edited: true }, true), false);
+
+	assert.equal(shouldShowRowToggles(true, { added: true, edited: false }, false), true);
+	assert.equal(shouldShowRowToggles(true, { added: false, edited: true }, false), true);
+	assert.equal(shouldShowRowToggles(true, { added: false, edited: false }, true), true);
+	assert.equal(shouldShowRowToggles(true, { added: false, edited: false }, false), false);
 });

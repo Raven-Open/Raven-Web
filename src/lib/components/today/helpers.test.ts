@@ -10,7 +10,6 @@ import {
 	isTodayClear,
 	missingLabel,
 	projectTodayForDate,
-	todaySyncedAt,
 	type DueItemLike,
 	type FlexTimeLike
 } from './helpers.ts';
@@ -296,14 +295,4 @@ test('dayPageHeading shows the date on today and the picked day otherwise', () =
 	assert.equal(dayPageHeading(today, ''), 'Today');
 	const other = projectTodayForDate([], '2026-12-23', '2026-12-21');
 	assert.equal(dayPageHeading(other, '2026-12-21'), 'Wednesday, Dec 23');
-});
-
-test('todaySyncedAt is the older connected source and never a fetch time', () => {
-	const sv = '2026-12-21T15:00:00Z';
-	const gc = '2026-12-21T14:00:00Z';
-	assert.equal(todaySyncedAt({ connected: true, syncedAt: sv }, { connected: true, syncedAt: gc }), gc);
-	assert.equal(todaySyncedAt({ connected: true, syncedAt: sv }, { connected: false, syncedAt: null }), sv);
-	// A connected source that hasn't synced makes the whole picture "not synced yet".
-	assert.equal(todaySyncedAt({ connected: true, syncedAt: sv }, { connected: true, syncedAt: null }), null);
-	assert.equal(todaySyncedAt({ connected: false, syncedAt: null }, { connected: false, syncedAt: null }), null);
 });
