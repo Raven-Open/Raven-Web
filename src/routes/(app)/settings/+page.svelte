@@ -5,7 +5,7 @@
 	import { getMe, getSessions, resetNextSteps, revokeSession, type SessionInfo } from '$lib/api/auth';
 	import { getDevVersion } from '$lib/api/dev';
 	import { ApiError } from '$lib/api/client';
-	import { errorMessage, goToLogin, redirectIfUnauthorized } from '$lib/auth/guard';
+	import { errorMessage, goToLogin, redirectIfUnauthorized, userError } from '$lib/auth/guard';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { getClassroomStatus, refreshClassroomCourses, type ClassroomStatus } from '$lib/api/classroom';
 	import { getCourseMatching } from '$lib/api/matching';
@@ -80,7 +80,7 @@
 			await loadSessions();
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
-			error = err instanceof Error ? err.message : 'Unable to load settings.';
+			error = userError(err, "Couldn't load settings. Check your connection, then try again.");
 		} finally {
 			loading = false;
 		}
@@ -108,7 +108,7 @@
 			sessions = sessions.filter((s) => s.id !== session.id);
 			status = 'Session revoked.';
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Could not revoke that session.';
+			error = userError(err, "Couldn't revoke that session. Try again.");
 		} finally {
 			busyId = null;
 		}
@@ -118,6 +118,7 @@
 		if (err instanceof ApiError) return `${err.status} ${err.code}: ${err.message}`;
 		return errorMessage(err, 'Something went wrong. Try again.');
 	}
+
 
 	function elapsed(since: number): number {
 		return Math.round(performance.now() - since);
@@ -243,7 +244,7 @@
 			else await authStore.logout();
 			await goto('/welcome', { replaceState: true });
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Could not log out. Try again.';
+			error = userError(err, "Couldn't log out. Try again.");
 			loggingOut = false;
 		}
 	}

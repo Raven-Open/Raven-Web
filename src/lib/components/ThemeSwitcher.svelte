@@ -58,4 +58,11 @@
 		color: var(--color-on-surface);
 		border-color: var(--color-outline);
 	}
+
+	@media (pointer: coarse) {
+		.theme-toggle {
+			width: 44px;
+			min-height: 44px;
+		}
+	}
 </style>

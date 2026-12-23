@@ -17,7 +17,7 @@
 	import { ApiError } from '$lib/api/client';
 	import { getStudentVueCredentials } from '$lib/api/studentvue';
 	import { bankedSteps } from '$lib/onboarding/helpers';
-	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
+	import { errorMessage, redirectIfUnauthorized, userError } from '$lib/auth/guard';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
@@ -307,7 +307,7 @@
 				connectMissingPermissions = true;
 				connectError = err.message;
 			} else {
-				connectError = errorMessage(err, 'Raven couldn’t connect to your script.');
+				connectError = userError(err, 'Raven couldn’t connect to your script.');
 			}
 		} finally {
 			connecting = false;
@@ -332,7 +332,7 @@
 				refreshMissingPermissions = true;
 				refreshError = err.message;
 			} else {
-				refreshError = errorMessage(err, 'Could not refresh your classes. Try again.');
+				refreshError = userError(err, 'Couldn’t refresh your classes. Try again.');
 			}
 		} finally {
 			refreshing = false;

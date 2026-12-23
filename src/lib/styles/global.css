@@ -41,6 +41,7 @@ fieldset {
 
 body {
 	overflow-wrap: break-word;
+	text-wrap: pretty;
 	margin: 0;
 	min-height: 100dvh;
 	background-color: var(--color-background);
@@ -91,6 +92,7 @@ body {
 	font-size: 14px;
 	font-weight: 400;
 	line-height: 21px;
+	text-wrap: pretty;
 }
 
 @media (max-width: 639px) {
@@ -105,6 +107,7 @@ body {
 	font-size: 13px;
 	font-weight: 400;
 	line-height: 19px;
+	text-wrap: pretty;
 }
 
 .type-label {
@@ -451,6 +454,7 @@ select,
 	line-height: 17px;
 	color: var(--color-on-surface-variant);
 	margin: 0;
+	text-wrap: pretty;
 }
 
 .input,
@@ -594,6 +598,31 @@ select,
 
 .input-icon-wrap .input {
 	padding-left: 36px;
+}
+
+/* Show/hide password: one 44×44 button inside the right edge of a password field.
+ * The wrapper around the input and button must be position: relative. */
+.password-input {
+	padding-right: 46px;
+}
+
+.icon-end-btn {
+	position: absolute;
+	right: 0;
+	width: 44px;
+	min-height: 44px;
+	border: none;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-on-surface-variant);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+}
+
+.icon-end-btn:hover {
+	color: var(--color-on-surface);
 }
 
 /* Links */

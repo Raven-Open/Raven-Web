@@ -323,6 +323,14 @@
 		font-weight: 500;
 	}
 
+	@media (pointer: coarse) {
+		.toolbar :global(.term-select) {
+			--select-height: 44px;
+			min-height: 44px;
+			font-size: 16px;
+		}
+	}
+
 	.empty-block {
 		display: flex;
 		flex-direction: column;
@@ -597,6 +605,38 @@
 		background-color: var(--color-primary);
 		border-color: var(--color-primary);
 		color: var(--color-on-primary);
+	}
+
+	@media (max-width: 479px) {
+		.record {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+			grid-template-areas:
+				'date pill'
+				'info info';
+			align-items: center;
+			gap: var(--space-xs) var(--space-sm);
+		}
+
+		.record-body {
+			display: contents;
+		}
+
+		.record-date {
+			grid-area: date;
+			width: auto;
+			padding-top: 0;
+			font-size: 12px;
+		}
+
+		.record-info {
+			grid-area: info;
+		}
+
+		.record .att-pill {
+			grid-area: pill;
+			justify-self: end;
+		}
 	}
 
 	.by-class-card {

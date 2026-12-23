@@ -263,19 +263,23 @@
 													<div class="row-meta">
 														<span>{item.class_name}</span>
 														{#if dueText}
-															<span aria-hidden="true">·</span>
-															<span
-																class={[
-																	'tabular-nums',
-																	item.bucket === 'overdue' && 'overdue-text'
-																]}
-															>
-																{dueText}
+															<span class="meta-item">
+																<span aria-hidden="true">·</span>
+																<span
+																	class={[
+																		'tabular-nums',
+																		item.bucket === 'overdue' && 'overdue-text'
+																	]}
+																>
+																	{dueText}
+																</span>
 															</span>
 														{/if}
 														{#if srcText}
-															<span aria-hidden="true">·</span>
-															<span>{srcText}</span>
+															<span class="meta-item">
+																<span aria-hidden="true">·</span>
+																<span>{srcText}</span>
+															</span>
 														{/if}
 													</div>
 												</div>
@@ -562,6 +566,13 @@
 		overflow-wrap: anywhere;
 	}
 
+	.meta-item {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-xs);
+		white-space: nowrap;
+	}
+
 	.overdue-text {
 		color: var(--color-error);
 		font-weight: 600;
@@ -618,6 +629,15 @@
 		.due-row {
 			flex-wrap: wrap;
 			align-items: flex-start;
+			row-gap: var(--space-xs);
+		}
+
+		.row-dot {
+			margin-top: 7px;
+		}
+
+		.row-main {
+			flex: 1 1 calc(100% - 8px - var(--space-compact));
 		}
 
 		.row-title {
@@ -629,8 +649,10 @@
 		}
 
 		.row-actions {
+			flex: 1 1 100%;
 			flex-wrap: wrap;
-			margin-left: calc(var(--space-sm) + var(--space-compact) - var(--space-sm));
+			padding-left: calc(8px + var(--space-compact));
+			margin-left: 0;
 		}
 
 		.row-action {

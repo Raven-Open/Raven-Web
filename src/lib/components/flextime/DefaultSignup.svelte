@@ -1,7 +1,16 @@
 <script lang="ts">
 	import { saveMingaDefault, type MingaActivity, type MingaDefault, type MingaPick } from '$lib/api/minga';
+	import InfoTip from '$lib/components/InfoTip.svelte';
 	import Modal from '$lib/components/Modal.svelte';
-	import { chosenPicks, classMeta, isOversubscribed, menuValues, safeFlexImageUrl } from '$lib/flextime/helpers';
+	import {
+		LOTTERY_EXPLANATION,
+		chosenPicks,
+		classMeta,
+		lotteryDetail,
+		lotterySummary,
+		menuValues,
+		safeFlexImageUrl
+	} from '$lib/flextime/helpers';
 	import ChoiceFields from './ChoiceFields.svelte';
 
 	interface Props {
@@ -35,13 +44,15 @@
 	const shownEnabled = $derived(optimistic ?? saved.enabled);
 	const active = $derived(shownEnabled && hasDefault);
 
-	function warn(value: string): string {
+	function findCrowding(value: string) {
 		// The saved copy first: it's newer than the class list after a save.
-		const first = [...saved.picks, ...activities].find((c) => String(c.activity_id) === value);
-		return first && isOversubscribed(first)
-			? 'More students want this than available spots, so it’s a random draw (favoring students who didn’t get it last time). Pre-registering a date goes first, and a backup is worth setting.'
-			: '';
+		return [...saved.picks, ...activities].find((c) => String(c.activity_id) === value) ?? null;
 	}
+
+	const barCrowding = $derived(primary ? findCrowding(String(primary.activity_id)) : null);
+	const barLottery = $derived(active && barCrowding ? lotterySummary(barCrowding) : '');
+	const modalCrowding = $derived(findCrowding(values[0]));
+	const modalLottery = $derived(modalCrowding ? lotteryDetail(modalCrowding) : '');
 
 	function show() {
 		values = menuValues(saved.picks, 3);
@@ -99,7 +110,7 @@
 <section class="card bar" aria-labelledby="default-h">
 	<div class="text">
 		<div class="head">
-			<h2 id="default-h" class="type-subtitle">Default ACCESS setup</h2>
+			<h2 id="default-h" class="type-subtitle">Default class</h2>
 			{#if hasDefault}
 				<span class="auto-toggle">
 					<span class="type-body-sm" aria-hidden="true">Auto-signup</span>
@@ -120,8 +131,11 @@
 				<span class="state-pill">Auto-signup off</span>
 			{/if}
 		</div>
-		{#if active && warn(String(primary.activity_id))}
-			<p class="type-body-sm warning">{warn(String(primary.activity_id))}</p>
+		{#if barLottery}
+			<p class="type-body-sm warning lottery-line">
+				<span class="tabular-nums">{barLottery}</span>
+				<InfoTip variant="warn" label="About the FlexTime lottery" text={LOTTERY_EXPLANATION} />
+			</p>
 		{/if}
 		{#if toggleError}
 			<div class="alert-error" role="alert">{toggleError}</div>
@@ -157,7 +171,7 @@
 </section>
 
 {#if open}
-	<Modal title="Default ACCESS setup" width="narrow" onClose={close}>
+	<Modal title="Default class" width="narrow" onClose={close}>
 		<form id="default-form" class="stack" onsubmit={submit}>
 			<p class="type-body-sm muted intro">Raven signs you up for this whenever registration opens.</p>
 			<ChoiceFields
@@ -166,7 +180,7 @@
 				bind:values
 				{options}
 				{placeholder}
-				warning={warn(values[0])}
+				warning={modalLottery}
 			/>
 
 			<div class="auto-row">
@@ -245,7 +259,14 @@
 	}
 
 	.warning {
-		color: var(--color-tertiary);
+		color: var(--color-warn);
+	}
+
+	.lottery-line {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-xs);
+		flex-wrap: wrap;
 	}
 
 	.controls {

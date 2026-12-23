@@ -7,7 +7,8 @@ import {
 	isUnauthorizedError,
 	rootDestination,
 	shouldRedirectToLogin,
-	shouldWipeLocalData
+	shouldWipeLocalData,
+	userError
 } from './guard.ts';
 
 /** Same shape as `ApiError` in `$lib/api/client` (which needs the framework to import). */
@@ -112,4 +113,19 @@ test('the shell shows early unless onboarding is unfinished', () => {
 	assert.equal(canRenderShellEarly(null), true);
 	assert.equal(canRenderShellEarly({ onboardingCompleted: true }), true);
 	assert.equal(canRenderShellEarly({ onboardingCompleted: false }), false);
+});
+
+test('userError keeps a server message and hides runtime text', () => {
+	const fallback = "Couldn't do that. Try again.";
+	const server = new FakeApiError(500);
+	server.message = 'Minga is down for maintenance.';
+	assert.equal(userError(server, fallback), 'Minga is down for maintenance.');
+	assert.equal(userError(new TypeError('Failed to fetch'), fallback), fallback);
+	assert.equal(userError(new Error('Load failed'), fallback), fallback);
+	assert.equal(userError(abort(), fallback), fallback);
+	const empty = new FakeApiError(500);
+	empty.message = '';
+	assert.equal(userError(empty, fallback), fallback);
+	assert.equal(userError('Failed to fetch', fallback), fallback);
+	assert.equal(userError(null, fallback), fallback);
 });

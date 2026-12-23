@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatDelta, formatDueCompact, formatPercent } from './format.ts';
+import { formatDateTime, formatDelta, formatDueCompact, formatPercent, formatSynced, keepTimeTogether } from './format.ts';
 
 describe('formatDueCompact', () => {
 	// 2026-12-13 18:00 PST (UTC-8)
@@ -78,5 +78,26 @@ describe('formatPercent and formatDelta precision', () => {
 		assert.equal(formatDelta(1.23456, 3), '+1.235');
 		assert.equal(formatDelta(-0.0042, 3), '−0.004');
 		assert.equal(formatDelta(0.0001, 3), '0');
+	});
+});
+
+describe('keepTimeTogether', () => {
+	it('joins a time to its AM/PM with a no-break space', () => {
+		assert.equal(keepTimeTogether('Register before Thu, Dec 17, 9:15 AM'), 'Register before Thu, Dec 17, 9:15\u00A0AM');
+		assert.equal(keepTimeTogether('3 pm'), '3\u00A0pm');
+	});
+
+	it('leaves text without a clock time alone', () => {
+		assert.equal(keepTimeTogether('Posted Dec 9, 2026 at 10:05 PM'), 'Posted Dec 9, 2026 at 10:05\u00A0PM');
+		assert.equal(keepTimeTogether('No PM here, 2 PMs'), 'No PM here, 2 PMs');
+		assert.equal(keepTimeTogether('14:30'), '14:30');
+	});
+});
+
+describe('formatDateTime / formatSynced', () => {
+	it('never leave AM or PM behind a breaking space', () => {
+		assert.ok(!/ (AM|PM)\b/.test(formatDateTime('2026-12-13T16:30:00Z')));
+		const stamp = '2026-12-13T16:30:00Z';
+		assert.ok(!/ (AM|PM)\b/.test(formatSynced(stamp, new Date(stamp))));
 	});
 });

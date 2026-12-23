@@ -395,9 +395,9 @@
 	</svg>
 {/snippet}
 
-{#snippet chevron(direction: 'right' | 'down')}
+{#snippet chevron(direction: 'left' | 'right' | 'down')}
 	<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-		<path d={direction === 'right' ? 'm9 6 6 6-6 6' : 'm6 9 6 6 6-6'} />
+		<path d={direction === 'left' ? 'm15 6-6 6 6 6' : direction === 'right' ? 'm9 6 6 6-6 6' : 'm6 9 6 6 6-6'} />
 	</svg>
 {/snippet}
 
@@ -520,11 +520,12 @@
 						<span class="topbar-title">{trail[0].label}</span>
 					{/if}
 				{:else}
-					<nav class="crumbs" aria-label="Breadcrumb">
+					<nav class="crumbs" class:item-trail={trail.length === 3} aria-label="Breadcrumb">
 						<ol>
 							{#each trail as crumb, i (i)}
 								{@const last = i === trail.length - 1}
-								<li class:last class:first={i === 0}>
+								{@const parent = i === trail.length - 2}
+								<li class:last class:parent class:first={i === 0}>
 									{#if i > 0}<span class="sep">{@render chevron('right')}</span>{/if}
 									{#if crumb.switcher}
 										<div class="switcher" bind:this={switcherEl}>
@@ -553,7 +554,12 @@
 											{/if}
 										</div>
 									{:else if crumb.href}
-										<a href={crumb.href} class="crumb" data-sveltekit-preload-data="hover">{@render crumbText(crumb)}</a>
+										<a href={crumb.href} class="crumb" data-sveltekit-preload-data="hover">
+											{#if trail.length === 3 && parent}
+												<span class="back-chev" aria-hidden="true">{@render chevron('left')}</span>
+											{/if}
+											{@render crumbText(crumb)}
+										</a>
 									{:else if crumbIsHeading}
 										<h1 class="crumb current">{@render crumbText(crumb)}</h1>
 									{:else}
@@ -759,12 +765,49 @@
 
 	.mobile-brand {
 		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		text-decoration: none;
+	}
+
+	@media (pointer: coarse) {
+		.mobile-brand {
+			min-width: 44px;
+			min-height: 44px;
+			margin-left: -9px;
+		}
 	}
 
 	.crumbs {
 		flex: 1;
 		min-width: 0;
+	}
+
+	.back-chev {
+		display: none;
+		flex-shrink: 0;
+		color: var(--color-on-surface-variant);
+	}
+
+	@media (max-width: 639px) {
+		.crumbs.item-trail ol > li:not(.parent) {
+			display: none;
+		}
+
+		.crumbs.item-trail ol > li.parent .sep {
+			display: none;
+		}
+
+		.crumbs.item-trail ol > li.parent .back-chev {
+			display: inline-flex;
+		}
+
+		.crumbs.item-trail ol > li.parent .crumb {
+			font-family: var(--font-display);
+			font-size: 15px;
+			font-weight: 600;
+			color: var(--color-on-surface);
+		}
 	}
 
 	.crumbs ol {
@@ -884,6 +927,18 @@
 	.switcher-menu a:hover,
 	.switcher-menu a[aria-current='page'] {
 		background-color: var(--color-menu-hover);
+	}
+
+	@media (pointer: coarse) {
+		a.crumb,
+		.switcher-btn {
+			min-height: 44px;
+			min-width: 44px;
+		}
+
+		.switcher-menu a {
+			min-height: 44px;
+		}
 	}
 
 	.topbar-title {

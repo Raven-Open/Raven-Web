@@ -1,4 +1,5 @@
 import type { MingaCrowding, MingaPeriod, MingaPick, MingaPreregistration } from '../api/minga.ts';
+import { keepTimeTogether } from '../format.ts';
 
 /** How far ahead the server takes a pre-registration. */
 export const PREREG_DAYS = 60;
@@ -68,6 +69,50 @@ export function isOversubscribed({ capacity, others_default }: MingaCrowding): b
 	return capacity !== null && others_default + 1 > capacity;
 }
 
+export const LOTTERY_EXPLANATION =
+	'Random draw favoring students who didn’t get it last time. Pre-registering a date goes first, and a backup is worth setting.';
+
+/** Short lottery fact with numbers when oversubscribed, e.g. "Lottery: 41 want 30 spots." */
+export function lotterySummary(crowding: MingaCrowding): string {
+	if (!isOversubscribed(crowding) || crowding.capacity === null) return '';
+	const want = crowding.others_default + 1;
+	const spots = crowding.capacity;
+	return `Lottery: ${want} want ${spots} ${spots === 1 ? 'spot' : 'spots'}.`;
+}
+
+/** Full lottery warning shown inside the Default class modal. */
+export function lotteryDetail(crowding: MingaCrowding): string {
+	const summary = lotterySummary(crowding);
+	return summary ? `${summary} ${LOTTERY_EXPLANATION}` : '';
+}
+
+/**
+ * Splits text after each `@` and `.` so narrow screens can wrap an email at natural boundaries.
+ * A loop, not a lookbehind regex: Safari before 16.4 fails to parse lookbehind, which would break
+ * every module that imports this file.
+ */
+export function emailBreakSegments(value: string): string[] {
+	const pieces: string[] = [];
+	let start = 0;
+	for (let i = 0; i < value.length; i++) {
+		const ch = value.charAt(i);
+		if (ch === '@' || ch === '.') {
+			pieces.push(value.slice(start, i + 1));
+			start = i + 1;
+		}
+	}
+	if (start < value.length) pieces.push(value.slice(start));
+	return pieces;
+}
+
+export type MingaSignInMode = 'connect' | 'inactive' | 'relogin';
+
+/** Which state MingaSignIn shows: initial sign-in, 15-day inactivity resume, or refused password. */
+export function mingaSignInMode(relogin: boolean, inactiveOff: boolean): MingaSignInMode {
+	if (!relogin) return 'connect';
+	return inactiveOff ? 'inactive' : 'relogin';
+}
+
 /** Where a pre-registration stands, in plain words. */
 export function preregStatusText({ status, picks, signed_up_name: got }: MingaPreregistration): string {
 	switch (status) {
@@ -96,7 +141,7 @@ export function formatTimeRange(start: string, end: string): string {
 	};
 	const from = at(start);
 	const to = at(end);
-	return from && to ? clock.formatRange(from, to) : '';
+	return from && to ? keepTimeTogether(clock.formatRange(from, to)) : '';
 }
 
 /** A `YYYY-MM-DD` date as the reader's calendar date (no timezone shift). */
@@ -127,7 +172,7 @@ export function periodNotice({ open, self_signup, deadline }: MingaPeriod): { cl
 	const [hour, minute] = time.split(':').map(Number);
 	return {
 		closed: false,
-		text: `Register before ${shortDay.format(calendarDate(date))}, ${clock.format(new Date(2000, 0, 1, hour, minute))}`
+		text: keepTimeTogether(`Register before ${shortDay.format(calendarDate(date))}, ${clock.format(new Date(2000, 0, 1, hour, minute))}`)
 	};
 }
 

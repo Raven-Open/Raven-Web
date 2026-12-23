@@ -33,7 +33,7 @@
 		{id}
 		bind:this={input}
 		type={shown ? 'text' : 'password'}
-		class="input pw-input"
+		class="input password-input"
 		{autocomplete}
 		{disabled}
 		{required}
@@ -45,7 +45,7 @@
 	/>
 	<button
 		type="button"
-		class="pw-eye"
+		class="icon-end-btn"
 		aria-pressed={shown}
 		aria-label={shown ? 'Hide password' : 'Show password'}
 		onclick={() => (shown = !shown)}
@@ -71,28 +71,5 @@
 		width: 100%;
 		min-width: 0;
 		flex: 1;
-	}
-
-	.pw-input {
-		padding-right: 42px;
-	}
-
-	.pw-eye {
-		position: absolute;
-		right: 4px;
-		width: 36px;
-		min-height: 36px;
-		border: none;
-		border-radius: var(--radius-sm);
-		background: transparent;
-		color: var(--color-on-surface-variant);
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		cursor: pointer;
-	}
-
-	.pw-eye:hover {
-		color: var(--color-on-surface);
 	}
 </style>

@@ -11,6 +11,7 @@
 	import Select from '$lib/components/Select.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { evaluatePasswordStrength } from '$lib/auth/passwordStrength';
+	import { userError } from '$lib/auth/guard';
 	import {
 		blurError,
 		defaultDistrictId,
@@ -90,8 +91,7 @@
 			districts = res.districts;
 			if (!districtId) districtId = defaultDistrictId(res.districts);
 		} catch (err) {
-			challengeError =
-				err instanceof Error ? err.message : 'Unable to load signup form. Try again.';
+			challengeError = userError(err, 'Couldn’t load the sign-up form. Try again.');
 		} finally {
 			loadingChallenge = false;
 		}
@@ -457,7 +457,7 @@
 						{submitting ? 'Creating account…' : 'Create account'}
 					</button>
 					<p class="field-hint privacy-note">
-						By creating an account you agree to the <a href="/privacy" class="link">Privacy</a> page
+						How Raven handles your data: <a href="/privacy" class="link">Privacy</a>.
 					</p>
 				</div>
 			</form>
@@ -567,6 +567,12 @@
 		cursor: not-allowed;
 	}
 
+	@media (pointer: coarse) {
+		.seg-btn {
+			min-height: 44px;
+		}
+	}
+
 	.sv-pw-block {
 		display: flex;
 		flex-direction: column;
@@ -610,29 +616,6 @@
 		display: flex;
 		align-items: center;
 		gap: 4px;
-	}
-
-	.password-input {
-		padding-right: 42px;
-	}
-
-	.icon-end-btn {
-		position: absolute;
-		right: 4px;
-		width: 36px;
-		min-height: 36px;
-		border: none;
-		border-radius: var(--radius-sm);
-		background: transparent;
-		color: var(--color-on-surface-variant);
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		cursor: pointer;
-	}
-
-	.icon-end-btn:hover {
-		color: var(--color-on-surface);
 	}
 
 	.keep-check {

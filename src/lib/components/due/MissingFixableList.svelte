@@ -118,17 +118,23 @@
 									<div class="row-meta">
 										<span>{item.class_name}</span>
 										{#if dueText}
-											<span aria-hidden="true">·</span>
-											<span class="tabular-nums">{dueText}</span>
+											<span class="meta-item">
+												<span aria-hidden="true">·</span>
+												<span class="tabular-nums">{dueText}</span>
+											</span>
 										{/if}
 										{#if ptsText}
-											<span aria-hidden="true">·</span>
-											<span class="tabular-nums">{ptsText}</span>
+											<span class="meta-item">
+												<span aria-hidden="true">·</span>
+												<span class="tabular-nums">{ptsText}</span>
+											</span>
 										{/if}
 										{#if gainText}
-											<span aria-hidden="true">·</span>
-											<span class="gain-wrap">
-												<GradeValue value={gainText} ariaLabel="Reveal estimated grade gain" />
+											<span class="meta-item">
+												<span aria-hidden="true">·</span>
+												<span class="gain-wrap">
+													<GradeValue value={gainText} ariaLabel="Reveal estimated grade gain" />
+												</span>
 											</span>
 										{/if}
 									</div>
@@ -378,6 +384,13 @@
 		overflow-wrap: anywhere;
 	}
 
+	.meta-item {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-xs);
+		white-space: nowrap;
+	}
+
 	.row-actions {
 		position: relative;
 		z-index: 1;
@@ -434,6 +447,15 @@
 		.due-row {
 			flex-wrap: wrap;
 			align-items: flex-start;
+			row-gap: var(--space-xs);
+		}
+
+		.row-dot {
+			margin-top: 7px;
+		}
+
+		.row-main {
+			flex: 1 1 calc(100% - 8px - var(--space-compact));
 		}
 
 		.row-title {
@@ -441,8 +463,10 @@
 		}
 
 		.row-actions {
+			flex: 1 1 100%;
 			flex-wrap: wrap;
-			margin-left: calc(var(--space-sm) + var(--space-compact) - var(--space-sm));
+			padding-left: calc(8px + var(--space-compact));
+			margin-left: 0;
 		}
 
 		.row-action {

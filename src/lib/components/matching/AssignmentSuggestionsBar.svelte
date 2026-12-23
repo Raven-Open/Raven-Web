@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { userError } from '$lib/auth/guard';
 	import type { AssignmentSuggestionDto } from '$lib/api/matching';
 	import { assignmentTitle, formatDate, formatDueCompact } from '$lib/format';
 	import { assignmentPairKey, pointsLabel, suggestionName } from './helpers';
@@ -53,7 +54,7 @@
 		} catch (err) {
 			status = '';
 			failedKey = key;
-			failure = err instanceof Error && err.message ? err.message : 'Couldn’t save that. Try again.';
+			failure = userError(err, 'Couldn’t save that. Try again.');
 		} finally {
 			pending = null;
 		}

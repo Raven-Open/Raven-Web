@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { redirectIfUnauthorized } from '$lib/auth/guard';
+	import { errorMessage, redirectIfUnauthorized, userError } from '$lib/auth/guard';
 	import { getDistricts } from '$lib/api/auth';
 	import { getStudentVueCredentials, type StudentVueCredentialInfo } from '$lib/api/studentvue';
-	import { requireStudent, unreachableMessage } from '$lib/onboarding/session';
+	import { requireStudent } from '$lib/onboarding/session';
 	import { leaveIfOnboarded, restarting } from '$lib/onboarding/guard';
 	import { finishIfConnected } from '$lib/onboarding/resume';
 	import { stepLabel } from '$lib/onboarding/helpers';
@@ -15,6 +15,7 @@
 
 	let loading = $state(true);
 	let loadError = $state<string | null>(null);
+	let loadDetail = $state<string | null>(null);
 	let info = $state<StudentVueCredentialInfo | null>(null);
 	let districtName = $state<string | null>(null);
 
@@ -23,6 +24,7 @@
 	async function load() {
 		loading = true;
 		loadError = null;
+		loadDetail = null;
 		try {
 			const user = await requireStudent();
 			if (!user || (await leaveIfOnboarded(user))) return;
@@ -44,7 +46,9 @@
 			districtName = districts?.districts.find((d) => d.id === credentials.district_id)?.name ?? null;
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
-			loadError = unreachableMessage(err);
+			loadError = "Couldn't load your StudentVUE connection.";
+			const detail = userError(err, '');
+			loadDetail = detail ? detail : null;
 		} finally {
 			loading = false;
 		}
@@ -66,7 +70,10 @@
 		<p class="type-body muted" role="status">Loading…</p>
 	{:else if loadError}
 		<section class="card main-card">
-			<div class="alert-error" role="alert">{loadError}</div>
+			<div class="alert-error" role="alert">
+				{loadError}
+				{#if loadDetail}<span class="error-detail">{loadDetail}</span>{/if}
+			</div>
 			<button type="button" class="btn btn-primary" onclick={load}>Try again</button>
 		</section>
 	{:else}
@@ -223,6 +230,11 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-sm);
+	}
+
+	.error-detail {
+		display: block;
+		margin-top: 4px;
 	}
 
 	.side ul {

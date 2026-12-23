@@ -572,7 +572,7 @@
 			<div class="head-actions">
 				<button type="button" class="btn btn-secondary" onclick={cancelEdit} disabled={saving}>Cancel</button>
 				<button type="submit" class="btn btn-primary" form="edit-form" disabled={saving}>
-					{saving ? 'Saving…' : 'Save'}
+					{saving ? 'Saving…' : 'Save changes'}
 				</button>
 			</div>
 		{:else}
@@ -705,7 +705,7 @@
 					<div class="foot-actions">
 						<button type="button" class="btn btn-secondary" onclick={cancelEdit} disabled={saving}>Cancel</button>
 						<button type="submit" class="btn btn-primary" form="edit-form" disabled={saving}>
-							{saving ? 'Saving…' : 'Save'}
+							{saving ? 'Saving…' : 'Save changes'}
 						</button>
 					</div>
 				{/if}

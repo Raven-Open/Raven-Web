@@ -20,8 +20,8 @@
 		try {
 			const user = await authStore.refreshMe();
 			await goto(user ? '/classes' : '/welcome', { replaceState: true });
-		} catch (err) {
-			errorMessage = err instanceof Error ? err.message : 'Unable to reach the Raven server.';
+		} catch {
+			errorMessage = "Can't reach Raven's server. Check your connection, then try again.";
 		}
 	}
 

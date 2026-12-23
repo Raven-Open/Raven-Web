@@ -4,10 +4,15 @@ const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeS
 const dateOnly = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 const dateWithYear = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
+/** Joins a clock time to its AM/PM with a no-break space, so "9:15 AM" never wraps to "AM" alone. */
+export function keepTimeTogether(text: string): string {
+	return text.replace(/(\d) ?(AM|PM|am|pm)\b/g, '$1\u00A0$2');
+}
+
 export function formatDateTime(value: string | null | undefined): string {
 	if (!value) return '';
 	const d = new Date(value);
-	return Number.isNaN(d.getTime()) ? '' : dateTime.format(d);
+	return Number.isNaN(d.getTime()) ? '' : keepTimeTogether(dateTime.format(d));
 }
 
 const timeOnly = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
@@ -18,7 +23,7 @@ export function formatSynced(value: string | null | undefined, now = new Date())
 	if (!value) return '';
 	const d = new Date(value);
 	if (Number.isNaN(d.getTime())) return '';
-	return d.toDateString() === now.toDateString() ? timeOnly.format(d) : monthDay.format(d);
+	return d.toDateString() === now.toDateString() ? keepTimeTogether(timeOnly.format(d)) : monthDay.format(d);
 }
 
 /** `YYYY-MM-DD` (or an ISO timestamp) shown as a calendar date without a timezone shift. */

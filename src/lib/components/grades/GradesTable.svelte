@@ -1505,6 +1505,22 @@
 		}
 	}
 
+	@media (pointer: coarse) {
+		.expand-btn {
+			position: relative;
+		}
+
+		.expand-btn::before {
+			content: '';
+			position: absolute;
+			inset: -8px;
+		}
+
+		.asg.editing .expand-btn::before {
+			inset: 0 -8px;
+		}
+	}
+
 	/* ---- Expanded SV detail drawer ---- */
 
 	.grid td.detail-cell {

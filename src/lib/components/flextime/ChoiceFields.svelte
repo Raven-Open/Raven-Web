@@ -46,7 +46,7 @@
 			ariaDescribedby={i === 0 && warning ? `${idPrefix}-warning` : undefined}
 		/>
 		{#if i === 0}
-			<p id={`${idPrefix}-warning`} class="warning" role="status">{warning}</p>
+			<p id={`${idPrefix}-warning`} class="warning tabular-nums" role="status">{warning}</p>
 		{/if}
 	</div>
 {/each}
@@ -54,10 +54,11 @@
 <style>
 	.warning {
 		margin: 0;
-		padding: 8px 12px;
-		border: 1px solid var(--color-tertiary);
+		padding: var(--space-sm) var(--space-compact);
+		border: 1px solid var(--color-warn);
 		border-radius: var(--radius-md);
-		color: var(--color-tertiary);
+		background-color: var(--color-warn-bg);
+		color: var(--color-warn);
 		font-size: 13px;
 		line-height: 18px;
 	}

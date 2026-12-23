@@ -31,9 +31,10 @@ export type SyncStatusCode =
 	| 'sv_password_failed'
 	| 'minga_inactivity_off'
 	| 'minga_restart_paused'
-	| 'minga_login_refused';
+	| 'minga_login_refused'
+	| (string & {});
 
-export type SyncStatusService = 'studentvue' | 'minga';
+export type SyncStatusService = 'studentvue' | 'minga' | (string & {});
 
 export interface SyncStatusNotificationItem {
 	kind: 'sync_status';
@@ -52,7 +53,8 @@ export type MingaPreregOutcomeStatus =
 	| 'unavailable'
 	| 'cap_full'
 	| 'backup_promoted'
-	| 'already_signed_up';
+	| 'already_signed_up'
+	| (string & {});
 
 export interface MingaPreregStatusNotificationItem {
 	kind: 'minga_prereg_status';
@@ -67,10 +69,20 @@ export interface MingaPreregStatusNotificationItem {
 	unread: boolean;
 }
 
+/** Fallback shape for notification kinds added by a newer server. */
+export interface UnknownNotificationItem {
+	kind: string;
+	id: string;
+	created_at: string | null;
+	read_at: string | null;
+	unread: boolean;
+}
+
 export type NotificationItem =
 	| GradeChangeItem
 	| SyncStatusNotificationItem
-	| MingaPreregStatusNotificationItem;
+	| MingaPreregStatusNotificationItem
+	| UnknownNotificationItem;
 
 export interface NotificationsResponse {
 	items: NotificationItem[];

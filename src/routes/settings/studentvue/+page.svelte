@@ -6,7 +6,7 @@
 		updateStudentVueCredentials,
 		updateStudentVuePassword
 	} from '$lib/api/studentvue';
-	import { errorMessage, goToLogin, redirectIfUnauthorized } from '$lib/auth/guard';
+	import { errorMessage, goToLogin, redirectIfUnauthorized, userError } from '$lib/auth/guard';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -18,6 +18,7 @@
 	// Like the Classroom and Minga pages: a full page outside the app sidebar.
 	let loading = $state(true);
 	let loadError = $state<string | null>(null);
+	let loadDetail = $state<string | null>(null);
 	let connectedAs = $state<string | null>(null);
 
 	const isDev = $derived(authStore.user?.is_dev === true);
@@ -34,6 +35,7 @@
 	async function load() {
 		loading = true;
 		loadError = null;
+		loadDetail = null;
 		try {
 			const user = authStore.user ?? (await authStore.refreshMe());
 			if (!user) {
@@ -45,7 +47,9 @@
 			if (!username) username = info.username ?? '';
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
-			loadError = errorMessage(err, 'Unable to reach the Raven server.');
+			loadError = "Couldn't load your StudentVUE connection.";
+			const detail = userError(err, '');
+			loadDetail = detail ? detail : null;
 		} finally {
 			loading = false;
 		}
@@ -99,9 +103,9 @@
 			error =
 				err instanceof ApiError && err.status === 429
 					? 'Too many password updates. Try again in a while.'
-					: err instanceof Error
-						? err.message
-						: 'Could not update your StudentVUE password.';
+					: err instanceof ApiError
+						? errorMessage(err, "Couldn't update your StudentVUE password. Try again.")
+						: "Couldn't update your StudentVUE password. Try again.";
 		} finally {
 			saving = false;
 		}
@@ -138,7 +142,10 @@
 	{#if loading}
 		<p class="type-body muted" role="status">Loading…</p>
 	{:else if loadError}
-		<div class="alert-error" role="alert">{loadError}</div>
+		<div class="alert-error" role="alert">
+			{loadError}
+			{#if loadDetail}<span class="error-detail">{loadDetail}</span>{/if}
+		</div>
 		<button type="button" class="btn btn-primary" onclick={load}>Try again</button>
 	{:else}
 		<ManageCard
@@ -227,6 +234,11 @@
 <style>
 	.page-title {
 		align-self: stretch;
+	}
+
+	.error-detail {
+		display: block;
+		margin-top: 4px;
 	}
 
 	.skip {

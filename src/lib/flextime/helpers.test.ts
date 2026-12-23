@@ -8,9 +8,14 @@ import {
 	periodNotice,
 	searchClasses,
 	formatTimeRange,
+	emailBreakSegments,
 	isOversubscribed,
 	isoDate,
+	LOTTERY_EXPLANATION,
+	lotteryDetail,
+	lotterySummary,
 	menuValues,
+	mingaSignInMode,
 	preregStatusLabel,
 	preregStatusText,
 	preregStatusTone,
@@ -69,6 +74,33 @@ test('isOversubscribed counts this student on top of the others', () => {
 	assert.equal(isOversubscribed({ capacity: 30, others_default: 29 }), false);
 	assert.equal(isOversubscribed({ capacity: 30, others_default: 30 }), true);
 	assert.equal(isOversubscribed({ capacity: null, others_default: 500 }), false);
+});
+
+test('lotterySummary and lotteryDetail show exact numbers only when oversubscribed', () => {
+	assert.equal(lotterySummary({ capacity: 30, others_default: 29 }), '');
+	assert.equal(lotteryDetail({ capacity: 30, others_default: 29 }), '');
+	assert.equal(lotterySummary({ capacity: null, others_default: 50 }), '');
+	assert.equal(lotterySummary({ capacity: 30, others_default: 40 }), 'Lottery: 41 want 30 spots.');
+	assert.equal(lotterySummary({ capacity: 1, others_default: 1 }), 'Lottery: 2 want 1 spot.');
+	assert.equal(
+		lotteryDetail({ capacity: 30, others_default: 40 }),
+		`Lottery: 41 want 30 spots. ${LOTTERY_EXPLANATION}`
+	);
+});
+
+test('emailBreakSegments keeps separators attached so lines wrap after @ or .', () => {
+	assert.deepEqual(emailBreakSegments('student@pleasantonusd.net'), ['student@', 'pleasantonusd.', 'net']);
+	assert.deepEqual(emailBreakSegments('plain'), ['plain']);
+	assert.deepEqual(emailBreakSegments(''), []);
+	assert.deepEqual(emailBreakSegments('a@b.'), ['a@', 'b.']);
+	assert.deepEqual(emailBreakSegments('first.last@x.edu').join(''), 'first.last@x.edu');
+});
+
+test('mingaSignInMode picks one state per cause', () => {
+	assert.equal(mingaSignInMode(false, false), 'connect');
+	assert.equal(mingaSignInMode(false, true), 'connect');
+	assert.equal(mingaSignInMode(true, true), 'inactive');
+	assert.equal(mingaSignInMode(true, false), 'relogin');
 });
 
 test('preregStatusText names what happened', () => {

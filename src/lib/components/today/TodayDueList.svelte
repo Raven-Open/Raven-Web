@@ -54,6 +54,7 @@
 				{@const href = resolveDueItemHref(item)}
 				{@const tName = transitionNameFromHref(href)}
 				{@const ignorable =
+					group.bucket === 'overdue' &&
 					!!onIgnore &&
 					isIgnorableDueItem({
 						bucket: group.bucket,
@@ -214,7 +215,14 @@
 		min-width: 0;
 	}
 
-	.title,
+	.title {
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+
 	.class-name {
 		overflow: hidden;
 		text-overflow: ellipsis;

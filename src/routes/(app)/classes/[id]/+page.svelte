@@ -1075,6 +1075,16 @@
 					{/if}
 				</NumberFlowGroup>
 			</div>
+			{#if canWhatIf && hypoOn && whatIf.changed}
+				<button
+					type="button"
+					class="btn btn-secondary btn-sm hypo-reset"
+					transition:fade={{ duration: fadeDuration(120) }}
+					onclick={resetAll}
+				>
+					Reset
+				</button>
+			{/if}
 		</div>
 	</div>
 
@@ -1176,6 +1186,13 @@
 
 						<FilterMenu
 							label="Filter assignments"
+							search={{
+								value: searchQuery,
+								placeholder: 'Search assignments',
+								label: 'Search',
+								mobileOnly: true,
+								onInput: (v) => (searchQuery = v)
+							}}
 							sections={[
 								{ group: 'Status', options: filters, value: filter, onSelect: (v) => (filter = v as Filter) },
 								...(categoryOptions.length > 2
@@ -1195,16 +1212,6 @@
 
 						{#if canWhatIf}
 							<div class="hypo-switch-wrap">
-								{#if hypoOn && whatIf.changed}
-									<button
-										type="button"
-										class="btn btn-secondary btn-sm hypo-reset"
-										transition:fade={{ duration: fadeDuration(120) }}
-										onclick={resetAll}
-									>
-										Reset
-									</button>
-								{/if}
 								<button
 									id="hypothetical-toggle"
 									type="button"
@@ -1364,8 +1371,16 @@
 		display: flex;
 		flex-direction: column;
 		align-items: flex-end;
-		gap: 0;
+		gap: var(--space-xs);
 		flex-shrink: 0;
+	}
+
+	@media (min-width: 640px) {
+		.overall-block {
+			flex-direction: row;
+			align-items: center;
+			gap: var(--space-sm);
+		}
 	}
 
 	.hypo-tools {
@@ -1549,6 +1564,10 @@
 	}
 
 	@media (max-width: 639px) {
+		.search-input {
+			display: none;
+		}
+
 		.grades-toolbar :global(.period-select) {
 			font-size: 16px;
 		}

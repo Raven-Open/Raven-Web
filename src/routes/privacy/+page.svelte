@@ -14,7 +14,7 @@
 	] as const;
 
 	const SHORT_VERSION = [
-		'Your grades, attendance and school passwords are encrypted.',
+		"Your grades, attendance and school passwords are encrypted. Raven's server unlocks the passwords only in memory while syncing.",
 		'We never sell your data or show ads.',
 		"Raven only reads Google Classroom. It can't turn in work, email teachers or change anything.",
 		'Raven signs you up for FlexTime only with the choices you set, and never replaces a class you picked yourself.',
@@ -45,7 +45,7 @@
 		},
 		{
 			name: 'Push services (Apple, Google, Mozilla)',
-			why: 'Deliver assignment alerts (grade-change alerts are planned)',
+			why: 'Deliver grade and FlexTime alerts (never scores)',
 			gets: 'Notification message and device push token'
 		},
 		{
@@ -134,13 +134,13 @@
 
 				<section id="how-its-protected" class="doc-section">
 					<h2 class="type-headline">How it's protected</h2>
-					<p class="type-body muted">
-						Your grades, attendance and school logins (StudentVUE and Minga) are encrypted before they are saved. Everything sent between your browser and Raven uses HTTPS.
+					<p class="type-body">
+						Your grades, attendance and school logins (StudentVUE and Minga) are encrypted before they are saved. Raven's server unlocks the logins only in memory while syncing. Everything sent between your browser and Raven uses HTTPS.
 					</p>
-					<p class="type-body muted">
+					<p class="type-body">
 						Your Raven account password is never stored in plain text, and your backup codes are stored as one-way hashes.
 					</p>
-					<p class="type-body muted">
+					<p class="type-body">
 						Your browser caches Classroom work so pages open quickly. If you check Keep me logged in, it also keeps a copy of your grades and class list on this device for up to 7 days; otherwise they stay only until you close the tab. Logging out or switching accounts clears them.
 					</p>
 				</section>
@@ -158,7 +158,7 @@
 								<h3 class="type-title">Standard</h3>
 								<span class="mode-pill mode-pill-primary">Default</span>
 							</div>
-							<p class="type-body-sm muted">
+							<p class="type-body-sm">
 								The server can read class lists, Classroom structure and your assignment edits so reminders work. Classmate suggestions are planned.
 							</p>
 							<p class="type-body-sm">
@@ -183,10 +183,10 @@
 
 				<section id="what-other-students-see" class="doc-section">
 					<h2 class="type-headline">What other students see</h2>
-					<p class="type-body muted">
+					<p class="type-body">
 						If you fix a missing due date or add a helpful note to an assignment, that edit can help classmates in the same assignment. Classmate edit suggestions are planned and aren't live yet. You can turn sharing off per assignment any time.
 					</p>
-					<p class="type-body muted">
+					<p class="type-body">
 						Your grades and attendance are never shared. Who picked which FlexTime class never leaves Raven's server; only class info (name, room, capacity) is shared.
 					</p>
 				</section>
@@ -231,10 +231,10 @@
 
 				<section id="how-long-data-is-kept" class="doc-section">
 					<h2 class="type-headline">How long data is kept</h2>
-					<p class="type-body muted">
+					<p class="type-body">
 						Background sync and FlexTime auto-signup pause automatically after 15 days without opening Raven.
 					</p>
-					<p class="type-body muted">
+					<p class="type-body">
 						Deleting your account in Settings removes your data and encryption keys right away. Your Apps Script stays in your own Google account until you delete it: open Google Apps Script, select your Raven project and move it to Trash.
 					</p>
 				</section>
@@ -252,7 +252,7 @@
 
 				<section id="contact" class="doc-section">
 					<h2 class="type-headline">Contact</h2>
-					<p class="type-body muted">
+					<p class="type-body">
 						Questions about privacy or how Raven handles your school data? Email the student who runs Raven at
 						<a href="mailto:developer@raven.chronosirius.xyz" class="link">developer@raven.chronosirius.xyz</a>
 						or use the Contact link below.
@@ -441,7 +441,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
-		color: var(--color-on-surface-variant);
+		color: var(--color-on-surface);
 		font-size: 14px;
 		line-height: 21px;
 	}
