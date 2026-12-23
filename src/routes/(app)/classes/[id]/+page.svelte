@@ -1446,12 +1446,18 @@
 
 	.overall-inline :global(.overall-val) {
 		font-family: var(--font-display);
-		font-size: 17px;
+		font-size: 28px;
 		font-weight: 700;
-		line-height: 22px;
-		letter-spacing: -0.2px;
+		line-height: 34px;
+		letter-spacing: -0.015em;
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
+	}
+
+	.class-head.stuck .overall-inline :global(.overall-val) {
+		font-size: 17px;
+		line-height: 22px;
+		letter-spacing: -0.2px;
 	}
 
 	.overall-block {
@@ -1527,8 +1533,13 @@
 
 	@media (min-width: 768px) {
 		.overall-inline :global(.overall-val) {
-			font-size: 22px;
-			line-height: 28px;
+			font-size: 36px;
+			line-height: 40px;
+		}
+
+		.class-head.stuck .overall-inline :global(.overall-val) {
+			font-size: 20px;
+			line-height: 26px;
 		}
 	}
 
@@ -1572,8 +1583,8 @@
 		}
 
 		.overall-inline :global(.overall-val) {
-			font-size: 24px;
-			line-height: 32px;
+			font-size: 36px;
+			line-height: 40px;
 		}
 	}
 
