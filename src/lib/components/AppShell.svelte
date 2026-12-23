@@ -29,6 +29,9 @@
 	import ShortcutsModal from './ShortcutsModal.svelte';
 	import SyncStatus from './SyncStatus.svelte';
 	import { updateStore } from '$lib/stores/update.svelte';
+	import { getStudentProfile } from '$lib/api/profile';
+	import { readProfileCache, writeProfileCache } from '$lib/studentvue/profileCache';
+	import { formatStudentFullName } from '$lib/studentvue/nameFormat';
 	import { notificationPromptContext } from '$lib/push/prompt';
 
 	interface Props {
@@ -90,6 +93,36 @@
 	const collapsed = $derived(uiStore.sidebarCollapsed);
 	const email = $derived(authStore.user?.email ?? '');
 	const userName = $derived(email.split('@')[0]);
+
+	// The student's name from StudentVUE for the profile link, read from the ID card's cached
+	// profile. With no copy on this device it's fetched once: the server answers from the vault,
+	// and only logs in to StudentVUE if it has never saved the profile (the same as opening Me).
+	let svName = $state('');
+	$effect(() => {
+		const user = authStore.user;
+		const persistent = authStore.persistent;
+		// Without StudentVUE the server answers `available: false` and the plain label stays.
+		if (!user) {
+			svName = '';
+			return;
+		}
+		const cached = readProfileCache(user.id, persistent);
+		if (cached) {
+			svName = formatStudentFullName(cached.profile.name);
+			return;
+		}
+		const controller = new AbortController();
+		getStudentProfile(false, controller.signal)
+			.then((data) => {
+				if (controller.signal.aborted || data.available !== true) return;
+				writeProfileCache(user.id, persistent, data);
+				svName = formatStudentFullName(data.name);
+			})
+			.catch(() => {
+				// Keep the plain label; Me shows the error if the student opens it.
+			});
+		return () => controller.abort();
+	});
 
 	function isActive(href: string): boolean {
 		return path === href || path.startsWith(href + '/');
@@ -471,9 +504,9 @@
 			{@render sidebarLink(settingsItem)}
 			{#if email}
 				<a href="/me" class="profile" data-sveltekit-preload-data="hover" title={email}>
-					<span class="avatar" aria-hidden="true">{userName.charAt(0).toUpperCase()}</span>
+					<span class="avatar" aria-hidden="true">{(svName || userName).charAt(0).toUpperCase()}</span>
 					<span class="profile-text nav-label">
-						<span class="profile-name">Me · ID card</span>
+						<span class="profile-name">{svName || 'Me · ID card'}</span>
 						<span class="profile-sub">{email}</span>
 					</span>
 				</a>
