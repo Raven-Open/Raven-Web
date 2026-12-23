@@ -500,6 +500,7 @@
 							</button>
 						{/each}
 						<a href="/onboarding/studentvue?restart" data-sveltekit-preload-data="tap" class="btn btn-dev">Restart onboarding</a>
+						<a href="/dev/flags" data-sveltekit-preload-data="tap" class="btn btn-dev">Feature flags</a>
 						<button type="button" class="btn btn-dev" disabled={devBusy} onclick={() => runDev('Show Next steps again', resetNextSteps)}>
 							Show Next steps again
 						</button>
