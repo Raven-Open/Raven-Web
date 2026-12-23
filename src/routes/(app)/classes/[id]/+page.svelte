@@ -1025,6 +1025,9 @@
 						<InfoTip variant="warn" text={notice} label="Why Raven's calculation differs" />
 					</span>
 				{/if}
+				{#if hypoOn}
+					<span class="type-label-md muted hypo-grade-label">{whatIfLabel(whatIf.uncertain)}</span>
+				{/if}
 				<NumberFlowGroup>
 					<GradeValue value={heroParts.text} ariaLabel="Reveal grade" class="overall-val tabular-nums">
 						{#if typeof heroTargetPct === 'number' && Number.isFinite(heroTargetPct)}
@@ -1049,7 +1052,6 @@
 							class="head-delta tabular-nums {headSign}"
 							transition:fade={{ duration: fadeDuration(180) }}
 						>
-							<span class="sr-only">{whatIfLabel(whatIf.uncertain)} change</span>
 							<GradeValue value={headDelta} ariaLabel="Reveal what-if change">
 								{#if rawDelta !== null && Number.isFinite(rawDelta)}
 									{#key headSign}
@@ -1310,6 +1312,11 @@
 		display: inline-flex;
 		align-items: center;
 		flex-shrink: 0;
+	}
+
+	.hypo-grade-label {
+		flex-shrink: 0;
+		white-space: nowrap;
 	}
 
 	.head-pulse {

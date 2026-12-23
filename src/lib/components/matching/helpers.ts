@@ -3,6 +3,7 @@
  * so `node --test` can run them directly.
  */
 import { assignmentTitle } from '../../format.ts';
+import { formatAssignmentScore } from '../../grades/assignmentScore.ts';
 import type {
 	AssignmentMatchingResponse,
 	AssignmentSuggestionDto,
@@ -185,18 +186,20 @@ export interface ScoreParts {
 	graded: boolean;
 }
 
+/** Same score and percent as the grades table and the assignment page (one shared formatter). */
 export function scoreParts(s: SvAssignmentSummary): ScoreParts {
-	const percent = finite(s.percent) ? `${Number(s.percent.toFixed(1))}%` : '';
-	if (finite(s.points_earned)) {
-		const points = finite(s.points_possible)
-			? `${num(s.points_earned)} / ${num(s.points_possible)}`
-			: pointsLabel(s.points_earned);
-		return { points, percent, graded: true };
-	}
-	const raw = s.score?.trim();
-	if (raw) return { points: raw, percent, graded: true };
+	const d = formatAssignmentScore({
+		score: s.score,
+		pointsEarned: s.points_earned,
+		pointsPossible: s.points_possible,
+		percent: s.percent
+	});
+	const percent = d.percentLabel;
+	if (d.kind === 'earned-only') return { points: pointsLabel(s.points_earned), percent, graded: true };
+	if (d.hasScore) return { points: d.points, percent, graded: true };
+	// No score: a percent StudentVUE sent still shows alone; otherwise "— / 55" or "Not graded".
 	if (percent) return { points: '', percent, graded: true };
-	return { points: 'Not graded', percent: '', graded: false };
+	return { points: d.points, percent: '', graded: false };
 }
 
 /** Status flags worth showing next to a score. Excused work is never also called missing. */

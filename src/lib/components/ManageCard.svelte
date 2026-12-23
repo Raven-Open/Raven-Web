@@ -2,18 +2,20 @@
 	import type { Snippet } from 'svelte';
 
 	/**
-	 * The card on a connection's own Settings page (Google Classroom, Minga, StudentVUE):
-	 * a status headline, what it's connected as, then that connection's actions.
+	 * The card on a connection's own Settings page (Minga, StudentVUE): the connection's status,
+	 * what it's connected as, then that connection's actions. The page puts the service name in its
+	 * visible `<h1>` above the card; `name` labels the card for screen readers.
 	 */
 	let {
+		name,
 		title,
 		detail,
 		ok = true,
 		children
-	}: { title: string; detail?: string | null; ok?: boolean; children?: Snippet } = $props();
+	}: { name: string; title: string; detail?: string | null; ok?: boolean; children?: Snippet } = $props();
 </script>
 
-<section class="card manage stack" aria-labelledby="manage-h">
+<section class="card manage stack" aria-label={name}>
 	<span class="icon" class:off={!ok} aria-hidden="true">
 		{#if ok}
 			<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /><path d="m8 12.5 2.8 2.8L16 9.5" /></svg>
@@ -22,7 +24,7 @@
 		{/if}
 	</span>
 	<div class="text">
-		<h2 id="manage-h" class="type-headline">{title}</h2>
+		<p class="type-title">{title}</p>
 		{#if detail}<p class="type-body muted" role="status">{detail}</p>{/if}
 	</div>
 	{#if children}{@render children()}{/if}
@@ -49,7 +51,6 @@
 		gap: var(--space-xs);
 	}
 
-	.text :global(h2),
 	.text :global(p) {
 		margin: 0;
 	}

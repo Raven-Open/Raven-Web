@@ -16,6 +16,8 @@
 		footerStep?: string;
 		/** Hide the footer completely. */
 		hideFooter?: boolean;
+		/** Render the brand mark without a link (e.g. when leaving would lose one-time data). */
+		disableBrandLink?: boolean;
 		children: Snippet;
 	}
 
@@ -27,16 +29,24 @@
 		footer,
 		footerStep,
 		hideFooter = false,
+		disableBrandLink = false,
 		children
 	}: Props = $props();
 </script>
 
 <div class="auth-shell">
 	<header class="auth-header">
-		<a href="/welcome" class="brand" aria-label="Raven home">
-			<RavenMark size={32} />
-			<span class="brand-name">Raven</span>
-		</a>
+		{#if disableBrandLink}
+			<span class="brand">
+				<RavenMark size={32} />
+				<span class="brand-name">Raven</span>
+			</span>
+		{:else}
+			<a href="/welcome" class="brand" aria-label="Raven home">
+				<RavenMark size={32} />
+				<span class="brand-name">Raven</span>
+			</a>
+		{/if}
 		<div class="header-right">
 			{#if headerRight}
 				{@render headerRight()}

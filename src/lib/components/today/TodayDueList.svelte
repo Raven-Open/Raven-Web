@@ -35,9 +35,15 @@
 </script>
 
 {#each groups as group (group.bucket)}
+	{@const headingLabel =
+		group.bucket === 'today'
+			? group.label === 'Today'
+				? 'Due today'
+				: `Due ${group.label}`
+			: group.label}
 	<section class="group" aria-labelledby="today-{group.bucket}">
 		<h2 id="today-{group.bucket}" class="type-label group-title" class:overdue={group.bucket === 'overdue'}>
-			{group.label}
+			{headingLabel}
 		</h2>
 		<ul class="rows">
 			{#each group.items as item (item.id)}

@@ -1,24 +1,35 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import type { MingaPeriod } from '$lib/api/minga';
 	import { resolveClassColorVarByName } from '$lib/styles/classColors';
-	import { formatDayHeading, groupByDate, periodNotice, periodWhen, safeFlexImageUrl } from '$lib/flextime/helpers';
+	import { formatDayHeading, groupByDate, periodWhen, safeFlexImageUrl } from '$lib/flextime/helpers';
+	import { deadlineNotice } from '$lib/flextime/urgency';
 
 	interface Props {
 		periods: MingaPeriod[];
 		/** Opens the class list for a period. */
 		onOpen: (period: MingaPeriod) => void;
+		/** Prefix for the day-heading ids; give each list on a page its own so ids stay unique. */
+		idPrefix?: string;
 	}
 
-	let { periods, onOpen }: Props = $props();
+	let { periods, onOpen, idPrefix = 'day' }: Props = $props();
 	let failedImages = $state<Record<string, true>>({});
+
+	/** Ticks so a "Closes in …" countdown stays right while the page is open. */
+	let now = $state(new Date());
+	onMount(() => {
+		const timer = setInterval(() => (now = new Date()), 30_000);
+		return () => clearInterval(timer);
+	});
 </script>
 
 {#each groupByDate(periods) as day (day.date)}
-	<section class="day" aria-labelledby={`day-${day.date}`}>
-		<h2 id={`day-${day.date}`} class="type-subtitle divider">{formatDayHeading(day.date)}</h2>
+	<section class="day" aria-labelledby={`${idPrefix}-${day.date}`}>
+		<h2 id={`${idPrefix}-${day.date}`} class="type-subtitle divider">{formatDayHeading(day.date)}</h2>
 
 		{#each day.periods as p (p.period_id)}
-			{@const notice = periodNotice(p)}
+			{@const notice = deadlineNotice(p, now)}
 			<article class="card period">
 				<div class="top">
 					<div class="titles">

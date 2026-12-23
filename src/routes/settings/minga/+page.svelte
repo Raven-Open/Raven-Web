@@ -64,7 +64,7 @@
 		<a href="/settings" class="link skip">Back to settings</a>
 	{/snippet}
 
-	<h1 class="sr-only">Minga FlexTime</h1>
+	<h1 class="type-headline page-title">Minga</h1>
 
 	{#if loading}
 		<p class="type-body muted" role="status">Loading…</p>
@@ -82,7 +82,7 @@
 			onConnected={load}
 		/>
 	{:else if status?.connected}
-		<ManageCard title="Connected" detail={status.email}>
+		<ManageCard name="Minga connection" title="Connected" detail={status.email}>
 			<p class="type-body-sm muted">
 				Your Minga password is saved encrypted and used only to sign you up for FlexTime. Disconnect
 				Minga, or delete your account in Settings, to remove it.
@@ -120,7 +120,7 @@
 			{/if}
 		</ManageCard>
 	{:else}
-		<ManageCard title="Not connected" ok={false}>
+		<ManageCard name="Minga connection" title="Not connected" ok={false}>
 			<div class="actions">
 				<a href="/flextime" class="btn btn-primary">Set up Minga</a>
 			</div>
@@ -129,6 +129,10 @@
 </AuthShell>
 
 <style>
+	.page-title {
+		align-self: stretch;
+	}
+
 	.skip {
 		font-size: 14px;
 		font-weight: 600;

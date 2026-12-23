@@ -124,8 +124,11 @@
 						<li>Your account email (such as student@example.edu), hashed password and backup codes.</li>
 						<li>Sign-in sessions, push subscriptions (when you turn notifications on), and basic account milestones such as finishing signup or installing the app. Raven uses no third-party analytics.</li>
 						<li>StudentVUE grades, assignment scores and attendance records.</li>
+						<li>Your StudentVUE profile and student ID photo.</li>
+						<li>Report-card GPAs.</li>
+						<li>Your notifications, until 48 hours after you read them.</li>
 						<li>Your Google Classroom class list and the edits you make to assignments. Coursework itself stays on Google's servers.</li>
-						<li>Minga FlexTime classes, room capacities and your auto-signup preferences.</li>
+						<li>Minga FlexTime classes, room capacities and your auto-signup preferences. FlexTime crowding counts aren't stored with your name or account ID.</li>
 					</ul>
 				</section>
 
