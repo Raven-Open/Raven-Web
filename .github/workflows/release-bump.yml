@@ -1,0 +1,50 @@
+# Every web PR into main bumps RELEASE by exactly 1 (owner decision, 2026-12-21).
+# The release number leads the build version (`r<RELEASE>-<sha>-<BUILD_ID>`); the updater and the
+# server's 426 use it to keep clients inside a 3-release window.
+name: Release bump
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  release-bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: RELEASE is main's plus 1
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+
+          read_release() {
+            # One integer, nothing else.
+            local value
+            value="$(tr -d '[:space:]')"
+            [[ "$value" =~ ^[0-9]+$ ]] || { echo "::error::RELEASE must hold one integer, found '$value'" >&2; exit 1; }
+            echo "$value"
+          }
+
+          [[ -f RELEASE ]] || { echo "::error::RELEASE is missing. Add it with the next release number."; exit 1; }
+          head_release="$(read_release < RELEASE)"
+
+          # A main from before RELEASE existed counts as release 0, so the first PR sets it to 1.
+          if git cat-file -e "origin/${BASE_REF}:RELEASE" 2>/dev/null; then
+            base_release="$(git show "origin/${BASE_REF}:RELEASE" | read_release)"
+          else
+            base_release=0
+          fi
+
+          expected=$((base_release + 1))
+          if [[ "$head_release" -ne "$expected" ]]; then
+            echo "::error file=RELEASE::RELEASE is $head_release; ${BASE_REF} is at $base_release, so this PR must set it to $expected."
+            exit 1
+          fi
+          echo "RELEASE $head_release = ${BASE_REF} ($base_release) + 1"

@@ -1,9 +1,16 @@
+import {
+	acceptWithRelease,
+	getCurrentRelease,
+	isClientTooOld,
+	requestForcedUpdate
+} from '../pwa/release.ts';
+
 const DEFAULT_API_BASE_URL = 'http://localhost:8080';
 
 export function getApiBaseUrl(): string {
-	const raw = import.meta.env.VITE_API_BASE_URL;
+	const raw = import.meta.env?.VITE_API_BASE_URL;
 	const configured = typeof raw === 'string' && raw.trim().length > 0 ? raw.trim() : null;
-	if (configured === null && import.meta.env.PROD) {
+	if (configured === null && import.meta.env?.PROD) {
 		throw new Error('VITE_API_BASE_URL must be set for production builds.');
 	}
 	const base = configured ?? DEFAULT_API_BASE_URL;
@@ -46,7 +53,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 	const url = `${getApiBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
 
 	const headers: Record<string, string> = {
-		Accept: 'application/json'
+		Accept: acceptWithRelease(getCurrentRelease())
 	};
 
 	let serializedBody: string | undefined;
@@ -93,6 +100,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 			(response.status >= 500
 				? 'Something went wrong on the server. Try again in a moment.'
 				: 'Request could not be completed.');
+		// The server won't serve this web release any more: update now, not at the next idle moment.
+		if (isClientTooOld(response.status, code)) requestForcedUpdate();
 		const retryAfter = Number(response.headers.get('retry-after'));
 		const retryAfterSec = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined;
 		throw new ApiError(response.status, code, message, errPayload.next_nonce, retryAfterSec);

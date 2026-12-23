@@ -39,6 +39,18 @@ function resolveVersion() {
 		resolved = `${resolved}-${turnId}`;
 	}
 
+	// `r<RELEASE>-<sha12>-<BUILD_ID>`: the release leads, so `/_app/version.json` carries it.
+	// Every web PR into main bumps RELEASE by 1; the updater and the server's 426 read it.
+	let release = '';
+	try {
+		release = readFileSync(new URL('./RELEASE', import.meta.url), 'utf8').trim();
+	} catch {
+		release = '';
+	}
+	if (/^\d+$/.test(release)) {
+		resolved = `r${release}-${resolved}`;
+	}
+
 	process.env.RAVEN_BUILD_VERSION = resolved;
 	return resolved;
 }
