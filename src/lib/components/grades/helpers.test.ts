@@ -441,8 +441,8 @@ test('resolveLetterScale and targetLetterChips use assumed standard scale when a
 	assert.equal(res.cutoffs['B+'], 87);
 
 	const chips = targetLetterChips(undefined);
-	assert.deepEqual(chips[0], { letter: 'A', percent: 93, label: 'A · 93%' });
-	assert.deepEqual(chips[1], { letter: 'A-', percent: 90, label: 'A- · 90%' });
+	assert.deepEqual(chips[0], { letter: 'A', percent: 93, label: 'A' });
+	assert.deepEqual(chips[1], { letter: 'A-', percent: 90, label: 'A-' });
 });
 
 test('resolveLetterScale and targetLetterChips follow StudentVUE mark scale when provided', () => {
@@ -465,7 +465,7 @@ test('resolveLetterScale and targetLetterChips follow StudentVUE mark scale when
 	assert.equal(parseTargetInput('B-', customScale), null);
 	assert.deepEqual(
 		targetLetterChips(customScale).map((c) => c.label),
-		['A · 94%', 'A- · 89.5%', 'B+ · 86.5%', 'B · 82.5%', 'C · 72.5%']
+		['A', 'A-', 'B+', 'B', 'C']
 	);
 });
 
@@ -479,7 +479,7 @@ test('resolveLetterScale normalizes scales whose max is below 100', () => {
 	};
 	assert.deepEqual(
 		targetLetterChips(fourPointScale).map((c) => c.label),
-		['A · 90%', 'B · 75%']
+		['A', 'B']
 	);
 });
 

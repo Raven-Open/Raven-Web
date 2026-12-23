@@ -481,28 +481,6 @@
 
 			{#if activitiesError}
 				<div class="card">{@render failed(activitiesError, () => void refreshActivities())}</div>
-			{:else}
-				<div class="activities-bar">
-					<p class="type-body-sm muted note tabular-nums">
-						{#if activities && options.length === 0}
-							No FlexTime classes to pick yet. They show up here once Minga lists them.
-						{:else if options.length > 0}
-							{options.length} available {options.length === 1 ? 'class' : 'classes'}
-						{:else}
-							Available classes
-						{/if}
-					</p>
-					<button
-						type="button"
-						class="btn btn-secondary btn-sm update-btn"
-						aria-label="Update available FlexTime classes"
-						aria-busy={refreshingActivities}
-						disabled={refreshingActivities}
-						onclick={() => void refreshActivities()}
-					>
-						Update
-					</button>
-				</div>
 			{/if}
 			<p class="sr-only" role="status">{activitiesNote}</p>
 
@@ -602,20 +580,6 @@
 		flex-direction: column;
 		align-items: flex-start;
 		gap: var(--space-sm);
-	}
-
-	.activities-bar {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-sm);
-		min-width: 0;
-	}
-
-	.update-btn {
-		min-height: 44px;
-		min-width: 44px;
-		flex-shrink: 0;
 	}
 
 	.summary {
