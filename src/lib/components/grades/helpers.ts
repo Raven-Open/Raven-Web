@@ -352,7 +352,7 @@ export interface LetterScaleResolution {
 export interface TargetLetterChip {
 	letter: string;
 	percent: number;
-	/** Display label pairing letter and cutoff percent (e.g. `"A- · 90%"`). */
+	/** Display label for the chip (letter only, e.g. `"A-"`). */
 	label: string;
 }
 
@@ -379,14 +379,14 @@ export function resolveLetterScale(markScale?: MarkScale | null): LetterScaleRes
 	return { cutoffs: { ...LETTER_MIN }, assumed: true };
 }
 
-/** Builds the target-grade letter chips showing each letter's cutoff percent (`"A- · 90%"`). */
+/** Builds the target-grade letter chips showing only the letter (e.g. `"A-"`), with no `%` sign. */
 export function targetLetterChips(markScale?: MarkScale | null): TargetLetterChip[] {
 	const { cutoffs } = resolveLetterScale(markScale);
 	const chips: TargetLetterChip[] = [];
 	for (const letter of TARGET_LETTERS) {
 		const percent = cutoffs[letter];
 		if (percent === undefined) continue;
-		chips.push({ letter, percent, label: `${letter} · ${formatPercent(percent, 2)}` });
+		chips.push({ letter, percent, label: letter });
 	}
 	return chips;
 }

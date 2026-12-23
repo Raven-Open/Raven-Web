@@ -6,7 +6,6 @@
 	import NumberFlow, { NumberFlowGroup } from '@number-flow/svelte';
 	import { fadeDuration } from '$lib/ui/motion';
 	import { GRADE_OPACITY_TIMING, GRADE_SPIN_TIMING, GRADE_TRANSFORM_TIMING } from '$lib/ui/numberFlow';
-	import { whatIfLabel } from '$lib/components/grades/helpers';
 	import { clearBackRestore, markBackRestore, saveScroll } from '$lib/navigation/restore';
 	import { resolveClassColorVar } from '$lib/styles/classColors';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
@@ -608,9 +607,6 @@
 							<span class="pinned-warn" transition:fade={{ duration: fadeDuration(180) }}>
 								<InfoTip variant="warn" text={pg.uncertainNotice} label="Why Raven's calculation differs" />
 							</span>
-						{/if}
-						{#if pg.hypoPrecision}
-							<span class="type-label-md muted pinned-hypo-label">{whatIfLabel(Boolean(pg.uncertain))}</span>
 						{/if}
 						<NumberFlowGroup>
 							<span class="pinned-val tabular-nums">
@@ -1450,11 +1446,6 @@
 			display: inline-flex;
 			align-items: center;
 			flex-shrink: 0;
-		}
-
-		.pinned-hypo-label {
-			flex-shrink: 0;
-			white-space: nowrap;
 		}
 
 		.pinned-delta {

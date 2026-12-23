@@ -64,7 +64,6 @@
 		officialPercentOf,
 		removeAddition,
 		removeEdit,
-		resetWhatIf,
 		restoreAddition,
 		splitGradePrecision,
 		whatIfLabel,
@@ -581,25 +580,6 @@
 		});
 	}
 
-	function resetAll() {
-		const scope = whatIfScope;
-		const { next, saved } = resetWhatIf({ edits, additions });
-		edits = next.edits;
-		additions = next.additions;
-		announcement = 'What-if reset. Showing your StudentVUE grades.';
-		if (!saved) return;
-		uiStore.showToast({
-			message: 'Reset.',
-			undoLabel: 'Undo',
-			onUndo: () => {
-				if (scope !== whatIfScope) return;
-				edits = saved.edits;
-				additions = saved.additions;
-				announceResult('What-if restored.');
-			}
-		});
-	}
-
 	function toggleHypo() {
 		hypoOn = !hypoOn;
 		announcement = hypoOn
@@ -774,10 +754,9 @@
 	$effect(() => {
 		const el = heroEl;
 		const stuck = headStuck;
-		// Track controls that change unstuck height (Reset, Show grades) so the spacer stays exact.
+		// Track controls that change unstuck height (Show grades) so the spacer stays exact.
 		void privacyStore.blurGrades;
 		void hypoOn;
-		void whatIf.changed;
 		if (!el || !data || typeof window === 'undefined') {
 			unstuckHeadHeight = 0;
 			headSpacerH = 0;
@@ -1112,9 +1091,6 @@
 						<InfoTip variant="warn" text={notice} label="Why Raven's calculation differs" />
 					</span>
 				{/if}
-				{#if hypoOn}
-					<span class="type-label-md muted hypo-grade-label">{whatIfLabel(whatIf.uncertain)}</span>
-				{/if}
 				<NumberFlowGroup>
 					<GradeValue
 						value={heroParts.text}
@@ -1167,19 +1143,9 @@
 					{/if}
 				</NumberFlowGroup>
 			</div>
-			{#if privacyStore.blurGrades || (canWhatIf && hypoOn && whatIf.changed)}
+			{#if privacyStore.blurGrades}
 				<div class="head-actions">
 					<ShowGradesToggle bind:revealed={revealAll} size="sm" />
-					{#if canWhatIf && hypoOn && whatIf.changed}
-						<button
-							type="button"
-							class="btn btn-secondary btn-sm hypo-reset"
-							transition:fade={{ duration: fadeDuration(120) }}
-							onclick={resetAll}
-						>
-							Reset
-						</button>
-					{/if}
 				</div>
 			{/if}
 		</div>
@@ -1447,11 +1413,6 @@
 		flex-shrink: 0;
 	}
 
-	.hypo-grade-label {
-		flex-shrink: 0;
-		white-space: nowrap;
-	}
-
 	.head-pulse {
 		position: absolute;
 		inset: -4px -8px;
@@ -1485,18 +1446,12 @@
 
 	.overall-inline :global(.overall-val) {
 		font-family: var(--font-display);
-		font-size: 28px;
-		font-weight: 700;
-		line-height: 34px;
-		letter-spacing: -0.015em;
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
-	}
-
-	.class-head.stuck .overall-inline :global(.overall-val) {
 		font-size: 17px;
+		font-weight: 700;
 		line-height: 22px;
 		letter-spacing: -0.2px;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
 	}
 
 	.overall-block {
@@ -1521,11 +1476,7 @@
 		flex-shrink: 0;
 	}
 
-	.class-head.stuck .head-actions :global(.reveal-all-btn) {
-		display: none;
-	}
-
-	.class-head.stuck .head-actions:not(:has(.hypo-reset)) {
+	.class-head.stuck .head-actions {
 		display: none;
 	}
 
@@ -1576,13 +1527,8 @@
 
 	@media (min-width: 768px) {
 		.overall-inline :global(.overall-val) {
-			font-size: 36px;
-			line-height: 40px;
-		}
-
-		.class-head.stuck .overall-inline :global(.overall-val) {
-			font-size: 20px;
-			line-height: 26px;
+			font-size: 22px;
+			line-height: 28px;
 		}
 	}
 
@@ -1626,8 +1572,8 @@
 		}
 
 		.overall-inline :global(.overall-val) {
-			font-size: 36px;
-			line-height: 40px;
+			font-size: 24px;
+			line-height: 32px;
 		}
 	}
 
@@ -1708,16 +1654,6 @@
 		gap: var(--space-sm);
 		min-height: 44px;
 		margin-left: auto;
-	}
-
-	.hypo-reset {
-		min-height: 36px;
-	}
-
-	@media (pointer: coarse) {
-		.hypo-reset {
-			min-height: 44px;
-		}
 	}
 
 	.switch-label {
