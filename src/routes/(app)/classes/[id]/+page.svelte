@@ -1370,18 +1370,11 @@
 
 	.title-line h1 {
 		min-width: 0;
-		font-size: 18px;
-		font-weight: 600;
-		line-height: 24px;
-		letter-spacing: -0.1px;
+		font-size: 17px;
+		line-height: 22px;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
-	}
-
-	.class-head.stuck .title-line h1 {
-		font-size: 17px;
-		line-height: 22px;
 	}
 
 	.title-dot {
@@ -1446,18 +1439,12 @@
 
 	.overall-inline :global(.overall-val) {
 		font-family: var(--font-display);
-		font-size: 28px;
-		font-weight: 700;
-		line-height: 34px;
-		letter-spacing: -0.015em;
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
-	}
-
-	.class-head.stuck .overall-inline :global(.overall-val) {
 		font-size: 17px;
+		font-weight: 700;
 		line-height: 22px;
 		letter-spacing: -0.2px;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
 	}
 
 	.overall-block {
@@ -1533,13 +1520,8 @@
 
 	@media (min-width: 768px) {
 		.overall-inline :global(.overall-val) {
-			font-size: 36px;
-			line-height: 40px;
-		}
-
-		.class-head.stuck .overall-inline :global(.overall-val) {
-			font-size: 20px;
-			line-height: 26px;
+			font-size: 22px;
+			line-height: 28px;
 		}
 	}
 
@@ -1566,10 +1548,8 @@
 		}
 
 		.title-line h1 {
-			font-size: 18px;
-			font-weight: 600;
-			line-height: 24px;
-			letter-spacing: -0.1px;
+			font-size: 24px;
+			line-height: 32px;
 			white-space: normal;
 			overflow: visible;
 			overflow-wrap: anywhere;
@@ -1577,14 +1557,14 @@
 		}
 
 		.title-dot {
-			width: 9px;
-			height: 9px;
-			margin-top: 7px;
+			width: 10px;
+			height: 10px;
+			margin-top: 11px;
 		}
 
 		.overall-inline :global(.overall-val) {
-			font-size: 36px;
-			line-height: 40px;
+			font-size: 24px;
+			line-height: 32px;
 		}
 	}
 
