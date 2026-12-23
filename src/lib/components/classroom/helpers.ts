@@ -81,8 +81,11 @@ export function groupByTopic<T extends ItemLike>(topics: TopicLike[], items: T[]
 
 export type TypeFilter = 'all' | 'assignment' | 'material' | 'question';
 
-export type StatusFilter =
-	| 'all'
+/** What the Classwork status filter offers: four buckets a student can tell apart. */
+export type StatusFilter = 'all' | 'todo' | 'missing' | 'done' | 'ignored';
+
+/** The detailed status a row's pill shows (see `itemStatusKey`). */
+export type ItemStatusKey =
 	| 'due_soon'
 	| 'overdue'
 	| 'missing'
@@ -90,6 +93,30 @@ export type StatusFilter =
 	| 'turned_in'
 	| 'returned'
 	| 'ignored';
+
+/**
+ * Whether a row with this detailed status belongs under a filter. To do is open work that isn't
+ * missing (due soon, overdue, not turned in); Done is turned in or returned. A row with no status
+ * (a material, say) only shows under All.
+ */
+export function matchesStatusFilter(filter: StatusFilter, key: ItemStatusKey | null): boolean {
+	if (filter === 'all') return true;
+	switch (key) {
+		case 'due_soon':
+		case 'overdue':
+		case 'not_turned_in':
+			return filter === 'todo';
+		case 'turned_in':
+		case 'returned':
+			return filter === 'done';
+		case 'missing':
+			return filter === 'missing';
+		case 'ignored':
+			return filter === 'ignored';
+		default:
+			return false;
+	}
+}
 
 /** Returns the normalised URL when a material list has exactly one valid http(s) link, else `null`. */
 export function singleMaterialUrl(materials: readonly { url?: string | null }[] | null | undefined): string | null {
@@ -325,7 +352,7 @@ export function resolveClassworkStatusBadge(
 	const candidates: ClassroomDueBadge[] = [];
 	if (classroomBadge) candidates.push(classroomBadge);
 	if (svSummary?.is_missing) candidates.push({ label: 'Missing', tone: 'error' });
-	if (svSummary?.is_late) candidates.push({ label: 'Late', tone: 'warn' });
+	if (svSummary?.is_late) candidates.push({ label: 'Late', tone: 'neutral' });
 	if (svSummary?.is_excused) candidates.push({ label: 'Excused', tone: 'neutral' });
 	if (candidates.length === 0) return null;
 
@@ -403,7 +430,7 @@ export function itemStatusKey(
 	now = Date.now(),
 	ignored = false,
 	ignoredByRule = false
-): Exclude<StatusFilter, 'all'> | null {
+): ItemStatusKey | null {
 	const info = submissionInfo(submissionState);
 	if (info?.label === 'Returned') return 'returned';
 	if (info?.label === 'Turned in') return 'turned_in';

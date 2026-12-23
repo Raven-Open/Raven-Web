@@ -17,7 +17,14 @@
 	import { assignmentTitle } from '$lib/format';
 	import NumberFlow, { NumberFlowGroup } from '@number-flow/svelte';
 	import { CELL_SPIN_TIMING, GRADE_OPACITY_TIMING, GRADE_TRANSFORM_TIMING } from '$lib/ui/numberFlow';
-	import { TARGET_LETTERS, canTryTarget, parseTargetInput, targetMessage, type TryTarget } from './helpers';
+	import {
+		canTryTarget,
+		parseTargetInput,
+		resolveLetterScale,
+		targetLetterChips,
+		targetMessage,
+		type TryTarget
+	} from './helpers';
 
 	interface Props {
 		categories: CalcCategory[];
@@ -54,13 +61,24 @@
 	const graded = $derived(counted.filter((a) => a.pointsEarned !== null && !addedIds.has(a.id)));
 	const added = $derived(counted.filter((a) => addedIds.has(a.id)));
 
-	const targetPercent = $derived(parseTargetInput(targetRaw));
+	const letterScale = $derived(resolveLetterScale(options.markScale));
+	const letterChips = $derived(targetLetterChips(options.markScale));
+	const targetPercent = $derived(parseTargetInput(targetRaw, options.markScale));
 	const newPossible = $derived.by(() => {
 		const n = Number(newPossibleRaw.trim());
 		return newPossibleRaw.trim() !== '' && Number.isFinite(n) && n > 0 ? n : null;
 	});
 	const targetError = $derived(
-		targetRaw.trim() !== '' && targetPercent === null ? 'Enter a percent like 90, or a letter like A-.' : null
+		targetRaw.trim() !== '' && targetPercent === null
+			? letterChips.length > 0
+				? 'Enter a percent like 90, or a letter like A-.'
+				: 'Enter a percent like 90.'
+			: null
+	);
+	const targetDescribedBy = $derived(
+		[targetError ? `${uid}-target-err` : '', letterScale.assumed ? `${uid}-scale-note` : '']
+			.filter(Boolean)
+			.join(' ') || undefined
 	);
 	const possibleError = $derived(
 		pick === NEW && newPossibleRaw.trim() !== '' && newPossible === null ? 'Enter points above 0.' : null
@@ -116,31 +134,38 @@
 
 	<div id={`${uid}-panel`} class="panel" hidden={!open}>
 		<div class="fields">
-			<div class="field">
+			<div class="field wide target-field">
 				<label class="field-label" for={`${uid}-target`}>Target grade</label>
-				<input
-					id={`${uid}-target`}
-					class="input"
-					type="text"
-					inputmode="text"
-					autocomplete="off"
-					placeholder="90 or A-"
-					aria-invalid={targetError ? 'true' : undefined}
-					aria-describedby={targetError ? `${uid}-target-err` : undefined}
-					bind:value={targetRaw}
-				/>
-				<div class="letters" role="group" aria-label="Target letter grades">
-					{#each TARGET_LETTERS as letter (letter)}
-						<button
-							type="button"
-							class="btn btn-secondary btn-sm letter-chip"
-							aria-pressed={targetRaw.trim().toUpperCase() === letter}
-							onclick={() => (targetRaw = letter)}
-						>
-							{letter}
-						</button>
-					{/each}
+				<div class="target-row">
+					<input
+						id={`${uid}-target`}
+						class="input target-input"
+						type="text"
+						inputmode="text"
+						autocomplete="off"
+						placeholder={letterChips.length > 0 ? '90 or A-' : '90'}
+						aria-invalid={targetError ? 'true' : undefined}
+						aria-describedby={targetDescribedBy}
+						bind:value={targetRaw}
+					/>
+					{#if letterChips.length > 0}
+						<div class="letters" role="group" aria-label="Target letter grades">
+							{#each letterChips as chip (chip.letter)}
+								<button
+									type="button"
+									class="btn btn-secondary btn-sm letter-chip tabular-nums"
+									aria-pressed={targetRaw.trim().toUpperCase() === chip.letter}
+									onclick={() => (targetRaw = chip.letter)}
+								>
+									{chip.label}
+								</button>
+							{/each}
+						</div>
+					{/if}
 				</div>
+				{#if letterScale.assumed}
+					<p id={`${uid}-scale-note`} class="field-hint">Standard scale assumed.</p>
+				{/if}
 				{#if targetError}
 					<p id={`${uid}-target-err`} class="field-error type-body-sm">{targetError}</p>
 				{/if}
@@ -234,6 +259,18 @@
 </section>
 
 <style>
+	.target-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-sm);
+	}
+
+	.target-input {
+		flex: 1 1 8rem;
+		max-width: 10rem;
+	}
+
 	.letters {
 		display: flex;
 		flex-wrap: wrap;
@@ -243,6 +280,7 @@
 	.letter-chip {
 		min-width: 44px;
 		min-height: 44px;
+		white-space: nowrap;
 	}
 
 	.solver {
@@ -315,11 +353,15 @@
 
 	@media (min-width: 768px) {
 		.fields {
-			grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr);
+			grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr);
 		}
 
 		.field.wide {
 			grid-column: auto;
+		}
+
+		.field.target-field {
+			grid-column: 1 / -1;
 		}
 	}
 

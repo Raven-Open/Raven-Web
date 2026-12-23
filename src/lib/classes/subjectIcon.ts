@@ -55,3 +55,18 @@ export function upcomingDueForCourse<T extends DueItemForCourse>(
 		...mine.filter((i) => i.bucket === 'tomorrow')
 	];
 }
+
+/**
+ * The one muted line under a class card's grade: missing work first, then "N upcoming", then the
+ * teacher and period. While the due-soon strip is on the card its items already say what's coming,
+ * so a count that can disagree with the strip ("3 upcoming" over one entry) is left out.
+ */
+export function cardSecondaryLine(
+	course: { missing_count: number; upcoming_count: number; teacher?: string | null; period?: string | null },
+	stripShown: boolean
+): { text: string; error?: boolean } | null {
+	if (course.missing_count > 0) return { text: `${course.missing_count} missing`, error: true };
+	if (course.upcoming_count > 0 && !stripShown) return { text: `${course.upcoming_count} upcoming` };
+	const meta = [course.teacher, course.period ? `Period ${course.period}` : null].filter(Boolean).join(' · ');
+	return meta ? { text: meta } : null;
+}

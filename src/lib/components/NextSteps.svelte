@@ -121,14 +121,8 @@
 	}
 </script>
 
-{#snippet checkbox(done: boolean)}
-	<span class="check" class:done aria-hidden="true">
-		{#if done}
-			<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-				<path d="M5 12.5 9.5 17 19 7.5" />
-			</svg>
-		{/if}
-	</span>
+{#snippet checkbox()}
+	<span class="check" aria-hidden="true"></span>
 {/snippet}
 
 {#snippet chevronRight()}
@@ -152,74 +146,62 @@
 			<div class="alert-error" role="alert">{dismissError}</div>
 		{/if}
 
+		<!-- Finished steps are left out: the card only lists what's still to do. -->
 		<ul class="list">
-			{#if !hideClassroom}
+			{#if !hideClassroom && !stepState.classroom}
 				<li>
-					{#if stepState.classroom}
-						<a href="/settings/classroom" class="step-row done">
-							<span class="step-left">
-								{@render checkbox(true)}
-								<span class="step-label">Connect Google Classroom</span>
-							</span>
-							{@render chevronRight()}
-						</a>
-					{:else}
-						<a href="/settings/classroom" class="step-row desktop-only">
-							<span class="step-left">
-								{@render checkbox(false)}
-								<span class="step-label">Connect Google Classroom</span>
-							</span>
-							{@render chevronRight()}
-						</a>
-						<button type="button" class="step-row mobile-only" aria-haspopup="dialog" onclick={() => (classroomHandoff = true)}>
-							<span class="step-left">
-								{@render checkbox(false)}
-								<span class="step-label">Connect Google Classroom</span>
-							</span>
-							{@render chevronRight()}
-						</button>
-					{/if}
+					<a href="/settings/classroom" class="step-row desktop-only">
+						<span class="step-left">
+							{@render checkbox()}
+							<span class="step-label">Connect Google Classroom</span>
+						</span>
+						{@render chevronRight()}
+					</a>
+					<button type="button" class="step-row mobile-only" aria-haspopup="dialog" onclick={() => (classroomHandoff = true)}>
+						<span class="step-left">
+							{@render checkbox()}
+							<span class="step-label">Connect Google Classroom</span>
+						</span>
+						{@render chevronRight()}
+					</button>
 				</li>
 			{/if}
 
-			<li>
-				<a href="/flextime" class="step-row" class:done={stepState.minga}>
-					<span class="step-left">
-						{@render checkbox(stepState.minga)}
-						<span class="step-label">Set up FlexTime auto-signup</span>
-					</span>
-					{@render chevronRight()}
-				</a>
-			</li>
-
-			<li>
-				<a href="/settings" class="step-row" class:done={stepState.notifications}>
-					<span class="step-left">
-						{@render checkbox(stepState.notifications)}
-						<span class="step-label">Turn on notifications</span>
-					</span>
-					{@render chevronRight()}
-				</a>
-			</li>
-
-			<li>
-				{#if stepState.installed}
-					<div class="step-row done">
+			{#if !stepState.minga}
+				<li>
+					<a href="/flextime" class="step-row">
 						<span class="step-left">
-							{@render checkbox(true)}
-							<span class="step-label">Install Raven</span>
+							{@render checkbox()}
+							<span class="step-label">Set up FlexTime auto-signup</span>
 						</span>
-					</div>
-				{:else}
+						{@render chevronRight()}
+					</a>
+				</li>
+			{/if}
+
+			{#if !stepState.notifications}
+				<li>
+					<a href="/settings" class="step-row">
+						<span class="step-left">
+							{@render checkbox()}
+							<span class="step-label">Turn on notifications</span>
+						</span>
+						{@render chevronRight()}
+					</a>
+				</li>
+			{/if}
+
+			{#if !stepState.installed}
+				<li>
 					<button type="button" class="step-row" aria-haspopup={uiStore.installPrompt ? undefined : 'dialog'} onclick={install}>
 						<span class="step-left">
-							{@render checkbox(false)}
+							{@render checkbox()}
 							<span class="step-label">Install Raven</span>
 						</span>
 						{@render chevronRight()}
 					</button>
-				{/if}
-			</li>
+				</li>
+			{/if}
 		</ul>
 	</section>
 {/if}
@@ -312,21 +294,9 @@
 		padding-bottom: 2px;
 	}
 
-	a.step-row:hover:not(.done),
-	button.step-row:hover:not(.done) {
+	a.step-row:hover,
+	button.step-row:hover {
 		color: var(--color-primary);
-	}
-
-	.step-row.done {
-		color: var(--color-on-surface-variant);
-	}
-
-	div.step-row.done {
-		cursor: default;
-	}
-
-	.step-row.done .step-label {
-		text-decoration: line-through;
 	}
 
 	.step-left {
@@ -349,12 +319,6 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-	}
-
-	.check.done {
-		background-color: var(--color-primary);
-		border-color: var(--color-primary);
-		color: var(--color-on-primary);
 	}
 
 	.chevron {

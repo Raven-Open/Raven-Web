@@ -103,6 +103,36 @@ export function normalizeTrendDate(raw: string | null | undefined): string | nul
 	return null;
 }
 
+/** UTC midnight epoch ms for a `YYYY-MM-DD` key, or `null` if invalid. */
+function dateKeyMs(dateKey: string): number | null {
+	const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+	if (!m) return null;
+	const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+	return Number.isFinite(ms) ? ms : null;
+}
+
+/**
+ * Returns normalized x fractions in `[0, 1]` scaled proportionally by calendar date
+ * between the first and last point. Falls back to even index spacing when dates
+ * cannot be parsed or share zero span.
+ */
+export function trendDatePositions(dates: readonly string[]): number[] {
+	const n = dates.length;
+	if (n === 0) return [];
+	if (n === 1) return [0];
+
+	const times = dates.map(dateKeyMs);
+	const first = times[0];
+	const last = times[n - 1];
+	const allValid = times.every((t): t is number => t !== null);
+	if (!allValid || first === null || last === null || last <= first) {
+		return dates.map((_, i) => i / (n - 1));
+	}
+
+	const span = last - first;
+	return (times as number[]).map((t) => Math.max(0, Math.min(1, (t - first) / span)));
+}
+
 function finiteNumber(v: number | null | undefined): number | null {
 	return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }

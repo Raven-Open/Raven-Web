@@ -42,8 +42,12 @@ function isStandalone(): boolean {
 export interface PageFooter {
 	/** Plain text, e.g. which Minga account is connected. */
 	note: string;
-	/** ISO time the page's data was last pulled; `null` if it hasn't been. */
-	syncedAt: string | null;
+	/**
+	 * ISO time the page's data was last pulled (`null` if it hasn't been). When omitted,
+	 * the footer keeps the shared StudentVUE/Classroom sync age and per-source tooltip
+	 * while still using the page's `onSync` and `syncing`.
+	 */
+	syncedAt?: string | null;
 	syncing: boolean;
 	onSync: () => void;
 }
@@ -66,6 +70,8 @@ export interface PinnedGrade {
 	deltaSign: 'up' | 'down' | 'flat';
 	hypothetical: boolean;
 	accent: string;
+	/** True while the class page's "Show grades" is on, so blurred grades show here too. */
+	revealed?: boolean;
 }
 
 class UiStore {

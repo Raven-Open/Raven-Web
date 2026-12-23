@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { GradeTrendSeries, TrendAssignmentInput, TrendCategoryInput } from './trend';
+	import { trendDatePositions, type GradeTrendSeries, type TrendAssignmentInput, type TrendCategoryInput } from './trend';
 	import GradeTrendModal from './GradeTrendModal.svelte';
 	import GradeValue from '$lib/components/GradeValue.svelte';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
@@ -20,7 +20,8 @@
 		isWeightingOn = false,
 		hypoSeries = null,
 		percentageRoundingOn,
-		percentageRoundingPlaces
+		percentageRoundingPlaces,
+		revealAll = false
 	}: {
 		series: GradeTrendSeries;
 		courseId: string;
@@ -31,6 +32,7 @@
 		hypoSeries?: GradeTrendSeries | null;
 		percentageRoundingOn?: boolean;
 		percentageRoundingPlaces?: number;
+		revealAll?: boolean;
 	} = $props();
 
 	let modalOpen = $state(false);
@@ -53,9 +55,10 @@
 		const lo = span < 1 ? minVal - 1 : minVal;
 		const hi = span < 1 ? maxVal + 1 : maxVal;
 		const range = hi - lo;
+		const xFracs = trendDatePositions(pts.map((p) => p.date));
 
 		return pts.map((p, i) => {
-			const x = PAD_X + (i / (pts.length - 1)) * (WIDTH - PAD_X * 2);
+			const x = PAD_X + (xFracs[i] ?? 0) * (WIDTH - PAD_X * 2);
 			const y = PAD_Y + (1 - (p.percent - lo) / range) * (HEIGHT - PAD_Y * 2);
 			return { x, y, point: p };
 		});
@@ -74,7 +77,7 @@
 	const ariaSummary = $derived.by(() => {
 		if (series.points.length < 2) return '';
 		const qualifier = series.uncertain ? " (Estimate — Raven's math doesn't match StudentVUE)" : '';
-		if (privacyStore.blurGrades) {
+		if (privacyStore.blurGrades && !revealAll) {
 			return `${className} grade trend across ${series.points.length} dates from ${firstDate} to ${lastDate}${qualifier}. Exact values hidden.`;
 		}
 		const minText = series.min !== null ? formatPercent(series.min, 1) : '';
@@ -130,20 +133,20 @@
 			<span class="stat-item">
 				<span class="stat-label">Low</span>
 				<span class="stat-num tabular-nums">
-					<GradeValue value={formatPercent(series.min, 1)} ariaLabel="Reveal lowest trend grade" />
+					<GradeValue value={formatPercent(series.min, 1)} ariaLabel="Reveal lowest trend grade" revealedOverride={revealAll} />
 				</span>
 			</span>
 			<span class="stat-item">
 				<span class="stat-label">High</span>
 				<span class="stat-num tabular-nums">
-					<GradeValue value={formatPercent(series.max, 1)} ariaLabel="Reveal highest trend grade" />
+					<GradeValue value={formatPercent(series.max, 1)} ariaLabel="Reveal highest trend grade" revealedOverride={revealAll} />
 				</span>
 			</span>
 			{#if !series.uncertain}
 				<span class="stat-item">
 					<span class="stat-label">Latest</span>
 					<span class="stat-num tabular-nums">
-						<GradeValue value={formatPercent(series.latest, 1)} ariaLabel="Reveal latest trend grade" />
+						<GradeValue value={formatPercent(series.latest, 1)} ariaLabel="Reveal latest trend grade" revealedOverride={revealAll} />
 					</span>
 				</span>
 			{/if}
@@ -165,6 +168,7 @@
 			{hypoSeries}
 			{percentageRoundingOn}
 			{percentageRoundingPlaces}
+			{revealAll}
 		/>
 	{/if}
 {/if}

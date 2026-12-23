@@ -25,7 +25,8 @@
 	import { rankAssignmentCandidates } from '$lib/components/matching/helpers';
 	import { isEffectiveTest, toSchoolDateKey } from '$lib/components/today/weekAhead';
 	import Skeleton from '$lib/components/Skeleton.svelte';
-	import { assignmentTitle, formatDate, formatPercent, formatPoints } from '$lib/format';
+	import { assignmentTitle, formatDate, formatPoints } from '$lib/format';
+	import { formatPenaltyPercent } from '$lib/components/grades/helpers';
 	import { formatAssignmentScore } from '$lib/grades/assignmentScore';
 	import { findIgnoredDueItemId, inferCourseIdFromItemId } from '$lib/due/ignored';
 	import { ignoredDueStore } from '$lib/stores/ignoredDue.svelte';
@@ -108,6 +109,7 @@
 	);
 	const scoreLabel = $derived(scoreDisplay?.points ?? '—');
 	const percentLabel = $derived(scoreDisplay?.percentLabel || null);
+	const penaltyLabel = $derived(sv ? formatPenaltyPercent(sv.penalty_pct) : null);
 
 	const historyEntries = $derived.by(() => {
 		const list = sv?.history ?? [];
@@ -365,7 +367,7 @@
 						<span class="badge badge-error">Missing</span>
 					{/if}
 					{#if sv.is_late}
-						<span class="badge badge-error">Late</span>
+						<span class="badge">Late</span>
 					{/if}
 					{#if sv.is_excused}
 						<span class="badge">Excused</span>
@@ -398,10 +400,10 @@
 						<dd class="tabular-nums">{formatPoints(sv.weight)}×</dd>
 					</div>
 				{/if}
-				{#if sv.penalty_pct !== null && sv.penalty_pct !== 0}
+				{#if penaltyLabel}
 					<div class="fact">
 						<dt>Penalty</dt>
-						<dd class="tabular-nums">{formatPercent(sv.penalty_pct)}</dd>
+						<dd class="tabular-nums">{penaltyLabel}</dd>
 					</div>
 				{/if}
 			</dl>

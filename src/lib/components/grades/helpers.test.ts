@@ -5,6 +5,8 @@ import {
 	crossedLetterBoundary,
 	deltaText,
 	dropRuleText,
+	formatImpactDelta,
+	formatPenaltyPercent,
 	gradeText,
 	mergeEdit,
 	mismatchNotice,
@@ -15,9 +17,12 @@ import {
 	removeAddition,
 	removeEdit,
 	resetWhatIf,
+	resolveLetterScale,
 	restoreAddition,
 	scoreInputText,
+	shouldShowRowToggles,
 	splitGradePrecision,
+	targetLetterChips,
 	targetMessage,
 	whatIfLabel,
 	withEdit
@@ -29,6 +34,7 @@ import {
 	type CalcCategory,
 	type GradeCheck,
 	type HypotheticalAddition,
+	type MarkScale,
 	type TargetScoreResult
 } from '../../grades/calcs.ts';
 
@@ -383,4 +389,124 @@ test('dropRuleText', () => {
 	assert.equal(dropRuleText(0), null);
 	assert.equal(dropRuleText(1), 'Drops lowest score');
 	assert.equal(dropRuleText(2), 'Drops lowest 2');
+});
+
+// ---- Uncertain Change estimate formatting (FIX-PLAN #50) ----
+
+test('formatImpactDelta formats normal and uncertain estimates', () => {
+	assert.deepEqual(formatImpactDelta(1.234, false), {
+		places: 2,
+		prefix: '',
+		text: '+1.23%'
+	});
+	assert.deepEqual(formatImpactDelta(-15.034, false), {
+		places: 2,
+		prefix: '',
+		text: '−15.03%'
+	});
+	assert.deepEqual(formatImpactDelta(-15.034, true), {
+		places: 1,
+		prefix: '≈',
+		text: '≈−15%'
+	});
+	assert.deepEqual(formatImpactDelta(1.26, true), {
+		places: 1,
+		prefix: '≈',
+		text: '≈+1.3%'
+	});
+	assert.equal(formatImpactDelta(0.04, true), null);
+	assert.equal(formatImpactDelta(0.004, false), null);
+	assert.equal(formatImpactDelta(null, true), null);
+	assert.equal(formatImpactDelta(Number.NaN, false), null);
+});
+
+// ---- Late penalty formatting (FIX-PLAN #58) ----
+
+test('formatPenaltyPercent always uses unicode minus and percent', () => {
+	assert.equal(formatPenaltyPercent(10), '−10%');
+	assert.equal(formatPenaltyPercent(-10), '−10%');
+	assert.equal(formatPenaltyPercent(12.5), '−12.5%');
+	assert.equal(formatPenaltyPercent(0), null);
+	assert.equal(formatPenaltyPercent(null), null);
+	assert.equal(formatPenaltyPercent(undefined), null);
+	assert.equal(formatPenaltyPercent(Number.NaN), null);
+});
+
+// ---- Target scale & letter chips (FIX-PLAN #51) ----
+
+test('resolveLetterScale and targetLetterChips use assumed standard scale when absent', () => {
+	const res = resolveLetterScale(null);
+	assert.equal(res.assumed, true);
+	assert.equal(res.cutoffs['A-'], 90);
+	assert.equal(res.cutoffs['B+'], 87);
+
+	const chips = targetLetterChips(undefined);
+	assert.deepEqual(chips[0], { letter: 'A', percent: 93, label: 'A · 93%' });
+	assert.deepEqual(chips[1], { letter: 'A-', percent: 90, label: 'A- · 90%' });
+});
+
+test('resolveLetterScale and targetLetterChips follow StudentVUE mark scale when provided', () => {
+	const customScale: MarkScale = {
+		max: 100,
+		ranges: [
+			{ score: 'A', low_score: 94, high_score: 100 },
+			{ score: 'A-', low_score: 89.5, high_score: 93.99 },
+			{ score: 'B+', low_score: 86.5, high_score: 89.49 },
+			{ score: 'B', low_score: 82.5, high_score: 86.49 },
+			{ score: 'C', low_score: 72.5, high_score: 76.49 }
+		]
+	};
+	const res = resolveLetterScale(customScale);
+	assert.equal(res.assumed, false);
+	assert.equal(res.cutoffs['A-'], 89.5);
+	assert.equal(parseTargetInput('A-', customScale), 89.5);
+	assert.equal(parseTargetInput('A', customScale), 94);
+	// Letters absent from the custom scale aren't guessed or chipped.
+	assert.equal(parseTargetInput('B-', customScale), null);
+	assert.deepEqual(
+		targetLetterChips(customScale).map((c) => c.label),
+		['A · 94%', 'A- · 89.5%', 'B+ · 86.5%', 'B · 82.5%', 'C · 72.5%']
+	);
+});
+
+test('resolveLetterScale normalizes scales whose max is below 100', () => {
+	const fourPointScale: MarkScale = {
+		max: 4,
+		ranges: [
+			{ score: 'A', low_score: 3.6, high_score: 4 },
+			{ score: 'B', low_score: 3, high_score: 3.59 }
+		]
+	};
+	assert.deepEqual(
+		targetLetterChips(fourPointScale).map((c) => c.label),
+		['A · 90%', 'B · 75%']
+	);
+});
+
+test('resolveLetterScale returns no chips and assumed=false for non-letter scales and ignores cutoffs over 100', () => {
+	const standardsScale: MarkScale = {
+		max: 100,
+		ranges: [
+			{ score: '4', low_score: 90, high_score: 100 },
+			{ score: '3', low_score: 75, high_score: 89.99 },
+			{ score: 'A+', low_score: 105, high_score: 110 }
+		]
+	};
+	const res = resolveLetterScale(standardsScale);
+	assert.equal(res.assumed, false);
+	assert.equal(res.cutoffs['A+'], undefined);
+	assert.deepEqual(targetLetterChips(standardsScale), []);
+	assert.equal(parseTargetInput('A-', standardsScale), null);
+});
+
+// ---- Hypothetical row toggles (FIX-PLAN #55) ----
+
+test('shouldShowRowToggles shows chips for added, edited and expanded rows only while hypothetical is on', () => {
+	assert.equal(shouldShowRowToggles(false, { added: true, edited: false }, false), false);
+	assert.equal(shouldShowRowToggles(false, { added: false, edited: true }, true), false);
+
+	assert.equal(shouldShowRowToggles(true, { added: true, edited: false }, false), true);
+	assert.equal(shouldShowRowToggles(true, { added: false, edited: true }, false), true);
+	assert.equal(shouldShowRowToggles(true, { added: false, edited: false }, true), true);
+	assert.equal(shouldShowRowToggles(true, { added: false, edited: false }, false), false);
 });

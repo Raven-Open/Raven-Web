@@ -393,7 +393,7 @@ test('resolveClassworkBadgeState distinguishes manual vs rule ignore while prese
 	// Turned in / Returned are never replaced by Ignored.
 	assert.deepEqual(
 		resolveClassworkBadgeState({ label: 'Turned in', tone: 'done' }, { is_late: true }, true),
-		{ badge: { label: 'Late', tone: 'warn' }, hideSvFlags: true, suppressed: false }
+		{ badge: { label: 'Late', tone: 'neutral' }, hideSvFlags: true, suppressed: false }
 	);
 
 	// Non-ignored item keeps unified single-pill behavior.
@@ -453,12 +453,12 @@ test('resolveClassworkStatusBadge deduplicates identical states and picks the wo
 	);
 	assert.deepEqual(
 		resolveClassworkStatusBadge({ label: 'Turned in', tone: 'done' }, { is_late: true }),
-		{ label: 'Late', tone: 'warn' }
+		{ label: 'Late', tone: 'neutral' }
 	);
 	// Muted Missing loses to SV Late / Overdue / Missing error
 	assert.deepEqual(
 		resolveClassworkStatusBadge({ label: 'Missing', tone: 'muted' }, { is_late: true }),
-		{ label: 'Late', tone: 'warn' }
+		{ label: 'Late', tone: 'neutral' }
 	);
 	// Only GC badge or only SV flag
 	assert.deepEqual(
@@ -470,4 +470,31 @@ test('resolveClassworkStatusBadge deduplicates identical states and picks the wo
 		{ label: 'Excused', tone: 'neutral' }
 	);
 	assert.equal(resolveClassworkStatusBadge(null, null), null);
+});
+
+test('matchesStatusFilter groups the detailed statuses into To do, Missing, Done and Ignored', async () => {
+	const { matchesStatusFilter } = await import('./helpers.ts');
+	const filters = ['todo', 'missing', 'done', 'ignored'] as const;
+	const expected = {
+		due_soon: 'todo',
+		overdue: 'todo',
+		not_turned_in: 'todo',
+		missing: 'missing',
+		turned_in: 'done',
+		returned: 'done',
+		ignored: 'ignored'
+	} as const;
+	for (const [key, filter] of Object.entries(expected)) {
+		for (const f of filters) {
+			assert.equal(
+				matchesStatusFilter(f, key as keyof typeof expected),
+				f === filter,
+				`${key} under ${f}`
+			);
+		}
+		assert.equal(matchesStatusFilter('all', key as keyof typeof expected), true);
+	}
+	// A row without a status (a material) shows under All only.
+	assert.equal(matchesStatusFilter('all', null), true);
+	for (const f of filters) assert.equal(matchesStatusFilter(f, null), false);
 });

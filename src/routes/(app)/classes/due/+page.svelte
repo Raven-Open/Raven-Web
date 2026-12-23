@@ -9,7 +9,11 @@
 		isIgnorableDueItem,
 		resolveSuggestedModeForHint
 	} from '$lib/due/ignored';
-	import { readCollapsedSections, writeCollapsedSections } from '$lib/due/collapsed';
+	import {
+		deepLinkCollapseOverrides,
+		readCollapsedSections,
+		writeCollapsedSections
+	} from '$lib/due/collapsed';
 	import { restoreScrollOnBack } from '$lib/navigation/restore';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
@@ -44,7 +48,7 @@
 		...readCollapsedSections(authStore.user?.id ?? '')
 	});
 	let collapsedUserId = authStore.user?.id ?? '';
-	/** Per-navigation overrides (e.g. deep-linking to `?course=` starts missing/overdue closed). */
+	/** Per-navigation overrides: a `?course=` link opens Missing and Overdue even if saved collapsed. */
 	let localCollapseOverrides = $state<Record<string, boolean>>({});
 	const effectiveCollapsed = $derived<Record<string, boolean>>({
 		...collapsedMap,
@@ -75,7 +79,7 @@
 			lastHandledCourse = raw;
 			lastResolvedCourse = canonical;
 			classFilter = canonical;
-			localCollapseOverrides = { missing: true, overdue: true };
+			localCollapseOverrides = untrack(() => deepLinkCollapseOverrides(collapsedMap));
 		} else if (canonical !== lastResolvedCourse) {
 			lastResolvedCourse = canonical;
 			classFilter = canonical;
@@ -87,6 +91,9 @@
 		if (id && id !== collapsedUserId) {
 			collapsedUserId = id;
 			collapsedMap = { ...DEFAULT_COLLAPSED, ...readCollapsedSections(id) };
+			if (lastHandledCourse !== null) {
+				localCollapseOverrides = deepLinkCollapseOverrides(collapsedMap);
+			}
 		}
 	});
 

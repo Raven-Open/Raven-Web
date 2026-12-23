@@ -585,28 +585,28 @@
 						{/if}
 						<NumberFlowGroup>
 							<span class="pinned-val tabular-nums">
-								<GradeValue value={`${pg.letter} ${pg.percent}`.trim()} ariaLabel="Reveal grade">
+								<GradeValue value={`${pg.percent} ${pg.letter}`.trim()} ariaLabel="Reveal grade" revealedOverride={Boolean(pg.revealed)}>
 									{#if pg.percentValue !== null && pg.percentValue !== undefined && Number.isFinite(pg.percentValue)}
 										<NumberFlow
-											prefix={pg.letter ? `${pg.letter} ` : ''}
 											value={pg.percentValue / 100}
 											format={{
 												style: 'percent',
 												minimumFractionDigits: pg.hypoPrecision ? 3 : 0,
 												maximumFractionDigits: pg.hypoPrecision ? 3 : 2
 											}}
+											suffix={pg.letter ? ` ${pg.letter}` : ''}
 											spinTiming={GRADE_SPIN_TIMING}
 											transformTiming={GRADE_TRANSFORM_TIMING}
 											opacityTiming={GRADE_OPACITY_TIMING}
 										/>
 									{:else}
-										{`${pg.letter} ${pg.percent}`.trim()}
+										{`${pg.percent} ${pg.letter}`.trim()}
 									{/if}
 								</GradeValue>
 							</span>
 							{#if pg.delta}
 								<span class="pinned-delta tabular-nums {pg.deltaSign}">
-									<GradeValue value={pg.delta} ariaLabel="Reveal what-if change">
+									<GradeValue value={pg.delta} ariaLabel="Reveal what-if change" revealedOverride={Boolean(pg.revealed)}>
 										{#if pg.deltaValue !== null && pg.deltaValue !== undefined && Number.isFinite(pg.deltaValue)}
 											{#key pg.deltaSign}
 												<NumberFlow

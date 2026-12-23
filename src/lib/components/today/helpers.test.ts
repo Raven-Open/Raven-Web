@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+	dayPageHeading,
 	dueSummary,
 	EMPTY_MESSAGE,
 	flexTimeView,
@@ -284,4 +285,14 @@ test('Today overdue includes same-day past-time items and promotes stale today i
 	);
 	assert.equal(r.earlierOverdueCount, 1);
 	assert.equal(r.summary, '3 overdue · 2 due today');
+});
+
+test('dayPageHeading shows the date on today and the picked day otherwise', () => {
+	const today = projectTodayForDate([], null, '2026-12-21');
+	assert.equal(today.heading, 'Today');
+	assert.equal(dayPageHeading(today, '2026-12-21'), 'Monday, Dec 21');
+	// Before the clock is known there is no date to show.
+	assert.equal(dayPageHeading(today, ''), 'Today');
+	const other = projectTodayForDate([], '2026-12-23', '2026-12-21');
+	assert.equal(dayPageHeading(other, '2026-12-21'), 'Wednesday, Dec 23');
 });

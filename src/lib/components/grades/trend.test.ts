@@ -5,6 +5,7 @@ import {
 	assignmentImpacts,
 	buildGradeTrend,
 	normalizeTrendDate,
+	trendDatePositions,
 	type TrendAssignmentInput,
 	type TrendCategoryInput
 } from './trend.ts';
@@ -338,4 +339,22 @@ test('assignmentImpacts: ungraded items are skipped and undated ones count as ne
 	);
 	assert.equal(impacts.has('todo'), false);
 	assert.ok(Math.abs((impacts.get('added') ?? 0) - (50 - 100)) < 1e-9);
+});
+
+// ---- Date-proportional x-axis scaling (FIX-PLAN #60) ----
+
+test('trendDatePositions scales proportionally by calendar date', () => {
+	const pos = trendDatePositions(['2026-09-01', '2026-09-02', '2026-10-01']);
+	assert.equal(pos.length, 3);
+	assert.equal(pos[0], 0);
+	assert.ok(Math.abs(pos[1] - 1 / 30) < 1e-9);
+	assert.equal(pos[2], 1);
+});
+
+test('trendDatePositions handles edge cases without NaN', () => {
+	assert.deepEqual(trendDatePositions([]), []);
+	assert.deepEqual(trendDatePositions(['2026-09-01']), [0]);
+	assert.deepEqual(trendDatePositions(['2026-09-01', '2026-09-01']), [0, 1]);
+	// Unparseable dates fall back to even index spacing.
+	assert.deepEqual(trendDatePositions(['bad', 'mid', 'end']), [0, 0.5, 1]);
 });

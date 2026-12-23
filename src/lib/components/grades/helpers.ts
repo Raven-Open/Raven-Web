@@ -12,6 +12,7 @@ import {
 	type GradeCheck,
 	type HypotheticalAddition,
 	type HypotheticalEdit,
+	type MarkScale,
 	type TargetScoreResult
 } from '../../grades/calcs.ts';
 import { formatDelta, formatPercent, formatPoints } from '../../format.ts';
@@ -63,6 +64,34 @@ export function gradeText(
 export function deltaText(delta: number | null, places = 2): string | null {
 	if (delta === null || !Number.isFinite(delta)) return null;
 	return `${formatDelta(delta, places)}%`;
+}
+
+export interface ImpactDeltaFormat {
+	places: 1 | 2;
+	prefix: string;
+	text: string;
+}
+
+/**
+ * Formats a per-assignment grade-change delta. When Raven's math disagrees with
+ * StudentVUE (`uncertain`), prefixes `≈` and rounds to 1 decimal so the value
+ * clearly reads as an estimate (FIX-PLAN #50).
+ */
+export function formatImpactDelta(impact: number | null, uncertain: boolean): ImpactDeltaFormat | null {
+	if (impact === null || !Number.isFinite(impact)) return null;
+	const places: 1 | 2 = uncertain ? 1 : 2;
+	const delta = formatDelta(impact, places);
+	if (delta === '0') return null;
+	const prefix = uncertain ? '≈' : '';
+	return { places, prefix, text: `${prefix}${delta}%` };
+}
+
+/** Formats a StudentVUE late penalty as `"−10%"`, or `null` when absent/zero. */
+export function formatPenaltyPercent(penaltyPct: number | null | undefined): string | null {
+	if (penaltyPct === null || penaltyPct === undefined || !Number.isFinite(penaltyPct) || penaltyPct === 0) {
+		return null;
+	}
+	return `−${formatPoints(Math.abs(penaltyPct))}%`;
 }
 
 export interface GradePrecisionParts {
@@ -314,12 +343,61 @@ const LETTER_MIN: Record<string, number> = {
 /** The letter choices offered next to the target field. */
 export const TARGET_LETTERS = ['A', 'A-', 'B+', 'B', 'B-', 'C+', 'C'] as const;
 
-/** Reads a target: `"90"`, `"90%"`, `"89.5"`, or a letter (`"A-"` → 90). `null` if unreadable. */
-export function parseTargetInput(raw: string): number | null {
+export interface LetterScaleResolution {
+	cutoffs: Record<string, number>;
+	/** True when StudentVUE didn't supply a mark scale and the standard fallback is assumed. */
+	assumed: boolean;
+}
+
+export interface TargetLetterChip {
+	letter: string;
+	percent: number;
+	/** Display label pairing letter and cutoff percent (e.g. `"A- · 90%"`). */
+	label: string;
+}
+
+/**
+ * Resolves letter-grade lower bounds from a StudentVUE mark scale when available,
+ * falling back to the standard 10-point scale (`assumed: true`).
+ */
+export function resolveLetterScale(markScale?: MarkScale | null): LetterScaleResolution {
+	if (markScale?.ranges?.length) {
+		const max = Number.isFinite(markScale.max) && markScale.max > 0 ? Math.min(markScale.max, 100) : 100;
+		const cutoffs: Record<string, number> = {};
+		for (const range of markScale.ranges) {
+			const key = range.score.trim().toUpperCase().replace(/\s+/g, '');
+			if (!key || !Number.isFinite(range.low_score)) continue;
+			const pct = max === 100 ? range.low_score : Number(((range.low_score / max) * 100).toFixed(2));
+			if (pct > 0 && pct <= 100 && (cutoffs[key] === undefined || pct < cutoffs[key])) {
+				cutoffs[key] = pct;
+			}
+		}
+		if (Object.keys(cutoffs).length > 0) {
+			return { cutoffs, assumed: false };
+		}
+	}
+	return { cutoffs: { ...LETTER_MIN }, assumed: true };
+}
+
+/** Builds the target-grade letter chips showing each letter's cutoff percent (`"A- · 90%"`). */
+export function targetLetterChips(markScale?: MarkScale | null): TargetLetterChip[] {
+	const { cutoffs } = resolveLetterScale(markScale);
+	const chips: TargetLetterChip[] = [];
+	for (const letter of TARGET_LETTERS) {
+		const percent = cutoffs[letter];
+		if (percent === undefined) continue;
+		chips.push({ letter, percent, label: `${letter} · ${formatPercent(percent, 2)}` });
+	}
+	return chips;
+}
+
+/** Reads a target: `"90"`, `"90%"`, `"89.5"`, or a letter (`"A-"` → cutoff from scale). `null` if unreadable. */
+export function parseTargetInput(raw: string, markScale?: MarkScale | null): number | null {
 	const text = raw.trim();
 	if (text === '') return null;
+	const { cutoffs } = resolveLetterScale(markScale);
 	const letter = text.toUpperCase().replace(/\s+/g, '');
-	if (letter in LETTER_MIN && letter !== 'A+') return LETTER_MIN[letter];
+	if (letter in cutoffs && letter !== 'A+') return cutoffs[letter];
 	const m = /^(\d+(?:\.\d+)?)\s*%?$/.exec(text);
 	if (!m) return null;
 	const n = Number(m[1]);
@@ -384,6 +462,15 @@ export function canTryTarget(result: TargetScoreResult | null): boolean {
 
 /** The assignment filter on the Grades tab. */
 export type GradeFilter = 'all' | 'missing' | 'graded' | 'ungraded';
+
+/** Whether a row's inline hypothetical-mode chips (Excused/Missing/Extra credit/Remove/Undo edit) show. */
+export function shouldShowRowToggles(
+	hypoOn: boolean,
+	row: { added: boolean; edited: boolean },
+	isExpanded: boolean
+): boolean {
+	return hypoOn && (row.added || isExpanded || row.edited);
+}
 
 /** "Drops lowest 2" for a category drop rule, or null. */
 export function dropRuleText(dropScores: number): string | null {

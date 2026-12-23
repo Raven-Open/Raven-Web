@@ -42,6 +42,7 @@
 	import FilterMenu from '$lib/components/FilterMenu.svelte';
 	import GradeValue from '$lib/components/GradeValue.svelte';
 	import InfoTip from '$lib/components/InfoTip.svelte';
+	import ShowGradesToggle from '$lib/components/ShowGradesToggle.svelte';
 	import GradesTable from '$lib/components/grades/GradesTable.svelte';
 	import GradeTrend from '$lib/components/grades/GradeTrend.svelte';
 	import { buildGradeTrend } from '$lib/components/grades/trend';
@@ -128,6 +129,11 @@
 	let filter = $state<Filter>('all');
 	let searchQuery = $state('');
 	let categoryFilter = $state('all');
+	let revealAll = $state(false);
+
+	$effect(() => {
+		if (!privacyStore.blurGrades) revealAll = false;
+	});
 
 	/** Assignment matching is an extra on top of grades and classwork; `null` hides all of it. */
 	let matching = $state<AssignmentMatchingResponse | null>(null);
@@ -209,6 +215,7 @@
 		filter = 'all';
 		searchQuery = '';
 		categoryFilter = 'all';
+		revealAll = false;
 		testSignalOverrides = {};
 		const cached = studentVueStore.getCachedDetail(id);
 		data = cached;
@@ -495,7 +502,7 @@
 	function resultSentence(): string {
 		if (!whatIf.changed) return 'Showing your StudentVUE grades.';
 		// With blurring on, screen readers get grades only once revealed (DESIGN.md §9).
-		if (privacyStore.blurGrades) return `${whatIfLabel(whatIf.uncertain)} updated.`;
+		if (privacyStore.blurGrades && !revealAll) return `${whatIfLabel(whatIf.uncertain)} updated.`;
 		const h = whatIf.hypothetical;
 		const pct = hypoOn ? hypoPercent : h.percent;
 		if (pct === null) return 'No what-if grade yet.';
@@ -719,6 +726,78 @@
 	// ---- Desktop top bar grade: shown once the class header scrolls under the top bar ----
 	let heroEl = $state<HTMLElement | null>(null);
 	let heroVisible = $state(true);
+	let headSentinelEl = $state<HTMLElement | null>(null);
+	let headStuck = $state(false);
+	let unstuckHeadHeight = $state(0);
+	let headSpacerH = $state(0);
+
+	$effect(() => {
+		const el = headSentinelEl;
+		if (!el || !data || typeof window === 'undefined') {
+			headStuck = false;
+			headSpacerH = 0;
+			return;
+		}
+		const desktop = window.matchMedia('(min-width: 1024px)');
+		const topbar = Math.round(document.querySelector('.topbar')?.getBoundingClientRect().height || 48);
+		let io: IntersectionObserver | null = null;
+
+		const syncSentinel = () => {
+			if (io) {
+				io.disconnect();
+				io = null;
+			}
+			if (desktop.matches) {
+				headStuck = false;
+				headSpacerH = 0;
+				return;
+			}
+			io = new IntersectionObserver(
+				([entry]) => {
+					headStuck = !entry.isIntersecting && entry.boundingClientRect.top < topbar;
+				},
+				{ rootMargin: `-${topbar}px 0px 0px 0px` }
+			);
+			io.observe(el);
+		};
+
+		syncSentinel();
+		desktop.addEventListener('change', syncSentinel);
+		return () => {
+			desktop.removeEventListener('change', syncSentinel);
+			io?.disconnect();
+		};
+	});
+
+	/** Keep total in-flow height (header + spacer) constant when `.class-head` shrinks on stick,
+	 *  preventing mid-scroll layout jumps and sentinel flicker on short class pages. */
+	$effect(() => {
+		const el = heroEl;
+		const stuck = headStuck;
+		// Track controls that change unstuck height (Reset, Show grades) so the spacer stays exact.
+		void privacyStore.blurGrades;
+		void hypoOn;
+		void whatIf.changed;
+		if (!el || !data || typeof window === 'undefined') {
+			unstuckHeadHeight = 0;
+			headSpacerH = 0;
+			return;
+		}
+		const measure = () => {
+			const h = el.getBoundingClientRect().height;
+			if (!stuck) {
+				if (h > 0) unstuckHeadHeight = h;
+				headSpacerH = 0;
+			} else if (unstuckHeadHeight > 0) {
+				headSpacerH = Math.max(0, Math.round(unstuckHeadHeight - h));
+			}
+		};
+		measure();
+		if (typeof ResizeObserver === 'undefined') return;
+		const ro = new ResizeObserver(measure);
+		ro.observe(el);
+		return () => ro.disconnect();
+	});
 
 	$effect(() => {
 		const el = heroEl;
@@ -781,7 +860,8 @@
 			deltaValue: delta,
 			deltaSign: delta !== null && delta > 0.0005 ? 'up' : delta !== null && delta < -0.0005 ? 'down' : 'flat',
 			hypothetical: hypoChanged,
-			accent: resolveClassColorVar(courseId, data.class_name, privacyStore.classColors)
+			accent: resolveClassColorVar(courseId, data.class_name, privacyStore.classColors),
+			revealed: revealAll
 		};
 	});
 
@@ -1005,7 +1085,14 @@
 		rawDelta === null || Math.abs(rawDelta) < 0.0005 ? 'flat' : rawDelta > 0 ? 'up' : 'down'}
 	{@const headDelta = hypoOn && whatIf.changed && headSign !== 'flat' ? deltaText(rawDelta, 3) : null}
 	<!-- Class header: name, the authoritative StudentVUE grade, and the live what-if change. -->
-	<div bind:this={heroEl} class="class-head" class:hypo-active={whatIf.changed} style:--accent={accent}>
+	<div bind:this={headSentinelEl} class="head-sentinel" aria-hidden="true"></div>
+	<div
+		bind:this={heroEl}
+		class="class-head"
+		class:stuck={headStuck}
+		class:hypo-active={whatIf.changed}
+		style:--accent={accent}
+	>
 		<div class="title-block">
 			<div class="title-line">
 				<span class="title-dot" aria-hidden="true"></span>
@@ -1029,7 +1116,12 @@
 					<span class="type-label-md muted hypo-grade-label">{whatIfLabel(whatIf.uncertain)}</span>
 				{/if}
 				<NumberFlowGroup>
-					<GradeValue value={heroParts.text} ariaLabel="Reveal grade" class="overall-val tabular-nums">
+					<GradeValue
+						value={heroParts.text}
+						ariaLabel="Reveal grade"
+						class="overall-val tabular-nums"
+						revealedOverride={revealAll}
+					>
 						{#if typeof heroTargetPct === 'number' && Number.isFinite(heroTargetPct)}
 							<NumberFlow
 								value={heroTargetPct / 100}
@@ -1052,7 +1144,7 @@
 							class="head-delta tabular-nums {headSign}"
 							transition:fade={{ duration: fadeDuration(180) }}
 						>
-							<GradeValue value={headDelta} ariaLabel="Reveal what-if change">
+							<GradeValue value={headDelta} ariaLabel="Reveal what-if change" revealedOverride={revealAll}>
 								{#if rawDelta !== null && Number.isFinite(rawDelta)}
 									{#key headSign}
 										<NumberFlow
@@ -1075,18 +1167,28 @@
 					{/if}
 				</NumberFlowGroup>
 			</div>
-			{#if canWhatIf && hypoOn && whatIf.changed}
-				<button
-					type="button"
-					class="btn btn-secondary btn-sm hypo-reset"
-					transition:fade={{ duration: fadeDuration(120) }}
-					onclick={resetAll}
-				>
-					Reset
-				</button>
+			{#if privacyStore.blurGrades || (canWhatIf && hypoOn && whatIf.changed)}
+				<div class="head-actions">
+					<ShowGradesToggle bind:revealed={revealAll} size="sm" />
+					{#if canWhatIf && hypoOn && whatIf.changed}
+						<button
+							type="button"
+							class="btn btn-secondary btn-sm hypo-reset"
+							transition:fade={{ duration: fadeDuration(120) }}
+							onclick={resetAll}
+						>
+							Reset
+						</button>
+					{/if}
+				</div>
 			{/if}
 		</div>
 	</div>
+	<div
+		class="head-spacer"
+		aria-hidden="true"
+		style:height={headStuck && headSpacerH > 0 ? `${headSpacerH}px` : undefined}
+	></div>
 
 	<ClassInfoPanel info={classInfo} />
 
@@ -1126,6 +1228,7 @@
 				{hypoSeries}
 				percentageRoundingOn={data.percentage_rounding_on}
 				percentageRoundingPlaces={data.percentage_rounding_places}
+				{revealAll}
 			/>
 		{/if}
 
@@ -1139,6 +1242,7 @@
 			{courseId}
 			{searchQuery}
 			{categoryFilter}
+			{revealAll}
 			testSignals={mergedTestSignals}
 			onVoteTest={handleVoteTest}
 			onClearFilters={() => {
@@ -1248,20 +1352,35 @@
 {/if}
 
 <style>
-	/* Phones and tablets: the title and live grade pin under the top bar, so what-if edits stay
-	   visible without scrolling back up. */
+	.head-sentinel {
+		height: 1px;
+		margin-top: calc(var(--space-md) * -1);
+		margin-bottom: calc(var(--space-md) - 1px);
+		pointer-events: none;
+	}
+
+	/* Phones and tablets: the title and live grade pin under the top bar, shrinking once stuck so
+	   what-if edits stay visible without eating the viewport. */
 	.class-head {
 		position: sticky;
 		top: var(--topbar-h);
 		z-index: 15;
 		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		gap: var(--space-xs);
+		margin: calc(var(--space-md) * -1) calc(var(--space-md) * -1) var(--space-sm);
+		padding: var(--space-compact) var(--space-md);
+		background-color: var(--color-background);
+		border-bottom: 1px solid var(--color-outline-variant);
+	}
+
+	.class-head.stuck {
+		flex-direction: row;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-sm);
-		margin: calc(var(--space-md) * -1) calc(var(--space-md) * -1) var(--space-sm);
 		padding: 10px var(--space-md);
-		background-color: var(--color-background);
-		border-bottom: 1px solid var(--color-outline-variant);
 	}
 
 	.class-head.hypo-active {
@@ -1285,11 +1404,18 @@
 
 	.title-line h1 {
 		min-width: 0;
-		font-size: 17px;
-		line-height: 22px;
+		font-size: 18px;
+		font-weight: 600;
+		line-height: 24px;
+		letter-spacing: -0.1px;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+
+	.class-head.stuck .title-line h1 {
+		font-size: 17px;
+		line-height: 22px;
 	}
 
 	.title-dot {
@@ -1359,26 +1485,65 @@
 
 	.overall-inline :global(.overall-val) {
 		font-family: var(--font-display);
-		font-size: 17px;
+		font-size: 28px;
 		font-weight: 700;
-		line-height: 22px;
-		letter-spacing: -0.2px;
+		line-height: 34px;
+		letter-spacing: -0.015em;
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 	}
 
+	.class-head.stuck .overall-inline :global(.overall-val) {
+		font-size: 17px;
+		line-height: 22px;
+		letter-spacing: -0.2px;
+	}
+
 	.overall-block {
 		display: flex;
-		flex-direction: column;
-		align-items: flex-end;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-xs) var(--space-sm);
+		flex-shrink: 0;
+	}
+
+	.class-head.stuck .overall-block {
+		flex-wrap: nowrap;
+		justify-content: flex-end;
+	}
+
+	.head-actions {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: center;
 		gap: var(--space-xs);
 		flex-shrink: 0;
 	}
 
+	.class-head.stuck .head-actions :global(.reveal-all-btn) {
+		display: none;
+	}
+
+	.class-head.stuck .head-actions:not(:has(.hypo-reset)) {
+		display: none;
+	}
+
+	.head-spacer {
+		height: 0;
+		pointer-events: none;
+	}
+
 	@media (min-width: 640px) {
-		.overall-block {
+		.class-head {
 			flex-direction: row;
-			align-items: center;
+			align-items: baseline;
+			justify-content: space-between;
+			gap: var(--space-sm) var(--space-md);
+		}
+
+		.overall-block {
+			justify-content: flex-end;
 			gap: var(--space-sm);
 		}
 	}
@@ -1411,14 +1576,25 @@
 
 	@media (min-width: 768px) {
 		.overall-inline :global(.overall-val) {
-			font-size: 22px;
-			line-height: 28px;
+			font-size: 36px;
+			line-height: 40px;
+		}
+
+		.class-head.stuck .overall-inline :global(.overall-val) {
+			font-size: 20px;
+			line-height: 26px;
 		}
 	}
 
 	@media (min-width: 1024px) {
+		.head-sentinel,
+		.head-spacer {
+			display: none;
+		}
+
 		.class-head {
 			position: static;
+			flex-direction: row;
 			flex-wrap: wrap;
 			align-items: baseline;
 			gap: var(--space-sm) var(--space-md);
@@ -1433,8 +1609,10 @@
 		}
 
 		.title-line h1 {
-			font-size: 24px;
-			line-height: 32px;
+			font-size: 18px;
+			font-weight: 600;
+			line-height: 24px;
+			letter-spacing: -0.1px;
 			white-space: normal;
 			overflow: visible;
 			overflow-wrap: anywhere;
@@ -1442,14 +1620,14 @@
 		}
 
 		.title-dot {
-			width: 10px;
-			height: 10px;
-			margin-top: 11px;
+			width: 9px;
+			height: 9px;
+			margin-top: 7px;
 		}
 
 		.overall-inline :global(.overall-val) {
-			font-size: 24px;
-			line-height: 32px;
+			font-size: 36px;
+			line-height: 40px;
 		}
 	}
 

@@ -19,7 +19,7 @@
 
 	/** A page with its own sync (it shows its own footer) overrides the shared control. */
 	interface OwnSync {
-		syncedAt: string | null;
+		syncedAt?: string | null;
 		syncing: boolean;
 		onSync: () => void;
 	}
@@ -51,6 +51,8 @@
 	let hideTimer: ReturnType<typeof setTimeout> | null = null;
 
 	const working = $derived(own ? own.syncing : snapshot.syncing);
+	/** Pages that omit `syncedAt` keep the shared StudentVUE/Classroom sync age and tooltip. */
+	const hasOwnTime = $derived(own !== null && own.syncedAt !== undefined);
 
 	function clearTimers() {
 		if (showTimer !== null) clearTimeout(showTimer);
@@ -85,7 +87,7 @@
 					hideTimer = setTimeout(() => {
 						hideTimer = null;
 						spinnerShown = false;
-						announcement = own ? formatUpdated(own.syncedAt, Date.now()) : snapshot.ageText;
+						announcement = hasOwnTime ? formatUpdated(own?.syncedAt, Date.now()) : snapshot.ageText;
 					}, left);
 				}
 			}
@@ -94,12 +96,12 @@
 
 	onDestroy(clearTimers);
 
-	const label = $derived(own ? formatUpdated(own.syncedAt, now) : snapshot.ageText);
+	const label = $derived(hasOwnTime ? formatUpdated(own?.syncedAt, now) : snapshot.ageText);
 	const showSpinner = $derived(spinnerShown || (working && !label));
 	const disabled = $derived(own ? own.syncing : !snapshot.canSync || !onSync);
-	const title = $derived(own ? 'Sync now' : snapshot.tooltip.join('\n'));
+	const title = $derived(hasOwnTime ? 'Sync now' : snapshot.tooltip.join('\n'));
 	const accessibleName = $derived(
-		own
+		hasOwnTime
 			? label
 				? `${showSpinner ? 'Syncing' : 'Sync now'}. ${label}`
 				: showSpinner
