@@ -6,12 +6,15 @@
 		LOTTERY_EXPLANATION,
 		chosenPicks,
 		classMeta,
+		filterPickerOptions,
+		isDefaultFormDirty,
 		lotteryDetail,
 		lotterySummary,
 		menuValues,
 		safeFlexImageUrl
 	} from '$lib/flextime/helpers';
-	import ChoiceFields from './ChoiceFields.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
+	import ClassPicker, { type ClassPickerItem } from './ClassPicker.svelte';
 
 	interface Props {
 		saved: MingaDefault;
@@ -25,9 +28,14 @@
 
 	let { saved, activities, options, placeholder, explain, onSaved }: Props = $props();
 
+	const SLOT_LABELS = ['First choice', 'Backup 1 (optional)', 'Backup 2 (optional)'] as const;
+
 	let open = $state(false);
 	let values = $state(['', '', '']);
 	let enabled = $state(true);
+	let initial = $state({ values: ['', '', ''], enabled: true });
+	let activeSlot = $state<0 | 1 | 2>(0);
+	let query = $state('');
 	let saving = $state(false);
 	let note = $state('');
 	let error = $state<string | null>(null);
@@ -43,10 +51,21 @@
 	const hasDefault = $derived(saved.picks.length > 0);
 	const shownEnabled = $derived(optimistic ?? saved.enabled);
 	const active = $derived(shownEnabled && hasDefault);
+	const isDirty = $derived(open && isDefaultFormDirty(initial, { values, enabled }));
 
 	function findCrowding(value: string) {
 		// The saved copy first: it's newer than the class list after a save.
 		return [...saved.picks, ...activities].find((c) => String(c.activity_id) === value) ?? null;
+	}
+
+	function pickForSlot(index: number): MingaPick | undefined {
+		const id = values[index];
+		return id ? options.find((o) => String(o.activity_id) === id) : undefined;
+	}
+
+	function seats(activityId: number): string {
+		const capacity = activities.find((a) => a.activity_id === activityId)?.capacity;
+		return capacity ? `${capacity} seats` : '';
 	}
 
 	const barCrowding = $derived(primary ? findCrowding(String(primary.activity_id)) : null);
@@ -54,10 +73,32 @@
 	const modalCrowding = $derived(findCrowding(values[0]));
 	const modalLottery = $derived(modalCrowding ? lotteryDetail(modalCrowding) : '');
 
+	/** Exclude classes already selected in the other slots so each class is picked at most once. */
+	const excludedIds = $derived(
+		values.flatMap((v, i) => (i !== activeSlot && v ? [Number(v)] : []))
+	);
+	const pickerItems = $derived<ClassPickerItem[]>(
+		filterPickerOptions(options, query, excludedIds).map((o) => ({
+			key: o.activity_id,
+			activity_id: o.activity_id,
+			name: o.name,
+			teacher: o.teacher,
+			location: o.location,
+			image_url: o.image_url,
+			metaSuffix: seats(o.activity_id),
+			state: values[activeSlot] === String(o.activity_id) ? 'selected' : undefined
+		}))
+	);
+
 	function show() {
-		values = menuValues(saved.picks, 3);
+		const nextValues = menuValues(saved.picks, 3);
 		// Nothing saved yet: start with the switch on.
-		enabled = saved.picks.length === 0 || saved.enabled;
+		const nextEnabled = saved.picks.length === 0 || saved.enabled;
+		values = nextValues;
+		enabled = nextEnabled;
+		initial = { values: [...nextValues], enabled: nextEnabled };
+		activeSlot = 0;
+		query = '';
 		error = null;
 		note = '';
 		open = true;
@@ -65,6 +106,31 @@
 
 	function close() {
 		if (!saving) open = false;
+	}
+
+	function selectSlot(index: 0 | 1 | 2) {
+		if (index > 0 && !values[0]) return;
+		activeSlot = index;
+		query = '';
+	}
+
+	function clearSlot(index: 0 | 1 | 2) {
+		if (index === 0) {
+			// Backups mean nothing without a first choice.
+			values = ['', '', ''];
+			activeSlot = 0;
+		} else {
+			values = values.map((v, i) => (i === index ? '' : v));
+		}
+	}
+
+	function choose(item: ClassPickerItem) {
+		const id = String(item.activity_id);
+		if (activeSlot > 0 && values[activeSlot] === id) {
+			clearSlot(activeSlot);
+			return;
+		}
+		values = values.map((v, i) => (i === activeSlot ? id : v));
 	}
 
 	/** Flips at once, saves in the background and flips back with a note if the save fails. */
@@ -97,7 +163,10 @@
 		try {
 			const value = await saveMingaDefault({ enabled, picks });
 			onSaved(value);
-			note = value.enabled ? 'Default saved.' : 'Saved. Automatic sign-up is off.';
+			note = '';
+			uiStore.showToast({
+				message: value.enabled ? 'Default saved.' : 'Default saved. Auto-signup is off.'
+			});
 			open = false;
 		} catch (err) {
 			error = await explain(err, 'Could not save your default. Try again.');
@@ -164,24 +233,68 @@
 				No default yet
 			{/if}
 		</span>
-		<button type="button" class="btn btn-primary btn-sm" aria-haspopup="dialog" onclick={show}>
+		<button type="button" class="btn btn-secondary btn-sm" aria-haspopup="dialog" onclick={show}>
 			{primary ? 'Edit' : 'Set default'}
 		</button>
 	</div>
 </section>
 
 {#if open}
-	<Modal title="Default class" width="narrow" onClose={close}>
+	<Modal title="Default class" width="narrow" dismissible={!saving} dirty={isDirty} onClose={close}>
 		<form id="default-form" class="stack" onsubmit={submit}>
 			<p class="type-body-sm muted intro">Raven signs you up for this whenever registration opens.</p>
-			<ChoiceFields
-				idPrefix="default"
-				labels={['First choice', 'Backup 1 (optional)', 'Backup 2 (optional)']}
-				bind:values
-				{options}
-				{placeholder}
-				warning={modalLottery}
-			/>
+
+			<div class="slots" role="group" aria-label="Default class choices">
+				{#each SLOT_LABELS as slotLabel, i (slotLabel)}
+					{@const idx = i as 0 | 1 | 2}
+					{@const chosen = pickForSlot(idx)}
+					{@const locked = idx > 0 && !values[0]}
+					<div class={['slot-row', activeSlot === idx && 'active']}>
+						<button
+							type="button"
+							class="slot-btn"
+							aria-pressed={activeSlot === idx}
+							disabled={locked}
+							onclick={() => selectSlot(idx)}
+						>
+							<span class="type-label-md muted">{slotLabel}</span>
+							<span class={['type-body-sm', chosen ? 'slot-name' : 'muted']}>
+								{chosen ? chosen.name : idx === 0 ? 'Choose a class' : 'No backup'}
+							</span>
+						</button>
+						{#if chosen}
+							<button
+								type="button"
+								class="btn btn-ghost btn-sm slot-clear"
+								aria-label={`Clear ${slotLabel}`}
+								onclick={() => clearSlot(idx)}
+							>
+								Clear
+							</button>
+						{/if}
+					</div>
+				{/each}
+			</div>
+
+			{#if modalLottery}
+				<p id="default-warning" class="warning-box tabular-nums" role="status">{modalLottery}</p>
+			{/if}
+
+			<fieldset aria-labelledby="default-picker-legend">
+				<span id="default-picker-legend" class="field-label picker-legend">
+					{SLOT_LABELS[activeSlot]}
+				</span>
+				{#if options.length === 0}
+					<p class="type-body-sm muted intro">{placeholder}</p>
+				{:else}
+					<ClassPicker
+						items={pickerItems}
+						bind:query
+						maxHeight="220px"
+						onSelect={choose}
+					/>
+				{/if}
+			</fieldset>
 
 			<div class="auto-row">
 				<label for="default-auto" class="field-label">Sign me up automatically</label>
@@ -262,6 +375,17 @@
 		color: var(--color-warn);
 	}
 
+	.warning-box {
+		margin: 0;
+		padding: var(--space-sm) var(--space-compact);
+		border: 1px solid var(--color-warn);
+		border-radius: var(--radius-md);
+		background-color: var(--color-warn-bg);
+		color: var(--color-warn);
+		font-size: 13px;
+		line-height: 18px;
+	}
+
 	.lottery-line {
 		display: inline-flex;
 		align-items: center;
@@ -311,12 +435,87 @@
 		margin: 0;
 	}
 
+	.slots {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-xs);
+	}
+
+	.slot-row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-xs);
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-md);
+		background-color: var(--color-card);
+		padding-right: var(--space-xs);
+		min-width: 0;
+	}
+
+	.slot-row.active {
+		border-color: var(--color-primary);
+		background-color: var(--color-surface-container);
+	}
+
+	.slot-btn {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2px;
+		min-width: 0;
+		min-height: 44px;
+		padding: var(--space-sm) var(--space-compact);
+		border: none;
+		border-radius: var(--radius-md);
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+		overflow-wrap: anywhere;
+	}
+
+	.slot-btn:disabled {
+		opacity: 0.55;
+		cursor: not-allowed;
+	}
+
+	.slot-name {
+		color: var(--color-on-surface);
+		font-weight: 500;
+	}
+
+	.slot-clear {
+		flex-shrink: 0;
+	}
+
+	@media (pointer: coarse) {
+		.slot-clear {
+			min-height: 44px;
+		}
+	}
+
+	fieldset {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-sm);
+		margin: 0;
+		padding: 0;
+		border: none;
+		min-width: 0;
+	}
+
+	.picker-legend {
+		margin-bottom: var(--space-xs);
+	}
+
 	.auto-row {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-md);
-		padding: 12px var(--space-md);
+		padding: var(--space-compact) var(--space-md);
 		border: 1px solid var(--color-outline-variant);
 		border-radius: var(--radius-md);
 	}

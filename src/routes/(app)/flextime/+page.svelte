@@ -12,6 +12,7 @@
 		type MingaActivity,
 		type MingaDefault,
 		type MingaPeriod,
+		type MingaPeriodClass,
 		type MingaPreregistration,
 		type MingaStatus
 	} from '$lib/api/minga';
@@ -24,12 +25,13 @@
 	import Preregistrations from '$lib/components/flextime/Preregistrations.svelte';
 	import { readFlexCache, writeFlexCache } from '$lib/flextime/cache';
 	import {
+		applyPendingRegistration,
 		classOptions,
 		emailBreakSegments,
 		filterPeriods,
 		type PeriodFilter
 	} from '$lib/flextime/helpers';
-	import { splitOpenFirst } from '$lib/flextime/urgency';
+	import { needsRegistration, splitOpenFirst } from '$lib/flextime/urgency';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -112,6 +114,10 @@
 	let handledPick = $state<string | null>(null);
 	/** That period as last loaded. */
 	const picked = $derived(periods?.find((p) => p.period_id === picking?.period_id) ?? picking);
+	/** Periods whose sign-up just succeeded and is waiting on the schedule refetch. */
+	let pendingPeriodIds = $state<Record<number, true>>({});
+	/** Actionable note for `?pick=` issues, shown inline above the list rather than as a toast. */
+	let pickNote = $state<string | null>(null);
 	let registeredNote = $state('');
 
 	const shownPeriods = $derived(filterPeriods(periods ?? [], filter));
@@ -138,6 +144,7 @@
 	});
 	const split = $derived(phone ? splitOpenFirst(shownPeriods) : { openNow: [], rest: shownPeriods });
 	const enrolled = $derived(periods ? filterPeriods(periods, 'enrolled').length : null);
+	const hasOpenUnregistered = $derived(periods ? periods.some(needsRegistration) : false);
 
 	const options = $derived(
 		classOptions(activities ?? [], defaultSignup?.picks ?? [], ...(preregs ?? []).map((p) => p.picks))
@@ -215,7 +222,8 @@
 			const ok = await loadActivities();
 			if (ok) {
 				saveCache();
-				activitiesNote = 'Available classes updated.';
+				activitiesNote = '';
+				uiStore.showToast({ message: 'Available classes updated.' });
 			} else {
 				activitiesNote = 'Could not update available classes.';
 			}
@@ -283,34 +291,32 @@
 
 	$effect(() => {
 		if (!pickDate || pickDate === handledPick) return;
+		if (!status) return;
 		if (!isValidIsoDate(pickDate)) {
 			handledPick = pickDate;
 			clearPickParam();
-			uiStore.showToast({ message: "Couldn't find that FlexTime day." });
+			// The note shows only in the connected view; the sign-in card is already on screen otherwise.
+			if (status.connected && !status.needs_relogin) pickNote = "Couldn't find that FlexTime day.";
 			return;
 		}
-		if (!status) return;
 		if (!status.connected || status.needs_relogin) {
 			if (syncing) return;
 			handledPick = pickDate;
 			clearPickParam();
-			uiStore.showToast({
-				message: status.needs_relogin
-					? 'Reconnect Minga to pick a FlexTime class.'
-					: 'Connect Minga to pick a FlexTime class.'
-			});
+			// Sign-in card is already on screen; no redundant toast.
 			return;
 		}
 		if (!periods) return;
 		const matched = periods.find((p) => p.date === pickDate || p.date?.startsWith(pickDate));
 		if (matched) {
+			pickNote = null;
 			picking = matched;
 			handledPick = pickDate;
 			clearPickParam();
 		} else if (liveLoaded && !syncing) {
 			handledPick = pickDate;
 			clearPickParam();
-			uiStore.showToast({ message: 'No open FlexTime period for that day.' });
+			pickNote = 'No open FlexTime period for that day.';
 		}
 	});
 
@@ -333,17 +339,31 @@
 		return () => (uiStore.pageFooter = null);
 	});
 
-	function registered() {
-		registeredNote = `Registered for ${picking?.title ?? 'that period'}.`;
+	function registered(chosen: MingaPeriodClass) {
+		const periodId = picking?.period_id;
 		picking = null;
+		if (periodId !== undefined && periods) {
+			periods = applyPendingRegistration(periods, periodId, chosen);
+			pendingPeriodIds = { ...pendingPeriodIds, [periodId]: true };
+		}
+		registeredNote = '';
+		uiStore.showToast({ message: `Signed up for ${chosen.name}.` });
 		toastedThisLoad = false;
-		void loadPeriods().then(saveCache);
+		void loadPeriods().then(() => {
+			if (periodId !== undefined && !periodsError) {
+				const { [periodId]: _done, ...rest } = pendingPeriodIds;
+				pendingPeriodIds = rest;
+			}
+			saveCache();
+		});
 	}
 
 	function forget() {
 		defaultSignup = preregs = activities = periods = null;
 		syncedAt = null;
 		picking = null;
+		pendingPeriodIds = {};
+		pickNote = null;
 	}
 
 	function connected() {
@@ -390,8 +410,29 @@
 				/>
 			</div>
 		{:else}
+			{#if pickNote}
+				<div class="pick-note" role="status">
+					<span class="type-body-sm">{pickNote}</span>
+					<button
+						type="button"
+						class="pick-note-close"
+						aria-label="Dismiss message"
+						onclick={() => (pickNote = null)}
+					>
+						<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+							<path d="M6 6l12 12M18 6 6 18" />
+						</svg>
+					</button>
+				</div>
+			{/if}
+
 			{#if split.openNow.length > 0}
-				<Periods periods={split.openNow} idPrefix="open-day" onOpen={(p) => (picking = p)} />
+				<Periods
+					periods={split.openNow}
+					pendingIds={pendingPeriodIds}
+					idPrefix="open-day"
+					onOpen={(p) => (picking = p)}
+				/>
 			{/if}
 
 			<section class="card summary" aria-label="Period summary">
@@ -400,7 +441,7 @@
 					<span class="type-body-sm muted">Registered</span>
 				</p>
 				<p>
-					<span class="type-headline tabular-nums unregistered">
+					<span class={['type-headline', 'tabular-nums', hasOpenUnregistered && 'unregistered']}>
 						{periods && enrolled !== null ? periods.length - enrolled : '–'}
 					</span>
 					<span class="type-body-sm muted">Not registered</span>
@@ -479,7 +520,7 @@
 					{filter === 'enrolled' ? 'Not registered for any period yet.' : 'Registered for every period.'}
 				</p>
 			{:else if split.rest.length > 0}
-				<Periods periods={split.rest} onOpen={(p) => (picking = p)} />
+				<Periods periods={split.rest} pendingIds={pendingPeriodIds} onOpen={(p) => (picking = p)} />
 			{/if}
 			<p class="sr-only" role="status">{registeredNote}</p>
 
@@ -488,6 +529,7 @@
 				loadError={preregs ? null : preregsError}
 				onRetry={() => void loadPreregs()}
 				activities={activities ?? []}
+				periods={periods ?? []}
 				{options}
 				{placeholder}
 				{explain}
@@ -594,6 +636,40 @@
 
 	.summary p + p {
 		border-left: 1px solid var(--color-outline-variant);
+	}
+
+	.pick-note {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-sm);
+		padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-md);
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-md);
+		background-color: var(--color-surface-container-low);
+		color: var(--color-on-surface);
+	}
+
+	.pick-note-close {
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 44px;
+		min-height: 44px;
+		margin: -4px -4px -4px 0;
+		border: none;
+		border-radius: var(--radius-md);
+		background: transparent;
+		color: var(--color-on-surface-variant);
+		cursor: pointer;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.pick-note-close:hover {
+			background-color: var(--color-surface-container-high);
+			color: var(--color-on-surface);
+		}
 	}
 
 	.unregistered {

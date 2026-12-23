@@ -10,6 +10,7 @@
 		markRealGradesSeen,
 		shouldShowPushPrompt
 	} from '$lib/push/prompt';
+	import { notificationsOffHint } from '$lib/push/offHint';
 	import { enablePush, loadPush, removePush, type PushState } from '$lib/push/subscription';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { studentVueStore } from '$lib/stores/studentvue.svelte';
@@ -22,12 +23,18 @@
 		context?: string;
 		/** Reports the live device push state whenever it loads or changes. */
 		onStateChange?: (state: PushState | null) => void;
+		/**
+		 * `variant="setting"`: which alerts the student's connections can send, for the hint while
+		 * off. `null` while that isn't known yet, so the hint isn't written twice.
+		 */
+		alerts?: { grades: boolean; flextime: boolean } | null;
 	}
 
 	let {
 		variant,
 		context = 'Turn on notifications so Raven can tell you when a sign-up fails.',
-		onStateChange
+		onStateChange,
+		alerts = null
 	}: Props = $props();
 
 	let push = $state<PushState | null>(null);
@@ -206,9 +213,10 @@
 {#if variant === 'setting' && push && push !== 'hidden'}
 	<section class="card control" aria-labelledby="notify-h">
 		<div class="text">
-			<h2 id="notify-h" class="type-subtitle">Notifications</h2>
+			<h3 id="notify-h" class="type-subtitle">Notifications</h3>
 			<p class="field-hint" role="status">
-				{help[push] ?? (push === 'on' ? 'On for this device' : 'Off. Turn them on to hear when a FlexTime sign-up fails.')}
+				{help[push] ??
+					(push === 'on' ? 'On for this device' : alerts ? notificationsOffHint(alerts) : '')}
 			</p>
 		</div>
 		<!-- One button for both ways, so keyboard focus stays on it when the state flips. -->
@@ -280,7 +288,7 @@
 		min-width: 200px;
 	}
 
-	h2,
+	h3,
 	p {
 		margin: 0;
 	}

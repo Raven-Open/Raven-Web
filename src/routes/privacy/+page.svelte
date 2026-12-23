@@ -141,7 +141,7 @@
 						Your Raven account password is never stored in plain text, and your backup codes are stored as one-way hashes.
 					</p>
 					<p class="type-body">
-						Your browser caches Classroom work so pages open quickly. If you check Keep me logged in, it also keeps a copy of your grades and class list on this device for up to 7 days; otherwise they stay only until you close the tab. Logging out or switching accounts clears them.
+						Your browser caches Classroom work so pages open quickly. If you check Keep me logged in, it also keeps a copy of your grades, class list, attendance, FlexTime schedule and ID card on this device for up to 7 days; otherwise they stay only until you close the tab. Logging out or switching accounts clears them.
 					</p>
 				</section>
 

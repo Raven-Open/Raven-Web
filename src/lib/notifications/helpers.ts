@@ -428,3 +428,79 @@ export function formatStatusNotificationLine(
 	}
 	return null;
 }
+
+/**
+ * Resolves the link target for a `grade_change` notification:
+ * 1. Direct `course_id` → `/classes/<course_id>`
+ * 2. Matching `course_gu` against StudentVUE `external_id` (preferring `source === 'sv'`)
+ * 3. Fallback → `/classes` (never a dead row)
+ */
+export function resolveGradeNotificationHref(
+	item: { course_id?: string | null; course_gu?: string | null },
+	courses: readonly { id: string; external_id: string; source?: string }[] = []
+): string {
+	const courseId = item.course_id?.trim();
+	if (courseId) return `/classes/${encodeURIComponent(courseId)}`;
+	const courseGu = item.course_gu?.trim();
+	if (courseGu) {
+		const svMatch = courses.find((c) => c.source === 'sv' && c.external_id === courseGu);
+		const match = svMatch ?? courses.find((c) => c.external_id === courseGu);
+		if (match?.id) return `/classes/${encodeURIComponent(match.id)}`;
+	}
+	return '/classes';
+}
+
+/**
+ * Merges restored notifications back into the current list (deduping by `id`),
+ * keeping items with valid timestamps newest-first and preserving order otherwise.
+ */
+export function mergeNotificationsNewestFirst<T extends { id: string; created_at: string | null }>(
+	current: readonly T[],
+	restored: readonly T[]
+): T[] {
+	const seen = new Set(current.map((item) => item.id));
+	const merged = [...current];
+	for (const item of restored) {
+		if (seen.has(item.id)) continue;
+		seen.add(item.id);
+		const targetTime = parseTimestamp(item.created_at);
+		if (targetTime !== null) {
+			const insertAt = merged.findIndex((existing) => {
+				const t = parseTimestamp(existing.created_at);
+				return t === null || t < targetTime;
+			});
+			merged.splice(insertAt === -1 ? merged.length : insertAt, 0, item);
+		} else {
+			merged.push(item);
+		}
+	}
+	return merged;
+}
+
+/**
+ * Computes the remaining items, unread count, and error message after a clear-all attempt.
+ * Only items whose delete failed are restored.
+ */
+export function resolveClearAllOutcome<T extends { id: string; created_at: string | null; unread: boolean }>(
+	currentItems: readonly T[],
+	attemptedItems: readonly T[],
+	failedIds: ReadonlySet<string>
+): { items: T[]; unreadCount: number; error: string | null } {
+	if (failedIds.size === 0) {
+		return {
+			items: [...currentItems],
+			unreadCount: currentItems.filter((i) => i.unread).length,
+			error: null
+		};
+	}
+	const restored = attemptedItems.filter((item) => failedIds.has(item.id));
+	const items = mergeNotificationsNewestFirst(currentItems, restored);
+	return {
+		items,
+		unreadCount: items.filter((i) => i.unread).length,
+		error:
+			failedIds.size === attemptedItems.length
+				? "Couldn't clear notifications. Try again."
+				: `Couldn't clear ${failedIds.size} ${failedIds.size === 1 ? 'notification' : 'notifications'}.`
+	};
+}

@@ -7,6 +7,7 @@ import {
 } from '$lib/api/auth';
 import { isAccountSwitch, isUnauthorizedError } from '$lib/auth/guard';
 import { clearLastUser, readLastUser, writeLastUser } from '$lib/auth/lastUser';
+import { clearAllAttendanceCaches } from '$lib/attendance/cache';
 import { clearAllCollapsedSections } from '$lib/due/collapsed';
 import { clearAllFlexCaches } from '$lib/flextime/cache';
 import { clearAllRestoreState } from '$lib/navigation/restore';
@@ -131,6 +132,7 @@ class AuthStore {
 		ignoredDueStore.reset();
 		clearAllProfileCaches();
 		clearAllFlexCaches();
+		clearAllAttendanceCaches();
 		clearAllCollapsedSections();
 		clearRealGradesSeen();
 		void applyAppBadge(0);

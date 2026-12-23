@@ -1,5 +1,6 @@
-export type ThemeMode = 'light' | 'dark';
-export type ThemePreference = 'system' | ThemeMode;
+import { nextThemePreference, type ThemeMode, type ThemePreference } from './themeCycle';
+
+export type { ThemeMode, ThemePreference };
 
 const STORAGE_KEY = 'raven-theme';
 const THEME_COLOR_LIGHT = '#FDF8F8';
@@ -90,9 +91,14 @@ class ThemeStore {
 		}
 	}
 
-	/** Flips between light and dark, overriding the system default once toggled. */
-	toggle(): void {
-		this.setTheme(this.resolved === 'dark' ? 'light' : 'dark');
+	/** Whether System currently looks dark. */
+	get systemIsDark(): boolean {
+		return this.systemDark;
+	}
+
+	/** Header toggle: System → opposite of the system look → the system look → System, so every choice is reachable. */
+	cycle(): void {
+		this.setTheme(nextThemePreference(this.preference, this.systemDark));
 	}
 }
 

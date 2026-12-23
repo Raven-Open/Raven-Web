@@ -256,6 +256,103 @@ export function groupAttendanceByDay<T extends AttendanceRecordLike>(
 	return groups;
 }
 
+export interface AttendanceMarkLabel {
+	/** Human-readable mark shown inside the pill (or StudentVUE's description verbatim). */
+	label: string;
+	/** Raw StudentVUE abbreviation code for `title` when `label` expanded it; otherwise `undefined`. */
+	title: string | undefined;
+}
+
+/** One StudentVUE legend entry: the portal's own word for an icon code. */
+export interface AttendanceLegendItem {
+	code: string;
+	label: string;
+}
+
+/**
+ * Raven's wording for the icon codes Synergy documents, used only when StudentVUE's legend
+ * has no word for a code. Anything else shows as sent. Keys are lower case.
+ */
+const SYNERGY_CODE_LABELS: Record<string, string> = {
+	unv: 'Unverified',
+	unx: 'Unexcused',
+	une: 'Unexcused',
+	tdy: 'Excused tardy',
+	tar: 'Unexcused tardy',
+	exc: 'Excused',
+	act: 'School activity',
+	hol: 'Not scheduled',
+	ne: 'Non-enrollment',
+	emg: 'Emergency, approved',
+	emx: 'Emergency, unapproved',
+	sup: 'Supplemental'
+};
+
+/** StudentVUE's word for `code` from the response's legend; `undefined` when it has none. */
+export function legendLabelFor(
+	code: string,
+	legend: readonly AttendanceLegendItem[] | null | undefined
+): string | undefined {
+	const key = code.trim().toLowerCase();
+	if (!key || !Array.isArray(legend)) return undefined;
+	for (const item of legend) {
+		if (typeof item?.code !== 'string' || typeof item.label !== 'string') continue;
+		if (item.code.trim().toLowerCase() !== key) continue;
+		const label = item.label.trim();
+		if (label) return label;
+	}
+	return undefined;
+}
+
+/**
+ * Formats a StudentVUE attendance code for display:
+ * - StudentVUE's own legend word for the code comes first, with the raw code kept in `title`.
+ * - Without one, a documented Synergy code gets Raven's wording, also with the code in `title`.
+ * - Anything else shows as sent, with no redundant `title`.
+ * - StudentVUE's `reason` description is always shown separately as-is when sent.
+ */
+export function formatAttendanceMarkLabel(
+	code: string,
+	reason?: string | null,
+	legend?: readonly AttendanceLegendItem[] | null
+): AttendanceMarkLabel {
+	const raw = code.trim();
+	if (!raw) {
+		const r = (reason ?? '').trim();
+		return { label: r || 'Other', title: undefined };
+	}
+	const word = legendLabelFor(raw, legend) ?? SYNERGY_CODE_LABELS[raw.toLowerCase()];
+	if (word && word !== raw) return { label: word, title: raw };
+	return { label: raw, title: undefined };
+}
+
+/**
+ * Summarizes a collapsed attendance day row with its mark(s) and scope
+ * (e.g. `"Absent · all periods"`, `"Tardy · 2 periods"`).
+ */
+export function summarizeAttendanceDay(
+	day: Pick<AttendanceDayGroup, 'codeCounts' | 'hasAllPeriods' | 'periodCount'>,
+	legend?: readonly AttendanceLegendItem[] | null
+): string {
+	const scope = day.hasAllPeriods
+		? 'all periods'
+		: `${day.periodCount} ${day.periodCount === 1 ? 'period' : 'periods'}`;
+	if (day.codeCounts.length === 0) {
+		return day.hasAllPeriods ? 'All periods' : scope;
+	}
+	if (day.codeCounts.length === 1) {
+		const mark = formatAttendanceMarkLabel(day.codeCounts[0].code, null, legend).label;
+		return `${mark} · ${scope}`;
+	}
+	const marks = day.codeCounts
+		.map((c) => {
+			const mark = formatAttendanceMarkLabel(c.code, null, legend).label;
+			return c.count > 1 ? `${mark} (${c.count})` : mark;
+		})
+		.join(', ');
+	return `${marks} · ${scope}`;
+}
+
 /**
  * Classifies tardy records into excused vs unexcused counts.
  * Recognizes Synergy codes (`TDY`/`TE` excused, `TAR`/`TU` unexcused) and reason text.

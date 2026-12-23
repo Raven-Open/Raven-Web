@@ -2,11 +2,14 @@
 	import { onMount } from 'svelte';
 	import { getMingaStatus, type MingaStatus } from '$lib/api/minga';
 	import SettingsStatus from '$lib/components/SettingsStatus.svelte';
+	import { mingaState } from '$lib/settings/connections';
+
+	/** Reports the status once it's known (`null` when it couldn't be fetched), for the page's notifications hint. */
+	let { onStatus }: { onStatus?: (status: MingaStatus | null) => void } = $props();
 
 	let status = $state<MingaStatus | null>(null);
 	let checked = $state(false);
-	/** Connected, but the worker no longer holds the login (refused, restart, or a quiet 15 days). */
-	const paused = $derived(status?.connected === true && (status.needs_relogin || status.inactive_off));
+	const conn = $derived(mingaState(status));
 
 	// A failed check just leaves the card neutral.
 	onMount(async () => {
@@ -16,26 +19,18 @@
 			status = null;
 		} finally {
 			checked = true;
+			onStatus?.(status);
 		}
 	});
 </script>
 
 <section class="card row" aria-labelledby="minga-h">
 	<div class="row-text">
-		<h2 id="minga-h" class="type-subtitle">Minga FlexTime</h2>
-		<SettingsStatus warn={paused}>
-			{#if !checked}
-				Checking…
-			{:else if paused}
-				Sync paused
-			{:else if status?.connected}
-				Connected
-			{:else if status}
-				Not connected
-			{:else}
-				Couldn't check the connection
-			{/if}
-		</SettingsStatus>
+		<h3 id="minga-h" class="type-subtitle">Minga FlexTime</h3>
+		<SettingsStatus warn={checked && conn.warn}>{checked ? conn.label : 'Checking…'}</SettingsStatus>
+		{#if status?.connected && status.email}
+			<p class="field-hint account">{status.email}</p>
+		{/if}
 	</div>
 	{#if status?.connected}
 		<a href="/settings/minga" class="btn btn-secondary btn-sm">
@@ -62,5 +57,9 @@
 		gap: 2px;
 		min-width: 0;
 		overflow-wrap: anywhere;
+	}
+
+	.account {
+		margin: 0;
 	}
 </style>

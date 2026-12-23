@@ -10,10 +10,12 @@
 	import {
 		formatGradeChangeLine,
 		formatStatusNotificationLine,
+		resolveGradeNotificationHref,
 		type NotificationTone
 	} from '$lib/notifications/helpers';
 	import { notificationsStore } from '$lib/stores/notifications.svelte';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
+	import { studentVueStore } from '$lib/stores/studentvue.svelte';
 	import { resolveClassColorVar } from '$lib/styles/classColors';
 
 	function statusDotColor(tone: NotificationTone): string {
@@ -110,6 +112,15 @@
 		await dismissPromise;
 	}
 
+	async function clearAll() {
+		const visibleIds = items.map((i) => i.id);
+		if (visibleIds.length === 0) return;
+		const clearPromise = notificationsStore.clearAll(visibleIds);
+		await tick();
+		popoverEl?.focus();
+		await clearPromise;
+	}
+
 	function onWindowClick(event: MouseEvent) {
 		if (open && rootEl && !event.composedPath().includes(rootEl)) {
 			close(false);
@@ -158,9 +169,14 @@
 	</button>
 
 	{#if open}
-		<div bind:this={popoverEl} class="popover" role="dialog" aria-label="Notifications">
+		<div bind:this={popoverEl} class="popover" role="dialog" aria-label="Notifications" tabindex="-1">
 			<header class="popover-head">
 				<h2 class="popover-title">Notifications</h2>
+				{#if items.length > 0}
+					<button type="button" class="clear-all-btn" onclick={() => void clearAll()}>
+						Clear all
+					</button>
+				{/if}
 			</header>
 
 			{#if notificationsStore.error}
@@ -188,19 +204,15 @@
 									item.class_name,
 									privacyStore.classColors
 								)}
-								{@const href = item.course_id
-									? `/classes/${encodeURIComponent(item.course_id)}`
-									: null}
-								{#if href}
-									<a
-										class="notif-link"
-										{href}
-										data-sveltekit-preload-data="hover"
-										onclick={() => close(false)}
-									>
-										<span class="sr-only">Open {item.class_name}: {line.title}</span>
-									</a>
-								{/if}
+								{@const href = resolveGradeNotificationHref(item, studentVueStore.courses)}
+								<a
+									class="notif-link"
+									{href}
+									data-sveltekit-preload-data="hover"
+									onclick={() => close(false)}
+								>
+									<span class="sr-only">Open {item.class_name}: {line.title}</span>
+								</a>
 								<span class="class-dot" style:background-color={dotColor} aria-hidden="true"></span>
 								<span class="item-body">
 									<span class="item-top">
@@ -412,6 +424,47 @@
 		font-weight: 600;
 		line-height: 1.25;
 		color: var(--color-on-surface);
+	}
+
+	.clear-all-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 28px;
+		padding: 0 var(--space-sm);
+		border: none;
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--color-on-surface-variant);
+		font-family: var(--font-sans);
+		font-size: 13px;
+		font-weight: 500;
+		cursor: pointer;
+		white-space: nowrap;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	.clear-all-btn:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: 2px;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.clear-all-btn:hover {
+			color: var(--color-on-surface);
+			background-color: var(--color-surface-container-high);
+		}
+	}
+
+	@media (pointer: coarse) {
+		.clear-all-btn {
+			min-height: 44px;
+			margin-block: -8px;
+		}
+	}
+
+	.popover:focus {
+		outline: none;
 	}
 
 	.popover-error {

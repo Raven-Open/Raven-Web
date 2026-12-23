@@ -1,5 +1,13 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick } from 'svelte';
+	import {
+		EMPTY_TYPE_AHEAD,
+		findTypeAheadMatch,
+		isBufferActive,
+		isTypeAheadKey,
+		nextTypeAheadBuffer,
+		type TypeAheadState
+	} from '$lib/select/typeAhead';
 
 	export interface SelectOption {
 		value: string;
@@ -51,6 +59,7 @@
 	let closing = $state(false);
 	let closeTimer: ReturnType<typeof setTimeout> | undefined;
 	let activeIndex = $state(-1);
+	let typeAhead: TypeAheadState = EMPTY_TYPE_AHEAD;
 	let triggerEl = $state<HTMLButtonElement | null>(null);
 	let listEl = $state<HTMLDivElement | null>(null);
 	let menuStyle = $state('');
@@ -80,6 +89,7 @@
 
 	onDestroy(() => {
 		clearTimeout(closeTimer);
+		clearTimeout(typeAheadTimer);
 	});
 
 	function positionMenu() {
@@ -127,6 +137,7 @@
 	function closeMenu(returnFocus = false) {
 		if (!open && (!mounted || closing)) return;
 		open = false;
+		typeAhead = EMPTY_TYPE_AHEAD;
 		clearTimeout(closeTimer);
 		const reduced =
 			typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -148,8 +159,27 @@
 		else void openMenu(event.detail === 0);
 	}
 
+	// Closed type-ahead shows each match at once but reports only the settled one, so a few
+	// letters don't each start a fetch.
+	const TYPE_AHEAD_CHANGE_MS = 500;
+	let typeAheadTimer: ReturnType<typeof setTimeout> | undefined;
+	let typeAheadFrom: string | null = null;
+
+	function cancelTypeAheadChange() {
+		clearTimeout(typeAheadTimer);
+		typeAheadTimer = undefined;
+		typeAheadFrom = null;
+	}
+
+	function reportTypeAheadChange() {
+		const from = typeAheadFrom;
+		cancelTypeAheadChange();
+		if (value !== from) onchange?.(value);
+	}
+
 	function pick(option: SelectOption) {
 		if (option.disabled) return;
+		cancelTypeAheadChange();
 		const changed = value !== option.value;
 		value = option.value;
 		if (changed) onchange?.(option.value);
@@ -199,16 +229,20 @@
 
 	function onTriggerKeydown(event: KeyboardEvent) {
 		if (disabled) return;
+		const now = Date.now();
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 			event.preventDefault();
+			typeAhead = EMPTY_TYPE_AHEAD;
 			if (!open) void openMenu(true);
 			else moveActive(event.key === 'ArrowDown' ? 1 : -1);
 		} else if (event.key === 'Home' && open) {
 			event.preventDefault();
+			typeAhead = EMPTY_TYPE_AHEAD;
 			activeIndex = allOptions.findIndex((o) => !o.disabled);
 			scrollActiveIntoView();
 		} else if (event.key === 'End' && open) {
 			event.preventDefault();
+			typeAhead = EMPTY_TYPE_AHEAD;
 			for (let i = allOptions.length - 1; i >= 0; i--) {
 				if (!allOptions[i].disabled) {
 					activeIndex = i;
@@ -216,7 +250,28 @@
 					break;
 				}
 			}
+		} else if (isTypeAheadKey(event, isBufferActive(typeAhead, now))) {
+			if (event.key === ' ') event.preventDefault();
+			typeAhead = nextTypeAheadBuffer(typeAhead, event.key, now);
+			const currentIdx = open
+				? activeIndex
+				: allOptions.findIndex((o) => o.value === value && !o.disabled);
+			const matchIdx = findTypeAheadMatch(allOptions, typeAhead.buffer, currentIdx);
+			if (matchIdx >= 0) {
+				event.preventDefault();
+				const matched = allOptions[matchIdx];
+				if (open) {
+					activeIndex = matchIdx;
+					scrollActiveIntoView();
+				} else if (value !== matched.value) {
+					typeAheadFrom ??= value;
+					value = matched.value;
+					clearTimeout(typeAheadTimer);
+					typeAheadTimer = setTimeout(reportTypeAheadChange, TYPE_AHEAD_CHANGE_MS);
+				}
+			}
 		} else if (event.key === 'Enter' || event.key === ' ') {
+			typeAhead = EMPTY_TYPE_AHEAD;
 			if (open && activeIndex >= 0 && allOptions[activeIndex]) {
 				event.preventDefault();
 				pick(allOptions[activeIndex]);

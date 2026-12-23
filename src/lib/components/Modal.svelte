@@ -11,9 +11,23 @@
 		/** Receives the animated close, so footer buttons play the exit animation too. */
 		footer?: Snippet<[() => void]>;
 		width?: 'narrow' | 'wide';
+		/** When false, clicking the backdrop won't close the modal (Escape and Cancel still do). Defaults to true. */
+		dismissible?: boolean;
+		/** When true, clicking the backdrop won't close the modal so unsaved edits aren't lost. Defaults to false. */
+		dirty?: boolean;
 	}
 
-	let { title, subtitle, badge, onClose, children, footer, width = 'wide' }: Props = $props();
+	let {
+		title,
+		subtitle,
+		badge,
+		onClose,
+		children,
+		footer,
+		width = 'wide',
+		dismissible = true,
+		dirty = false
+	}: Props = $props();
 
 	const uid = $props.id();
 	let dialog: HTMLDialogElement;
@@ -54,7 +68,7 @@
 
 	/** A click that lands on the dialog element itself is on the backdrop. */
 	function onClick(event: MouseEvent) {
-		if (event.target === dialog) requestClose();
+		if (event.target === dialog && dismissible && !dirty) requestClose();
 	}
 </script>
 

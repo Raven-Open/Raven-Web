@@ -152,12 +152,20 @@ export interface AttendanceRecord {
 	reason: string | null;
 }
 
+/** StudentVUE's own word for an attendance icon code. */
+export interface AttendanceLegendItem {
+	code: string;
+	label: string;
+}
+
 export interface AttendanceResponse {
 	terms: string[];
 	active_term: string | null;
 	summary: AttendanceSummary;
 	by_class: AttendanceClassRow[];
 	records: AttendanceRecord[];
+	/** StudentVUE's legend. Older servers don't send it. */
+	legend?: AttendanceLegendItem[];
 }
 
 export interface SyncResponse {
