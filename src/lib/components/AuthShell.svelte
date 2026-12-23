@@ -3,6 +3,7 @@
 	import RavenMark from './RavenMark.svelte';
 	import PublicFooter from './PublicFooter.svelte';
 	import ThemeSwitcher from './ThemeSwitcher.svelte';
+	import { authStore } from '$lib/stores/auth.svelte';
 
 	interface Props {
 		maxWidth?: 'narrow' | 'medium' | 'wide';
@@ -27,6 +28,10 @@
 		disableBrandLink = false,
 		children
 	}: Props = $props();
+
+	// Signed in (settings pages, onboarding), the brand goes straight into the app. `/` would get
+	// there too, but only after showing the public shell, which looks like being signed out.
+	const brandHref = $derived(authStore.user ? '/classes' : '/');
 </script>
 
 <div class="auth-shell">
@@ -37,7 +42,7 @@
 				<span class="brand-name">Raven</span>
 			</span>
 		{:else}
-			<a href="/" class="brand" aria-label="Raven home">
+			<a href={brandHref} class="brand" aria-label="Raven home">
 				<RavenMark size={32} />
 				<span class="brand-name">Raven</span>
 			</a>
