@@ -26,8 +26,10 @@
 	import { errorMessage, redirectIfUnauthorized } from '$lib/auth/guard';
 	import { itemTitleTransitionName, resolveClassColorVar } from '$lib/styles/classColors';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
+	import { hasFlag } from '$lib/flags';
 	import { assignmentKey } from '$lib/classroom/cache';
 	import MaterialsList from '$lib/components/classroom/MaterialsList.svelte';
+	import ScratchSpace from '$lib/components/classroom/ScratchSpace.svelte';
 	import {
 		checkLinks,
 		isClassroomCourse,
@@ -710,6 +712,10 @@
 					</div>
 				{/if}
 			</section>
+
+			{#if hasFlag('assignment_scratch')}
+				<ScratchSpace {courseId} {workId} />
+			{/if}
 		</div>
 
 		<aside class="side-col" aria-label="Your work">
