@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import GradeValue from '$lib/components/GradeValue.svelte';
+	import Modal from '$lib/components/Modal.svelte';
 	import { formatDate, formatPercent } from '$lib/format';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { resolveClassColorVar } from '$lib/styles/classColors';
@@ -43,12 +43,10 @@
 		revealAll?: boolean;
 	} = $props();
 
-	const uid = $props.id();
 	const W = 900;
 	const H = 360;
 	const PAD = { l: 52, r: 20, t: 16, b: 28 };
 
-	let dialog = $state<HTMLDialogElement | null>(null);
 	let svgEl = $state<SVGSVGElement | null>(null);
 	let categoryId = $state('all');
 	let selected = $state<number | null>(null);
@@ -191,196 +189,110 @@
 	function close() {
 		open = false;
 	}
-
-	onMount(() => {
-		const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-		dialog?.showModal();
-		return () => {
-			dialog?.close();
-			if (opener?.isConnected) opener.focus();
-		};
-	});
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Escape is the keyboard way out) -->
-<dialog
-	bind:this={dialog}
-	class="trend-modal"
-	aria-labelledby={`${uid}-title`}
-	onclick={(e) => {
-		if (e.target === dialog) close();
-	}}
-	oncancel={(e) => {
-		e.preventDefault();
-		close();
-	}}
-	style:--accent={accent}
+<Modal
+	title={`${series.uncertain ? 'Grade trend (Estimate)' : 'Grade trend'} · ${className}`}
+	width="xl"
+	onClose={close}
 >
-	<div class="box">
-		<header class="head">
-			<h2 id={`${uid}-title`} class="type-title">
-				{series.uncertain ? 'Grade trend (Estimate)' : 'Grade trend'} · {className}
-			</h2>
-			<button type="button" class="close" aria-label="Close" onclick={close}>
-				<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-					<path d="M6 6l12 12M18 6 6 18" />
-				</svg>
-			</button>
-		</header>
-
-		<div class="body">
-			<div class="stats" aria-live="polite">
+	<div class="trend-content" style:--accent={accent}>
+		<div class="stats" aria-live="polite">
+			<div class="stat">
+				<span class="stat-label">{formatDate(current.date, true)}</span>
+				<span class="stat-big tabular-nums">
+					<GradeValue value={currentValueText} ariaLabel="Reveal grade" revealedOverride={revealAll} />
+				</span>
+			</div>
+			{#if deltaLabel(current.delta)}
 				<div class="stat">
-					<span class="stat-label">{formatDate(current.date, true)}</span>
-					<span class="stat-big tabular-nums">
-						<GradeValue value={currentValueText} ariaLabel="Reveal grade" revealedOverride={revealAll} />
+					<span class="stat-label">Change</span>
+					<span class="delta tabular-nums {deltaSign(current.delta)}">
+						<GradeValue value={deltaLabel(current.delta)} ariaLabel="Reveal change" revealedOverride={revealAll} />
 					</span>
 				</div>
-				{#if deltaLabel(current.delta)}
-					<div class="stat">
-						<span class="stat-label">Change</span>
-						<span class="delta tabular-nums {deltaSign(current.delta)}">
-							<GradeValue value={deltaLabel(current.delta)} ariaLabel="Reveal change" revealedOverride={revealAll} />
-						</span>
-					</div>
-				{/if}
-				<div class="stat">
-					<span class="stat-label">Low</span>
-					<span class="stat-num tabular-nums"><GradeValue value={formatPercent(active.min, 1)} ariaLabel="Reveal low" revealedOverride={revealAll} /></span>
-				</div>
-				<div class="stat">
-					<span class="stat-label">High</span>
-					<span class="stat-num tabular-nums"><GradeValue value={formatPercent(active.max, 1)} ariaLabel="Reveal high" revealedOverride={revealAll} /></span>
-				</div>
-				<div class="stat">
-					<span class="stat-label">Latest</span>
-					<span class="stat-num tabular-nums"><GradeValue value={formatPercent(active.latest, 1)} ariaLabel="Reveal latest" revealedOverride={revealAll} /></span>
-				</div>
-			</div>
-
-			{#if chips.length > 0}
-				<div class="chips" role="group" aria-label="Category">
-					<button type="button" class="chip" aria-pressed={categoryId === 'all'} onclick={() => (categoryId = 'all')}>All</button>
-					{#each chips as c (c.id)}
-						<button type="button" class="chip" aria-pressed={categoryId === c.id} onclick={() => (categoryId = c.id)}>{c.name}</button>
-					{/each}
-				</div>
 			{/if}
-
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (the chart is a scrubber: arrow keys move between dates) -->
-			<div class="chart" role="group" aria-label="Grade chart. Use the left and right arrow keys to move between dates." tabindex="0" onkeydown={onKey}>
-				<svg
-					bind:this={svgEl}
-					viewBox={`0 0 ${W} ${H}`}
-					class="svg"
-					role="img"
-					aria-label={`${className} grade over ${active.points.length} dates`}
-					onpointermove={scrubTo}
-					onpointerdown={scrubTo}
-				>
-					{#each yTicks as t (t)}
-						<line class="grid" x1={PAD.l} x2={W - PAD.r} y1={yAt(t)} y2={yAt(t)} />
-						<text class="grid-label tabular-nums" x={PAD.l - 8} y={yAt(t) + 4} text-anchor="end">{t}%</text>
-					{/each}
-					<line class="axis" x1={PAD.l} x2={PAD.l} y1={PAD.t} y2={H - PAD.b} />
-					<line class="axis" x1={PAD.l} x2={W - PAD.r} y1={H - PAD.b} y2={H - PAD.b} />
-					{#if overlayPath}
-						<path d={overlayPath} class="hypo" fill="none" />
-					{/if}
-					<path d={path} fill="none" stroke={accent} stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-					<line class="cross" x1={cursorX} x2={cursorX} y1={PAD.t} y2={H - PAD.b} />
-					{#each coords as c, i (c.p.date)}
-						<circle cx={c.x} cy={c.y} r={i === cursor ? 5.5 : 3} fill={i === cursor ? accent : 'var(--color-card)'} stroke={accent} stroke-width="2" />
-					{/each}
-					{#if xMid >= 0}
-						<text class="date-label" x={xAt(xMid)} y={H - 8} text-anchor="middle">{formatDate(active.points[xMid].date)}</text>
-					{/if}
-					<text class="date-label" x={PAD.l} y={H - 8}>{formatDate(active.points[0].date)}</text>
-					<text class="date-label" x={W - PAD.r} y={H - 8} text-anchor="end">{formatDate(active.points[active.points.length - 1].date)}</text>
-				</svg>
+			<div class="stat">
+				<span class="stat-label">Low</span>
+				<span class="stat-num tabular-nums"><GradeValue value={formatPercent(active.min, 1)} ariaLabel="Reveal low" revealedOverride={revealAll} /></span>
 			</div>
-			{#if overlay}
-				<p class="legend"><span class="solid" aria-hidden="true"></span> Official <span class="dash" aria-hidden="true"></span> What-if</p>
-			{/if}
-
-			<section class="why" aria-label={`Assignments due ${formatDate(current.date, true)}`}>
-				<h3 class="why-title">Due {formatDate(current.date, true)}</h3>
-				<ul class="why-list">
-					{#each current.assignments as a (a.id)}
-						<li class="why-item">
-							<span class="why-name">{a.name}</span>
-							{#if a.category}<span class="pill">{a.category}</span>{/if}
-							<span class="why-score tabular-nums">
-								<GradeValue value={`${a.scoreText}${a.percent !== null ? ` · ${formatPercent(a.percent, 1)}` : ''}`} ariaLabel="Reveal score" revealedOverride={revealAll} />
-							</span>
-						</li>
-					{/each}
-				</ul>
-			</section>
+			<div class="stat">
+				<span class="stat-label">High</span>
+				<span class="stat-num tabular-nums"><GradeValue value={formatPercent(active.max, 1)} ariaLabel="Reveal high" revealedOverride={revealAll} /></span>
+			</div>
+			<div class="stat">
+				<span class="stat-label">Latest</span>
+				<span class="stat-num tabular-nums"><GradeValue value={formatPercent(active.latest, 1)} ariaLabel="Reveal latest" revealedOverride={revealAll} /></span>
+			</div>
 		</div>
+
+		{#if chips.length > 0}
+			<div class="chips" role="group" aria-label="Category">
+				<button type="button" class="chip" aria-pressed={categoryId === 'all'} onclick={() => (categoryId = 'all')}>All</button>
+				{#each chips as c (c.id)}
+					<button type="button" class="chip" aria-pressed={categoryId === c.id} onclick={() => (categoryId = c.id)}>{c.name}</button>
+				{/each}
+			</div>
+		{/if}
+
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (the chart is a scrubber: arrow keys move between dates) -->
+		<div class="chart" role="group" aria-label="Grade chart. Use the left and right arrow keys to move between dates." tabindex="0" onkeydown={onKey}>
+			<svg
+				bind:this={svgEl}
+				viewBox={`0 0 ${W} ${H}`}
+				class="svg"
+				role="img"
+				aria-label={`${className} grade over ${active.points.length} dates`}
+				onpointermove={scrubTo}
+				onpointerdown={scrubTo}
+			>
+				{#each yTicks as t (t)}
+					<line class="grid" x1={PAD.l} x2={W - PAD.r} y1={yAt(t)} y2={yAt(t)} />
+					<text class="grid-label tabular-nums" x={PAD.l - 8} y={yAt(t) + 4} text-anchor="end">{t}%</text>
+				{/each}
+				<line class="axis" x1={PAD.l} x2={PAD.l} y1={PAD.t} y2={H - PAD.b} />
+				<line class="axis" x1={PAD.l} x2={W - PAD.r} y1={H - PAD.b} y2={H - PAD.b} />
+				{#if overlayPath}
+					<path d={overlayPath} class="hypo" fill="none" />
+				{/if}
+				<path d={path} fill="none" stroke={accent} stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+				<line class="cross" x1={cursorX} x2={cursorX} y1={PAD.t} y2={H - PAD.b} />
+				{#each coords as c, i (c.p.date)}
+					<circle cx={c.x} cy={c.y} r={i === cursor ? 5.5 : 3} fill={i === cursor ? accent : 'var(--color-card)'} stroke={accent} stroke-width="2" />
+				{/each}
+				{#if xMid >= 0}
+					<text class="date-label" x={xAt(xMid)} y={H - 8} text-anchor="middle">{formatDate(active.points[xMid].date)}</text>
+				{/if}
+				<text class="date-label" x={PAD.l} y={H - 8}>{formatDate(active.points[0].date)}</text>
+				<text class="date-label" x={W - PAD.r} y={H - 8} text-anchor="end">{formatDate(active.points[active.points.length - 1].date)}</text>
+			</svg>
+		</div>
+		{#if overlay}
+			<p class="legend"><span class="solid" aria-hidden="true"></span> Official <span class="dash" aria-hidden="true"></span> What-if</p>
+		{/if}
+
+		<section class="why" aria-label={`Assignments due ${formatDate(current.date, true)}`}>
+			<h3 class="why-title">Due {formatDate(current.date, true)}</h3>
+			<ul class="why-list">
+				{#each current.assignments as a (a.id)}
+					<li class="why-item">
+						<span class="why-name">{a.name}</span>
+						{#if a.category}<span class="pill">{a.category}</span>{/if}
+						<span class="why-score tabular-nums">
+							<GradeValue value={`${a.scoreText}${a.percent !== null ? ` · ${formatPercent(a.percent, 1)}` : ''}`} ariaLabel="Reveal score" revealedOverride={revealAll} />
+						</span>
+					</li>
+				{/each}
+			</ul>
+		</section>
 	</div>
-</dialog>
+</Modal>
 
 <style>
-	.trend-modal {
-		width: min(1100px, 94vw);
-		max-width: none;
-		max-height: min(94dvh, 900px);
-		padding: 0;
-		margin: auto;
-		color: var(--color-on-surface);
-		background-color: var(--color-card);
-		border: 1px solid var(--color-outline-variant);
-		border-radius: var(--radius-xl);
-		overflow: hidden;
-	}
-
-	.trend-modal::backdrop {
-		background: rgba(0, 0, 0, 0.45);
-	}
-
-	.box {
-		display: flex;
-		flex-direction: column;
-		max-height: min(94dvh, 900px);
-	}
-
-	.head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-sm);
-		padding: var(--space-md);
-		border-bottom: 1px solid var(--color-outline-variant);
-	}
-
-	.head h2 {
-		margin: 0;
-	}
-
-	.close {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 44px;
-		min-height: 44px;
-		color: var(--color-on-surface-variant);
-		background: none;
-		border: none;
-		border-radius: var(--radius-md);
-		cursor: pointer;
-	}
-
-	.close:hover {
-		color: var(--color-on-surface);
-	}
-
-	.body {
+	.trend-content {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-md);
-		padding: var(--space-md);
-		overflow-y: auto;
 	}
 
 	.stats {
@@ -565,18 +477,5 @@
 
 	.why-score {
 		font-weight: 600;
-	}
-
-	@media (prefers-reduced-motion: no-preference) {
-		.trend-modal[open] {
-			animation: trend-modal-in 180ms ease-out;
-		}
-	}
-
-	@keyframes trend-modal-in {
-		from {
-			opacity: 0;
-			transform: translateY(8px) scale(0.985);
-		}
 	}
 </style>

@@ -199,6 +199,12 @@
 		transform: rotate(180deg);
 	}
 
+	@media (prefers-reduced-motion: reduce) {
+		.chevron {
+			transition: none;
+		}
+	}
+
 	.info-body {
 		padding: 0 var(--space-md) var(--space-compact);
 		border-top: 1px solid var(--color-outline-variant);

@@ -160,6 +160,14 @@ test('summarizeTardyBreakdown separates excused and unexcused tardies', () => {
 		rec('6', '2026-12-05', '1', 'EXC', 'Illness')
 	]);
 	assert.deepEqual(counts, { excused: 2, unexcused: 2 });
+
+	// Synergy codes alone, with no "Tardy" in the reason, still count.
+	const bare = summarizeTardyBreakdown([
+		rec('7', '2026-12-08', '1', 'TAR'),
+		rec('8', '2026-12-09', '2', 'TDY'),
+		rec('9', '2026-12-10', '3', 'TAR', 'Bus late')
+	]);
+	assert.deepEqual(bare, { excused: 1, unexcused: 2 });
 });
 
 test('formatAttendanceMarkLabel: fallback wording only for documented Synergy codes', () => {

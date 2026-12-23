@@ -2,7 +2,6 @@ import { completeOnboarding } from '$lib/api/auth';
 import { ApiError } from '$lib/api/client';
 import { getStudentVueCredentials } from '$lib/api/studentvue';
 import { authStore } from '$lib/stores/auth.svelte';
-import { clearRestart } from './guard';
 import { resumePath } from './helpers';
 import { startFirstGrades } from './session';
 
@@ -38,7 +37,6 @@ export async function finishIfConnected(connected: boolean): Promise<string | nu
 	const path = resumePath({ studentvue: connected });
 	if (path !== '/classes') return null;
 	await completeOnboarding();
-	clearRestart();
 	const user = authStore.user;
 	if (user) startFirstGrades(user.id, authStore.persistent);
 	return path;

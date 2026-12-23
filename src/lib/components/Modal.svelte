@@ -10,7 +10,7 @@
 		children: Snippet;
 		/** Receives the animated close, so footer buttons play the exit animation too. */
 		footer?: Snippet<[() => void]>;
-		width?: 'narrow' | 'wide';
+		width?: 'narrow' | 'wide' | 'xl';
 		/** When false, clicking the backdrop won't close the modal (Escape and Cancel still do). Defaults to true. */
 		dismissible?: boolean;
 		/** When true, clicking the backdrop won't close the modal so unsaved edits aren't lost. Defaults to false. */
@@ -132,12 +132,16 @@
 		width: min(440px, calc(100% - 24px));
 	}
 
+	.modal.xl {
+		width: min(1100px, calc(100% - 24px));
+	}
+
 	.modal[open] {
 		display: flex;
 	}
 
 	.modal::backdrop {
-		background-color: rgb(0 0 0 / 0.55);
+		background-color: var(--color-scrim);
 	}
 
 	@media (prefers-reduced-motion: no-preference) {

@@ -193,6 +193,21 @@
 		}
 	}
 
+	@media (prefers-reduced-motion: reduce) {
+		.swatch {
+			transition-property: border-color;
+		}
+
+		.swatch:active,
+		.swatch:hover .dot {
+			transform: none;
+		}
+
+		.dot {
+			transition: none;
+		}
+	}
+
 	.footer {
 		display: flex;
 		align-items: center;

@@ -2,25 +2,20 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
 	districtPasswordHelpUrl,
-	doneRows,
+	describedBy,
 	helpBack,
-	isMingaCredentialRejection,
-	ONBOARDING_STEPS,
+	privacyHeaderLink,
+	retiredRouteTarget,
+	signupStageLabel,
+	strengthAnnouncement,
 	bankedSteps,
 	defaultDistrictId,
 	districtLabel,
 	gradesWithinBudget,
 	resumePath,
 	signupToGradesMs,
-	singleDistrict,
-	stepperItems
+	singleDistrict
 } from './helpers.ts';
-
-test('there are five steps, Account first and Notifications last', () => {
-	assert.equal(ONBOARDING_STEPS.length, 5);
-	assert.equal(ONBOARDING_STEPS[0], 'Account');
-	assert.equal(ONBOARDING_STEPS[4], 'Notifications');
-});
 
 test('a pasted district link becomes its password help page', () => {
 	assert.equal(
@@ -44,22 +39,39 @@ test('help pages only go back to known places', () => {
 	assert.equal(helpBack('studentvue', null).href, '/signup');
 	assert.equal(helpBack('studentvue', 'settings').href, '/settings');
 	assert.equal(helpBack('studentvue', 'https://evil.example').href, '/signup');
-	assert.equal(helpBack('minga', null).href, '/onboarding/minga');
+	assert.equal(helpBack('minga', null).href, '/flextime');
+	assert.equal(helpBack('minga', 'settings').href, '/settings');
 	assert.equal(helpBack('minga', 'flextime').href, '/flextime');
-	assert.equal(helpBack('minga', '//evil.example').href, '/onboarding/minga');
+	assert.equal(helpBack('minga', '//evil.example').href, '/flextime');
 });
 
-test('each cross says where to finish the step', () => {
-	const rows = doneRows({ studentvue: true, classroom: false, minga: false, notifications: false });
-	assert.deepEqual(rows.map((r) => r.ok), [true, false, false, false]);
-	assert.match(rows[1].text, /computer.*Settings/);
-	assert.match(rows[2].text, /FlexTime page/);
-	assert.match(rows[3].text, /Settings/);
+test('removed pages send old bookmarks to what replaced them', () => {
+	assert.equal(retiredRouteTarget('/onboarding/classroom'), '/settings/classroom');
+	assert.equal(retiredRouteTarget('/onboarding/minga/'), '/flextime');
+	assert.equal(retiredRouteTarget('/onboarding/notifications'), '/settings');
+	assert.equal(retiredRouteTarget('/onboarding/done'), '/classes');
+	assert.equal(retiredRouteTarget('/onboarding/anything-else'), '/classes');
+	assert.equal(retiredRouteTarget('/verify-email'), '/');
 });
 
-test('Minga credential rejections are told apart from outages', () => {
-	assert.equal(isMingaCredentialRejection(401), true);
-	assert.equal(isMingaCredentialRejection(502), false);
+test('privacy offers Log in only without a session', () => {
+	assert.deepEqual(privacyHeaderLink(false), { href: '/login', label: 'Log in' });
+	assert.deepEqual(privacyHeaderLink(true), { href: '/', label: 'Back to Raven' });
+});
+
+test('a signup submit is announced while checking StudentVUE', () => {
+	assert.equal(signupStageLabel('idle'), 'Create account');
+	assert.equal(signupStageLabel('checking'), 'Checking StudentVUE…');
+});
+
+test('password strength is announced with its name, and not at all when empty', () => {
+	assert.equal(strengthAnnouncement('Weak'), 'Password strength: Weak');
+	assert.equal(strengthAnnouncement(''), '');
+});
+
+test('aria-describedby lists only the ids on screen', () => {
+	assert.equal(describedBy(false, 'hint', 'strength'), 'hint strength');
+	assert.equal(describedBy(null, undefined, false), undefined);
 });
 
 test('a connected StudentVUE resumes straight to grades; otherwise StudentVUE', () => {
@@ -87,11 +99,7 @@ test('signup to first grades is timed, and bad clocks give null', () => {
 	assert.equal(gradesWithinBudget(null), false);
 });
 
-test('the stepper starts ahead with Account and StudentVUE ticked', () => {
-	const items = stepperItems('classroom');
-	assert.deepEqual(items.map((i) => i.status), ['done', 'done', 'current', 'todo', 'todo']);
-	assert.equal(stepperItems('studentvue', { studentvueConnected: true })[1].status, 'done');
-	assert.equal(stepperItems('studentvue')[1].status, 'current');
+test('the Classroom rail starts ahead with Account, and StudentVUE once connected', () => {
 	assert.deepEqual(bankedSteps({ studentvueConnected: true }), ['Account', 'StudentVUE']);
 	assert.deepEqual(bankedSteps({ studentvueConnected: false }), ['Account']);
 });

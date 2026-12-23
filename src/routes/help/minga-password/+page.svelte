@@ -1,27 +1,27 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { helpBack, MINGA_EMAIL_URL } from '$lib/onboarding/helpers';
+	import { screenshot } from '$lib/onboarding/screenshots';
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import '$lib/styles/app.css';
 
 	const from = $derived(page.url.searchParams.get('from'));
 	const back = $derived(helpBack('minga', from));
-	const connecting = $derived(from !== 'settings' && from !== 'flextime');
 
 	const steps = [
 		{
 			text: 'Open Minga and tap <b>Sign in with email and password</b>, then <b>Forgot password?</b>',
-			image: '/help/1-signin-email.png',
+			image: screenshot('help/1-signin-email'),
 			alt: 'Minga sign-in screen showing Sign in with email and password and Forgot password?'
 		},
 		{
 			text: 'Enter your school email and tap <b>Reset Password</b>.',
-			image: '/help/2-forgot-password.png',
+			image: screenshot('help/2-forgot-password'),
 			alt: 'Minga Forgot Password form with the Reset Password button'
 		},
 		{
 			text: 'Open the email from Minga, follow its link and set a password on <b>Create account password</b>, then click <b>Next</b>.',
-			image: '/help/3-create-password.png',
+			image: screenshot('help/3-create-password'),
 			alt: 'Minga Create account password screen'
 		}
 	];
@@ -38,7 +38,6 @@
 
 	<section class="card panel" aria-labelledby="mp-h">
 		<header class="head">
-			{#if connecting}<p class="type-label eyebrow">Connect Minga</p>{/if}
 			<h1 id="mp-h" class="type-headline">Create a Minga password</h1>
 			<p class="type-body muted">
 				Raven can’t use Sign in with Google. Create a Minga password for Raven to use. Signing in to Minga with Google keeps working.
@@ -56,10 +55,19 @@
 		</div>
 
 		<ol class="steps">
-			{#each steps as step, i (step.image)}
+			{#each steps as step, i (step.image.src)}
 				<li>
 					<p class="line"><span class="n tabular-nums" aria-hidden="true">{i + 1}</span><span>{@html step.text}</span></p>
-					<img src={step.image} alt={step.alt} loading="lazy" />
+					<picture>
+						<source type="image/webp" srcset={step.image.webp} />
+						<img
+							src={step.image.src}
+							alt={step.alt}
+							width={step.image.width}
+							height={step.image.height}
+							loading="lazy"
+						/>
+					</picture>
 				</li>
 			{/each}
 			<li>
@@ -68,12 +76,6 @@
 		</ol>
 
 		<p class="alert-info">The email can take a few minutes. Check spam if it doesn’t arrive.</p>
-
-		{#if connecting}
-			<footer class="foot">
-				<a href={back.href} class="btn btn-primary">Continue to Connect Minga</a>
-			</footer>
-		{/if}
 	</section>
 </AuthShell>
 
@@ -101,10 +103,6 @@
 	.head p,
 	.open p {
 		margin: 0;
-	}
-
-	.eyebrow {
-		color: var(--color-on-surface-variant);
 	}
 
 	.open {
@@ -151,6 +149,7 @@
 	}
 
 	img {
+		display: block;
 		width: 100%;
 		max-width: 360px;
 		height: auto;
@@ -160,12 +159,5 @@
 
 	.alert-info {
 		margin: 0;
-	}
-
-	.foot {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: flex-end;
-		gap: var(--space-sm);
 	}
 </style>

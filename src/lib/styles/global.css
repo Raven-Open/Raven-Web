@@ -354,11 +354,6 @@ select,
 	width: 100%;
 }
 
-/* A yellow warning sign next to a status that needs attention (not the dev yellow below). */
-:root {
-	--color-warning: #e6a700;
-}
-
 /* Dev-only debugging controls (accounts the server flags `is_dev`). The yellow is the same in
  * both themes so it can't be mistaken for a student-facing button. */
 :root {
@@ -648,19 +643,18 @@ a.link {
 	flex-shrink: 0;
 }
 
-/* Reduced motion (DESIGN.md §7): keep opacity fades, drop movement and scale. */
+/* Reduced motion (DESIGN.md §7): keep opacity fades, drop movement and scale.
+ * No global animation-duration kill so component-level reduced-motion rules win. */
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,
 	*::after {
-		animation-duration: 0.01ms !important;
-		animation-iteration-count: 1 !important;
-		scroll-behavior: auto !important;
+		scroll-behavior: auto;
 	}
 
 	.btn:active:not(:disabled),
 	.card-interactive:active {
-		transform: none !important;
+		transform: none;
 	}
 
 	.btn,

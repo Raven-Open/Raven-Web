@@ -104,6 +104,8 @@
 	--color-popover: var(--color-surface-container-lowest);
 	/* Row hover inside popovers: an overlay, so it shows on any popover background in both themes. */
 	--color-menu-hover: color-mix(in srgb, var(--color-on-surface) 10%, transparent);
+	/* Backdrop scrim for modal dialogs. */
+	--color-scrim: rgb(0 0 0 / 0.55);
 
 	/* Semantic delta colors (low-saturation, paired with sign/text) */
 	--color-delta-up: #2b6b47;

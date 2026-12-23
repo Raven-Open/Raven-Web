@@ -1,51 +1,5 @@
 /**
- * The setup stepper, in order. Account and StudentVUE are done by the time anyone sees it, so
- * it always starts two steps ahead (#47). Classroom, Minga and Notifications are optional.
- */
-export const ONBOARDING_STEPS = ['Account', 'StudentVUE', 'Google Classroom', 'Minga', 'Notifications'] as const;
-
-/** The page the stepper is on. `done` means every step is ticked. */
-export type OnboardingStepKey = 'studentvue' | 'classroom' | 'minga' | 'notifications' | 'done';
-
-export type StepStatus = 'done' | 'current' | 'todo';
-
-export interface StepperItem {
-	label: (typeof ONBOARDING_STEPS)[number];
-	status: StepStatus;
-}
-
-/** Index in `ONBOARDING_STEPS` of the page's own step (`done` is past the last one). */
-const STEP_INDEX: Record<OnboardingStepKey, number> = {
-	studentvue: 1,
-	classroom: 2,
-	minga: 3,
-	notifications: 4,
-	done: ONBOARDING_STEPS.length
-};
-
-/**
- * Each step's status on a page. Account is always done, and so is a connected StudentVUE even
- * when that is the page shown (a dev restart), so the student sees the progress already banked.
- */
-export function stepperItems(
-	current: OnboardingStepKey,
-	opts: { studentvueConnected?: boolean } = {}
-): StepperItem[] {
-	const at = STEP_INDEX[current];
-	return ONBOARDING_STEPS.map((label, i) => {
-		let status: StepStatus = i < at ? 'done' : i === at ? 'current' : 'todo';
-		if (i === 1 && opts.studentvueConnected) status = 'done';
-		return { label, status };
-	});
-}
-
-/** "Step 3 of 5" for the footer; `done` isn't a step. Account is step 1. */
-export function stepLabel(current: OnboardingStepKey): string | undefined {
-	return current === 'done' ? undefined : `Step ${STEP_INDEX[current] + 1} of ${ONBOARDING_STEPS.length}`;
-}
-
-/**
- * The steps already banked before a later setup rail (e.g. Classroom's 3 steps) starts, ticked
+ * The steps already banked before a setup rail (e.g. Classroom's 3 steps) starts, ticked
  * and in order. StudentVUE is only listed when it really is connected.
  */
 export function bankedSteps(opts: { studentvueConnected: boolean }): string[] {
@@ -83,7 +37,7 @@ export interface HelpBack {
 
 /**
  * Where a password help page's back button goes, from its `?from=` value. The pages open from
- * sign up, onboarding and Settings, so the value is checked against these and nothing else.
+ * sign up, FlexTime, onboarding and Settings, so the value is checked against these and nothing else.
  */
 export function helpBack(service: 'studentvue' | 'minga', from: string | null): HelpBack {
 	if (service === 'studentvue') {
@@ -95,66 +49,48 @@ export function helpBack(service: 'studentvue' | 'minga', from: string | null): 
 	}
 	return from === 'settings'
 		? { href: '/settings', label: 'Back to settings' }
-		: from === 'flextime'
-			? { href: '/flextime', label: 'Back to FlexTime' }
-			: { href: '/onboarding/minga', label: 'Back to Connect Minga' };
-}
-
-export interface IntegrationState {
-	studentvue: boolean;
-	classroom: boolean;
-	minga: boolean;
-	notifications: boolean;
-}
-
-export interface DoneRow {
-	key: keyof IntegrationState;
-	name: string;
-	ok: boolean;
-	text: string;
-}
-
-/** The wording for each integration on the last step; a cross says where to finish it. */
-export function doneRows(state: IntegrationState): DoneRow[] {
-	return [
-		{
-			key: 'studentvue',
-			name: 'StudentVUE',
-			ok: state.studentvue,
-			text: state.studentvue ? 'Grades and attendance are syncing.' : 'Not connected.'
-		},
-		{
-			key: 'classroom',
-			name: 'Google Classroom',
-			ok: state.classroom,
-			text: state.classroom
-				? 'Classes, announcements and assignments are syncing.'
-				: 'Not set up yet. Do it on a computer: Settings → Google Classroom (about 5 minutes).'
-		},
-		{
-			key: 'minga',
-			name: 'Minga',
-			ok: state.minga,
-			text: state.minga
-				? 'FlexTime auto-signup is ready. Pick your choices on the FlexTime page.'
-				: 'Not connected. Connect it from the FlexTime page.'
-		},
-		{
-			key: 'notifications',
-			name: 'Notifications',
-			ok: state.notifications,
-			text: state.notifications ? 'On for this device.' : 'Off. Turn them on in Settings.'
-		}
-	];
-}
-
-/** Minga says no with one of these statuses when the email or password is wrong. */
-export function isMingaCredentialRejection(status: number): boolean {
-	return status === 400 || status === 401 || status === 403 || status === 422;
+		: { href: '/flextime', label: 'Back to FlexTime' };
 }
 
 export interface ResumeState {
 	studentvue: boolean;
+}
+
+/**
+ * Where an old bookmark to a removed page goes. Next steps (on Classes) replaced the last four
+ * onboarding steps, so each one opens the place that now does its job. `/verify-email` goes to
+ * the root, which routes by session, until Raven sends email.
+ */
+export function retiredRouteTarget(pathname: string): string {
+	const path = pathname.replace(/\/+$/, '');
+	if (path === '/verify-email') return '/';
+	if (path === '/onboarding/classroom') return '/settings/classroom';
+	if (path === '/onboarding/minga') return '/flextime';
+	if (path === '/onboarding/notifications') return '/settings';
+	return '/classes';
+}
+
+/** The privacy page's header action: only a visitor with no session is offered "Log in". */
+export function privacyHeaderLink(signedIn: boolean): HelpBack {
+	return signedIn ? { href: '/', label: 'Back to Raven' } : { href: '/login', label: 'Log in' };
+}
+
+/** Where a signup submit is: `checking` while the server verifies StudentVUE and creates the account. */
+export type SignupStage = 'idle' | 'checking';
+
+/** The submit button's text, also announced while a submit is running. */
+export function signupStageLabel(stage: SignupStage): string {
+	return stage === 'checking' ? 'Checking StudentVUE…' : 'Create account';
+}
+
+/** What a screen reader hears for the strength meter; nothing while the field is empty. */
+export function strengthAnnouncement(label: string): string {
+	return label ? `Password strength: ${label}` : '';
+}
+
+/** An `aria-describedby` value from the ids that are on screen, or undefined when none are. */
+export function describedBy(...ids: (string | false | null | undefined)[]): string | undefined {
+	return ids.filter(Boolean).join(' ') || undefined;
 }
 
 /**

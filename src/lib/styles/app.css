@@ -153,6 +153,12 @@
 	background-color: var(--color-on-primary);
 }
 
+@media (prefers-reduced-motion: reduce) {
+	.switch-knob {
+		transition-property: background-color;
+	}
+}
+
 /* Small outlined pill saying whether something is on. */
 .state-pill {
 	flex-shrink: 0;

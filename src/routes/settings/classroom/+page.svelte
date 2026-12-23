@@ -8,8 +8,7 @@
 	import ClassroomSetup from '$lib/components/classroom/ClassroomSetup.svelte';
 	import '$lib/styles/app.css';
 
-	// The same full page as onboarding, but outside the app sidebar (no onboarding stepper).
-	// It lives outside the (app) layout, so it signs the student in and opens their cache itself.
+	// A full page outside the app sidebar. It lives outside the (app) layout, so it signs the student in and opens their cache itself.
 	let ready = $state(false);
 	let loadError = $state<string | null>(null);
 

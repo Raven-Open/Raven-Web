@@ -1,19 +1,16 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import RavenMark from './RavenMark.svelte';
+	import PublicFooter from './PublicFooter.svelte';
 	import ThemeSwitcher from './ThemeSwitcher.svelte';
 
 	interface Props {
 		maxWidth?: 'narrow' | 'medium' | 'wide';
 		/** Align main content to top instead of vertically centered (useful for long pages like /privacy). */
 		alignTop?: boolean;
-		/** Optional anchor target for the footer's About link (defaults to /welcome#faq). */
-		aboutHref?: string;
 		headerRight?: Snippet;
 		/** Page name for the footer, e.g. "Sign up". When omitted, renders the standard public footer. */
 		footer?: string;
-		/** Right side of the footer, e.g. "Step 1 of 3". */
-		footerStep?: string;
 		/** Hide the footer completely. */
 		hideFooter?: boolean;
 		/** Render the brand mark without a link (e.g. when leaving would lose one-time data). */
@@ -24,10 +21,8 @@
 	let {
 		maxWidth = 'narrow',
 		alignTop = false,
-		aboutHref = '/welcome#faq',
 		headerRight,
 		footer,
-		footerStep,
 		hideFooter = false,
 		disableBrandLink = false,
 		children
@@ -42,7 +37,7 @@
 				<span class="brand-name">Raven</span>
 			</span>
 		{:else}
-			<a href="/welcome" class="brand" aria-label="Raven home">
+			<a href="/" class="brand" aria-label="Raven home">
 				<RavenMark size={32} />
 				<span class="brand-name">Raven</span>
 			</a>
@@ -67,19 +62,9 @@
 		{#if footer}
 			<footer class="auth-footer">
 				<span>Raven · {footer}</span>
-				{#if footerStep}<span class="tabular-nums">{footerStep}</span>{/if}
 			</footer>
 		{:else}
-			<footer class="auth-footer">
-				<nav aria-label="Footer links" class="footer-links">
-					<a href="/privacy">Privacy</a>
-					<span aria-hidden="true">·</span>
-					<a href={aboutHref}>About</a>
-					<span aria-hidden="true">·</span>
-					<a href="mailto:developer@raven.chronosirius.xyz">Contact</a>
-				</nav>
-				<span class="footer-note">Not affiliated with your school, Edupoint, Google or Minga.</span>
-			</footer>
+			<PublicFooter />
 		{/if}
 	{/if}
 </div>
@@ -160,11 +145,6 @@
 	}
 
 	.auth-footer {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: var(--space-xs);
 		padding: 12px var(--space-md);
 		background-color: var(--color-card);
 		border-top: 1px solid var(--color-outline-variant);
@@ -173,41 +153,13 @@
 		color: var(--color-on-surface-variant);
 	}
 
-	.footer-links {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-xs);
-	}
-
-	.footer-links a {
-		color: inherit;
-		text-decoration: none;
-		transition: color var(--duration-state) var(--ease-state);
-	}
-
-	.footer-links a:hover {
-		color: var(--color-on-surface);
-		text-decoration: underline;
-		text-underline-offset: 3px;
-	}
-
-	.footer-note {
-		color: var(--color-on-surface-variant);
-	}
-
 	@media (pointer: coarse) {
 		/* Every link a page puts in the header (Sign up, Skip for now, Back, …) is a 44 px target. */
 		.header-right :global(a),
-		.footer-links a,
 		.brand {
 			display: inline-flex;
 			align-items: center;
 			min-height: 44px;
-		}
-
-		.footer-links a {
-			padding-inline: var(--space-xs);
 		}
 	}
 
@@ -222,10 +174,6 @@
 		}
 
 		.auth-footer {
-			flex-direction: row;
-			flex-wrap: wrap;
-			align-items: center;
-			gap: var(--space-md);
 			padding-inline: var(--space-lg);
 		}
 	}

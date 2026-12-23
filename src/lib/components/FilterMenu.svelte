@@ -365,28 +365,6 @@
 		}
 	}
 
-	@media (prefers-reduced-motion: reduce) {
-		.filter-btn,
-		.pill,
-		.footer-action-btn {
-			transition: none;
-		}
-
-		.filter-btn:active,
-		.pill:active,
-		.footer-action-btn:active {
-			transform: none;
-		}
-
-		.filter-menu {
-			animation: filter-fade-in var(--duration-enter) var(--ease-enter);
-		}
-
-		.filter-menu.closing {
-			animation: filter-fade-out var(--duration-exit) var(--ease-state) forwards;
-		}
-	}
-
 	@keyframes filter-fade-in {
 		from {
 			opacity: 0;
@@ -584,5 +562,27 @@
 		font-weight: 600;
 		line-height: 18px;
 		text-align: center;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.filter-btn,
+		.pill,
+		.footer-action-btn {
+			transition: none;
+		}
+
+		.filter-btn:active,
+		.pill:active,
+		.footer-action-btn:active {
+			transform: none;
+		}
+
+		.filter-menu {
+			animation: filter-fade-in var(--duration-enter) var(--ease-enter);
+		}
+
+		.filter-menu.closing {
+			animation: filter-fade-out var(--duration-exit) var(--ease-state) forwards;
+		}
 	}
 </style>

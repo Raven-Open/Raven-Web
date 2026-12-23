@@ -6,6 +6,7 @@
 	import { ApiError } from '$lib/api/client';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import AuthShell from '$lib/components/AuthShell.svelte';
+	import PasswordInput from '$lib/components/PasswordInput.svelte';
 	import {
 		blurError,
 		normalizeBackupCode,
@@ -16,7 +17,6 @@
 
 	let email = $state('');
 	let password = $state('');
-	let showPassword = $state(false);
 	let backupCode = $state('');
 	let useBackupCode = $state(false);
 	let keepLoggedIn = $state(true);
@@ -175,45 +175,18 @@
 			{:else}
 				<div class="field">
 					<label for="login-password" class="field-label">Password</label>
-					<div class="input-icon-wrap">
-						<span class="input-icon" aria-hidden="true">
-							<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-								<rect x="4" y="11" width="16" height="10" rx="2" />
-								<path d="M8 11V7a4 4 0 0 1 8 0v4" />
-							</svg>
-						</span>
-						<input
-							id="login-password"
-							name="password"
-							type={showPassword ? 'text' : 'password'}
-							class="input password-input"
-							autocomplete="current-password"
-							bind:value={password}
-							onblur={() => (touchedPassword = true)}
-							required
-							disabled={submitting}
-							aria-invalid={passwordError ? 'true' : undefined}
-							aria-describedby={passwordError ? 'login-password-error' : undefined}
-						/>
-						<button
-							type="button"
-							class="icon-end-btn"
-							aria-pressed={showPassword}
-							aria-label={showPassword ? 'Hide password' : 'Show password'}
-							onclick={() => (showPassword = !showPassword)}
-						>
-							{#if showPassword}
-								<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-									<path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.8 21.8 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.66 3.74M1 1l22 22" />
-								</svg>
-							{:else}
-								<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-									<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
-									<circle cx="12" cy="12" r="3" />
-								</svg>
-							{/if}
-						</button>
-					</div>
+					<PasswordInput
+						id="login-password"
+						name="password"
+						lockIcon
+						autocomplete="current-password"
+						bind:value={password}
+						onblur={() => (touchedPassword = true)}
+						required
+						disabled={submitting}
+						invalid={!!passwordError}
+						describedby={passwordError ? 'login-password-error' : undefined}
+					/>
 					{#if passwordError}
 						<p id="login-password-error" class="field-error">{passwordError}</p>
 					{/if}
@@ -223,9 +196,12 @@
 				</div>
 			{/if}
 
-			<label class="check-row compact-check">
+			<label class="check-row keep-check">
 				<input type="checkbox" bind:checked={keepLoggedIn} disabled={submitting} />
-				<span>Keep me logged in</span>
+				<span class="keep-copy">
+					<span>Keep me logged in</span>
+					<span class="field-hint">Not on a shared computer.</span>
+				</span>
 			</label>
 
 			<button type="submit" class="btn btn-primary btn-block" disabled={submitting}>
@@ -285,14 +261,14 @@
 		gap: var(--space-md);
 	}
 
-	.compact-check {
-		min-height: 36px;
+	.keep-check {
 		padding: 2px 0;
-		align-items: center;
 	}
 
-	.compact-check input[type='checkbox'] {
-		margin: 0;
+	.keep-copy {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
 	}
 
 	.link-btn {
