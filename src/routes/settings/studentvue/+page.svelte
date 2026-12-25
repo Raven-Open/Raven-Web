@@ -3,8 +3,11 @@
 	import { ApiError } from '$lib/api/client';
 	import {
 		getStudentVueCredentials,
+		getStudentVuePeriod,
 		updateStudentVueCredentials,
-		updateStudentVuePassword
+		updateStudentVuePassword,
+		updateStudentVuePeriod,
+		type GradingPeriodSummary
 	} from '$lib/api/studentvue';
 	import { errorMessage, goToLogin, redirectIfUnauthorized, userError } from '$lib/auth/guard';
 	import { authStore } from '$lib/stores/auth.svelte';
@@ -14,6 +17,7 @@
 	import AuthShell from '$lib/components/AuthShell.svelte';
 	import ManageCard from '$lib/components/ManageCard.svelte';
 	import PasswordInput from '$lib/components/PasswordInput.svelte';
+	import Select, { type SelectGroup } from '$lib/components/Select.svelte';
 	import '$lib/styles/app.css';
 
 	// Like the Classroom and Minga pages: a full page outside the app sidebar.
@@ -34,6 +38,44 @@
 	let syncing = $state(false);
 	let syncResult = $state('');
 
+	let periods = $state<GradingPeriodSummary[]>([]);
+	let savedPeriodChoice = $state('');
+	let periodChoice = $state('');
+	let periodSaving = $state(false);
+	let periodError = $state<string | null>(null);
+	let periodNotice = $state('');
+
+	const defaultPeriod = $derived(periods.find((p) => p.is_default) ?? null);
+	const periodGroups = $derived.by<SelectGroup[]>(() => {
+		const byGroup = new Map<string, GradingPeriodSummary[]>();
+		for (const p of periods) {
+			const key = p.group_name || '';
+			byGroup.set(key, [...(byGroup.get(key) ?? []), p]);
+		}
+		const entries = [...byGroup.entries()];
+		const groups: SelectGroup[] = [
+			{
+				label: '',
+				options: [
+					{
+						value: '',
+						label: defaultPeriod ? `Default (${defaultPeriod.name})` : 'Default (StudentVUE)'
+					}
+				]
+			}
+		];
+		for (const [group, items] of entries) {
+			groups.push({
+				label: group && entries.length > 1 ? group : '',
+				options: items.map((p) => ({
+					value: p.period_gu,
+					label: p.name
+				}))
+			});
+		}
+		return groups;
+	});
+
 	async function load() {
 		loading = true;
 		loadError = null;
@@ -44,9 +86,17 @@
 				await goToLogin();
 				return;
 			}
-			const [info] = await Promise.all([getStudentVueCredentials(), studentVueStore.refresh()]);
+			const [info, periodInfo] = await Promise.all([
+				getStudentVueCredentials(),
+				getStudentVuePeriod(),
+				studentVueStore.refresh()
+			]);
 			connectedAs = info.username;
 			if (!username) username = info.username ?? '';
+			periods = periodInfo.periods;
+			const nextChoice = periodInfo.preferred_period_gu ?? '';
+			savedPeriodChoice = nextChoice;
+			periodChoice = nextChoice;
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
 			loadError = "Couldn't load your StudentVUE connection.";
@@ -110,6 +160,41 @@
 						: "Couldn't update your StudentVUE password. Try again.";
 		} finally {
 			saving = false;
+		}
+	}
+
+	async function changePeriod(next: string) {
+		if (periodSaving) return;
+		const previous = savedPeriodChoice;
+		periodChoice = next;
+		periodSaving = true;
+		periodError = null;
+		periodNotice = '';
+		try {
+			const updated = await updateStudentVuePeriod(next || null);
+			periods = updated.periods;
+			const saved = updated.preferred_period_gu ?? '';
+			savedPeriodChoice = saved;
+			periodChoice = saved;
+			studentVueStore.clearDetails();
+			periodNotice = 'Grading period saved. Syncing grades…';
+			try {
+				await studentVueStore.sync();
+				periodNotice = 'Grading period saved and grades synced.';
+			} catch (syncErr) {
+				if (await redirectIfUnauthorized(syncErr)) return;
+				await studentVueStore.refresh().catch(() => {});
+				periodNotice =
+					syncErr instanceof ApiError && syncErr.status === 429
+						? 'Grading period saved. Grades will update on the next sync.'
+						: 'Grading period saved. Couldn’t sync right now—try again shortly.';
+			}
+		} catch (err) {
+			if (await redirectIfUnauthorized(err)) return;
+			periodChoice = previous;
+			periodError = errorMessage(err, "Couldn't save your grading period. Try again.");
+		} finally {
+			periodSaving = false;
 		}
 	}
 
@@ -230,6 +315,41 @@
 				</div>
 			{/if}
 		</ManageCard>
+
+		{#if connectedAs || periods.length > 0}
+			<section class="card stack period-card" aria-label="Grading period">
+				<div class="period-copy">
+					<h2 class="type-subtitle">Grading period</h2>
+					<p class="field-hint">
+						Choose which grading period Raven shows and syncs. StudentVUE’s default is used when left on
+						Default.
+					</p>
+				</div>
+				{#if periods.length === 0}
+					<p class="field-hint">Sync StudentVUE first to choose a grading period.</p>
+				{:else}
+					<div class="field period-field">
+						<label class="field-label" for="sv-grading-period">Active grading period</label>
+						<Select
+							id="sv-grading-period"
+							ariaLabel="Active grading period"
+							value={periodChoice}
+							groups={periodGroups}
+							disabled={periodSaving}
+							ariaInvalid={periodError !== null}
+							ariaDescribedby={periodError ? 'sv-period-error' : undefined}
+							onchange={(v) => void changePeriod(v)}
+						/>
+					</div>
+				{/if}
+				{#if periodError}
+					<div id="sv-period-error" class="alert-error" role="alert">{periodError}</div>
+				{/if}
+				{#if periodNotice}
+					<p class="field-hint status-note" role="status">{periodNotice}</p>
+				{/if}
+			</section>
+		{/if}
 	{/if}
 </AuthShell>
 
@@ -272,5 +392,25 @@
 		margin: 0;
 		font-size: 13px;
 		color: var(--color-on-surface-variant);
+	}
+
+	.period-card {
+		align-items: stretch;
+		width: 100%;
+	}
+
+	.period-copy {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-xs);
+	}
+
+	.period-copy h2,
+	.period-copy p {
+		margin: 0;
+	}
+
+	.period-field {
+		max-width: 320px;
 	}
 </style>

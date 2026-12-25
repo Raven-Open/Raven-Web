@@ -243,3 +243,22 @@ export function updateStudentVueCredentials(
 export function updateStudentVuePassword(password: string): Promise<StudentVueCredentialsUpdateResponse> {
 	return updateStudentVueCredentials({ password });
 }
+
+/** `GET`/`PUT /api/v1/studentvue/period`: grading periods and the student's chosen one. */
+export interface StudentVuePeriodResponse {
+	periods: GradingPeriodSummary[];
+	/** `null` means follow StudentVUE's own default period. */
+	preferred_period_gu: string | null;
+	active_period_gu: string;
+}
+
+export function getStudentVuePeriod(signal?: AbortSignal): Promise<StudentVuePeriodResponse> {
+	return apiRequest<StudentVuePeriodResponse>('/api/v1/studentvue/period', { signal });
+}
+
+export function updateStudentVuePeriod(periodGu: string | null): Promise<StudentVuePeriodResponse> {
+	return apiRequest<StudentVuePeriodResponse>('/api/v1/studentvue/period', {
+		method: 'PUT',
+		body: { period_gu: periodGu }
+	});
+}

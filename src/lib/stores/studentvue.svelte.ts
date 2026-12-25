@@ -166,6 +166,14 @@ class StudentVueStore {
 		return !entry || isStale(entry.at, this.lastSyncedAt);
 	}
 
+	/** Drops cached class detail pages (e.g. after changing the active grading period). */
+	clearDetails(): void {
+		const live = this.live();
+		if (!live) return;
+		this.cache = { ...live, details: {}, cachedAt: Date.now() };
+		saveCache(browserStorages(), this.persistent, this.cache);
+	}
+
 	/** Another tab logged out or switched accounts: stop writing grades from this one. */
 	cacheRemovedElsewhere(key: string | null): void {
 		if (!this.userId || (key !== null && key !== cacheKey(this.userId))) return;
