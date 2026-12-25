@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { cardSecondaryLine, classIcon, upcomingDueForCourse } from './subjectIcon.ts';
+import { cardSecondaryLine, classIcon, compactCardSecondaryLine, upcomingDueForCourse } from './subjectIcon.ts';
 
 describe('classIcon', () => {
 	test('matches subject keywords', () => {
@@ -85,5 +85,41 @@ describe('cardSecondaryLine', () => {
 	test('falls back to teacher and period, or nothing', () => {
 		assert.deepEqual(cardSecondaryLine({ ...base, teacher: null }, false), { text: 'Period 3' });
 		assert.equal(cardSecondaryLine({ missing_count: 0, upcoming_count: 0, teacher: null, period: null }, false), null);
+	});
+});
+
+describe('compactCardSecondaryLine', () => {
+	const base = { missing_count: 0, upcoming_count: 0, teacher: 'Mrs. Patel', period: '3' };
+	const essay = { title: 'Essay draft', bucket: 'today' };
+	const lab = { title: 'Lab report', bucket: 'tomorrow' };
+
+	test('missing work comes before anything due', () => {
+		assert.deepEqual(compactCardSecondaryLine({ ...base, missing_count: 2, upcoming_count: 4 }, [essay, lab]), {
+			text: '2 missing',
+			error: true
+		});
+	});
+
+	test('names the first item due today or tomorrow', () => {
+		assert.deepEqual(compactCardSecondaryLine({ ...base, upcoming_count: 3 }, [essay]), {
+			text: 'Due today · Essay draft'
+		});
+		assert.deepEqual(compactCardSecondaryLine({ ...base, upcoming_count: 3 }, [lab]), {
+			text: 'Due tomorrow · Lab report'
+		});
+	});
+
+	test('counts the items it does not name', () => {
+		assert.deepEqual(compactCardSecondaryLine(base, [essay, lab]), { text: 'Due today · Essay draft (+1)' });
+		assert.deepEqual(compactCardSecondaryLine(base, [lab, lab, lab]), { text: 'Due tomorrow · Lab report (+2)' });
+	});
+
+	test('falls back to the upcoming count, then teacher and period, or nothing', () => {
+		assert.deepEqual(compactCardSecondaryLine({ ...base, upcoming_count: 3 }, []), { text: '3 upcoming' });
+		assert.deepEqual(compactCardSecondaryLine(base, []), { text: 'Mrs. Patel · Period 3' });
+		assert.equal(
+			compactCardSecondaryLine({ missing_count: 0, upcoming_count: 0, teacher: null, period: null }, []),
+			null
+		);
 	});
 });

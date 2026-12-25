@@ -70,3 +70,19 @@ export function cardSecondaryLine(
 	const meta = [course.teacher, course.period ? `Period ${course.period}` : null].filter(Boolean).join(' · ');
 	return meta ? { text: meta } : null;
 }
+
+/**
+ * The one muted line of a row card, which has no due-soon strip: missing work first, then the first
+ * item due today or tomorrow (with how many more), then "N upcoming", then the teacher and period.
+ * `upcoming` is `upcomingDueForCourse`'s list, today first.
+ */
+export function compactCardSecondaryLine(
+	course: Parameters<typeof cardSecondaryLine>[0],
+	upcoming: readonly Pick<DueItemForCourse, 'title' | 'bucket'>[]
+): { text: string; error?: boolean } | null {
+	const next = upcoming[0];
+	if (course.missing_count > 0 || !next) return cardSecondaryLine(course, false);
+	const when = next.bucket === 'today' ? 'Due today' : 'Due tomorrow';
+	const more = upcoming.length > 1 ? ` (+${upcoming.length - 1})` : '';
+	return { text: `${when} · ${next.title}${more}` };
+}

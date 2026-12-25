@@ -24,7 +24,14 @@
 	import ClassroomSetupCard from '$lib/components/classroom/ClassroomSetupCard.svelte';
 	import { classroomStore } from '$lib/stores/classroom.svelte';
 	import { todayStore } from '$lib/stores/today.svelte';
-	import { cardSecondaryLine, classIcon, upcomingDueForCourse, type ClassIcon } from '$lib/classes/subjectIcon';
+	import {
+		cardSecondaryLine,
+		classIcon,
+		compactCardSecondaryLine,
+		upcomingDueForCourse,
+		type ClassIcon
+	} from '$lib/classes/subjectIcon';
+	import { hasFlag } from '$lib/flags';
 	import { recordFunnelEvent } from '$lib/api/funnel';
 	import { takeSignupToGradesMs } from '$lib/onboarding/session';
 	import { hasRealGrades, markRealGradesSeen } from '$lib/push/prompt';
@@ -35,6 +42,9 @@
 		(authStore.user as { onboarding_completed?: boolean } | null)?.onboarding_completed !== false
 	);
 	const showClassroomSetup = $derived(classroomStore.notConnected && onboardingDone);
+
+	/** One centered column of row cards instead of the card grid. */
+	const redesigned = $derived(hasFlag('classes_redesign'));
 
 	type Source = 'all' | 'gc' | 'sv';
 
@@ -277,7 +287,25 @@
 	</svg>
 {/snippet}
 
-<div class="classes-page">
+{#snippet sourcePill(course: CourseListItem, label: string)}
+	<span class={['pill', course.source === 'sv' ? 'pill-outline' : 'pill-filled']}>
+		{label}
+	</span>
+{/snippet}
+
+{#snippet cardMenu(course: CourseListItem)}
+	<div class="card-menu">
+		<CardMenu
+			label={`Options for ${course.name}`}
+			actions={[
+				{ label: 'Class color', onSelect: () => (colorPickerCourse = course) },
+				{ label: 'Hide class', onSelect: () => setHidden(course, true) }
+			]}
+		/>
+	</div>
+{/snippet}
+
+<div class="classes-page" class:classes-v2={redesigned}>
 	{#if authStore.notice}
 		<div class="alert-info notice">
 			<span role="status">{authStore.notice}</span>
@@ -373,89 +401,119 @@
 				{@const accent = resolveClassColorVar(course.id, course.name, privacyStore.classColors)}
 				{@const transitionName = classTitleTransitionName(course.id)}
 				{@const upcoming = upcomingDueForCourse(course, dueItems, Date.now())}
-				{@const secondary = cardSecondaryLine(course, upcoming.length > 0)}
+				{@const secondary = redesigned
+					? compactCardSecondaryLine(course, upcoming)
+					: cardSecondaryLine(course, upcoming.length > 0)}
 				<li
 					class="grid-item class-card"
 					style:--accent={accent}
 					animate:flip={{ duration: flipDuration(220) }}
 					in:fade={{ duration: fadeDuration(160) }}
 				>
-					<div class="card-top">
-						<h2 class="course-name" style="view-transition-name: {transitionName}">
-							<span class="subj-icon" aria-hidden="true">
-								{@render subjectIcon(classIcon(course.name))}
-							</span>
-							<!-- Stretched link: its ::after covers the card, so the grade button can sit above it. -->
-							<a
-								href={`/classes/${encodeURIComponent(course.id)}`}
-								class="card-link"
-								data-sveltekit-preload-data="hover"
-							>{course.name}</a>
-						</h2>
-						{#if label}
-							<span class={['pill', course.source === 'sv' ? 'pill-outline' : 'pill-filled']}>
-								{label}
-							</span>
-						{/if}
-					</div>
-
-					{#if grade}
-						<div class="card-grade tabular-nums">
-							<GradeValue
-								value={grade}
-								ariaLabel={`${course.name} grade`}
-								revealedOverride={revealAll}
-							/>
-						</div>
-					{/if}
-
-					{#if secondary}
-						<p class={['type-body-sm muted card-secondary tabular-nums', secondary.error && 'status-err']}>
-							{secondary.text}
-						</p>
-					{/if}
-					{#if upcoming.length > 0}
-						<div class="card-upcoming">
-							<ul class="upcoming" aria-label={`Due soon in ${course.name}`}>
-								{#each upcoming.slice(0, 2) as item (item.id)}
-									{@const tName = transitionNameFromHref(item.assignment_href)}
-									<li>
-										<a
-											class="upcoming-entry"
-											href={item.assignment_href}
-											data-sveltekit-preload-data="hover"
-											onpointerdown={() => tName && uiStore.armTitleTransition(tName)}
-											onclick={() => tName && uiStore.armTitleTransition(tName)}
-										>
-											<span
-												class="upcoming-title"
-												style:view-transition-name={tName && uiStore.activeTitleTransition === tName ? tName : undefined}
-											>{item.title}</span>
-											<span class={['upcoming-tag', item.bucket === 'today' && 'upcoming-tag-today']}>
-												{item.bucket === 'today' ? 'Due today' : 'Due tomorrow'}
-											</span>
-										</a>
-									</li>
-								{/each}
-							</ul>
-							{#if upcoming.length > 2}
-								<a
-									class="upcoming-more type-body-sm"
-									href={`/classes/due?course=${encodeURIComponent(course.id)}`}
-									data-sveltekit-preload-data="hover"
-								>+{upcoming.length - 2} more</a>
+					{#if redesigned}
+						<span class="card-badge" aria-hidden="true">
+							{@render subjectIcon(classIcon(course.name))}
+						</span>
+						<div class="card-main">
+							<div class="card-title">
+								<h2 class="course-name" style="view-transition-name: {transitionName}">
+									<!-- Stretched link: its ::after covers the row. -->
+									<a
+										href={`/classes/${encodeURIComponent(course.id)}`}
+										class="card-link"
+										data-sveltekit-preload-data="hover"
+									>{course.name}</a>
+								</h2>
+								{#if label}
+									{@render sourcePill(course, label)}
+								{/if}
+							</div>
+							{#if secondary}
+								<p class={['type-body-sm muted card-secondary tabular-nums', secondary.error && 'status-err']}>
+									{secondary.text}
+								</p>
 							{/if}
 						</div>
+						<div class="card-side">
+							{#if grade}
+								<div class="card-grade tabular-nums">
+									<GradeValue
+										value={grade}
+										ariaLabel={`${course.name} grade`}
+										revealedOverride={revealAll}
+									/>
+								</div>
+							{/if}
+							{@render cardMenu(course)}
+						</div>
+					{:else}
+						<div class="card-top">
+							<h2 class="course-name" style="view-transition-name: {transitionName}">
+								<span class="subj-icon" aria-hidden="true">
+									{@render subjectIcon(classIcon(course.name))}
+								</span>
+								<!-- Stretched link: its ::after covers the card, so the grade button can sit above it. -->
+								<a
+									href={`/classes/${encodeURIComponent(course.id)}`}
+									class="card-link"
+									data-sveltekit-preload-data="hover"
+								>{course.name}</a>
+							</h2>
+							{#if label}
+								{@render sourcePill(course, label)}
+							{/if}
+						</div>
+
+						{#if grade}
+							<div class="card-grade tabular-nums">
+								<GradeValue
+									value={grade}
+									ariaLabel={`${course.name} grade`}
+									revealedOverride={revealAll}
+								/>
+							</div>
+						{/if}
+
+						{#if secondary}
+							<p class={['type-body-sm muted card-secondary tabular-nums', secondary.error && 'status-err']}>
+								{secondary.text}
+							</p>
+						{/if}
+						{#if upcoming.length > 0}
+							<div class="card-upcoming">
+								<ul class="upcoming" aria-label={`Due soon in ${course.name}`}>
+									{#each upcoming.slice(0, 2) as item (item.id)}
+										{@const tName = transitionNameFromHref(item.assignment_href)}
+										<li>
+											<a
+												class="upcoming-entry"
+												href={item.assignment_href}
+												data-sveltekit-preload-data="hover"
+												onpointerdown={() => tName && uiStore.armTitleTransition(tName)}
+												onclick={() => tName && uiStore.armTitleTransition(tName)}
+											>
+												<span
+													class="upcoming-title"
+													style:view-transition-name={tName && uiStore.activeTitleTransition === tName ? tName : undefined}
+												>{item.title}</span>
+												<span class={['upcoming-tag', item.bucket === 'today' && 'upcoming-tag-today']}>
+													{item.bucket === 'today' ? 'Due today' : 'Due tomorrow'}
+												</span>
+											</a>
+										</li>
+									{/each}
+								</ul>
+								{#if upcoming.length > 2}
+									<a
+										class="upcoming-more type-body-sm"
+										href={`/classes/due?course=${encodeURIComponent(course.id)}`}
+										data-sveltekit-preload-data="hover"
+									>+{upcoming.length - 2} more</a>
+								{/if}
+							</div>
+						{/if}
+						{@render cardMenu(course)}
 					{/if}
-					<div class="card-menu">
-						<CardMenu
-							label={`Options for ${course.name}`}
-							actions={[
-								{ label: 'Class color', onSelect: () => (colorPickerCourse = course) },
-								{ label: 'Hide class', onSelect: () => setHidden(course, true) }
-							]}
-						/>
-					</div>
 				</li>
 			{/each}
 		</ul>
@@ -1015,6 +1073,203 @@
 		.class-card:has(.card-link:active),
 		.upcoming-entry:active {
 			transform: none;
+		}
+	}
+
+	/*
+	 * classes_redesign: one centered column of row cards. Kept last so it wins over the grid and card
+	 * rules above, media queries included.
+	 */
+	.classes-v2 {
+		width: 100%;
+		max-width: 768px;
+		margin-inline: auto;
+	}
+
+	.classes-v2 .search-box {
+		max-width: none;
+	}
+
+	.classes-v2 .grid,
+	.classes-v2 .skeleton-grid :global(.skeleton-card) {
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-compact);
+	}
+
+	/* The loading rows match the real ones: badge, two lines, grade. */
+	.classes-v2 .skeleton-grid :global(.sk-card) {
+		display: grid;
+		grid-template-columns: 40px minmax(0, 1fr) auto;
+		align-content: center;
+		align-items: center;
+		gap: var(--space-xs) var(--space-md);
+		min-height: 72px;
+		padding: var(--space-md);
+		border-radius: var(--radius-xl);
+	}
+
+	.classes-v2 .skeleton-grid :global(.sk-card)::before {
+		content: '';
+		grid-row: 1 / span 2;
+		grid-column: 1;
+		aspect-ratio: 1;
+		border-radius: var(--radius-full);
+		background-color: var(--color-surface-container-high);
+	}
+
+	.classes-v2 .skeleton-grid :global(.sk-title),
+	.classes-v2 .skeleton-grid :global(.sk-sub) {
+		grid-column: 2;
+	}
+
+	.classes-v2 .skeleton-grid :global(.sk-metric) {
+		grid-row: 1 / span 2;
+		grid-column: 3;
+		width: 64px;
+	}
+
+	/*
+	 * A container can't restyle itself in its own query, so the row may always wrap. It only does once
+	 * the query below gives the grade a full line.
+	 */
+	.classes-v2 .class-card {
+		--badge-size: 40px;
+		container-type: inline-size;
+		flex-flow: row wrap;
+		align-items: center;
+		align-content: center;
+		gap: var(--space-xs) var(--space-md);
+		min-height: 72px;
+		padding: var(--space-md);
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-xl);
+	}
+
+	.classes-v2 .card-link::after {
+		border-radius: var(--radius-xl);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.classes-v2 .class-card:hover {
+			border-color: var(--color-outline);
+		}
+	}
+
+	/* An open menu hangs over the next row, which would otherwise paint on top of it. */
+	.classes-v2 .class-card:has(.card-menu :global([aria-expanded='true'])) {
+		z-index: 2;
+	}
+
+	.card-badge {
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: var(--badge-size);
+		min-height: var(--badge-size);
+		aspect-ratio: 1;
+		border-radius: var(--radius-full);
+		color: var(--accent);
+		background-color: color-mix(in srgb, var(--accent) 14%, transparent);
+	}
+
+	.card-badge svg {
+		width: 20px;
+		height: 20px;
+	}
+
+	.card-main {
+		flex: 1 1 0;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	.card-title {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 2px var(--space-sm);
+		min-width: 0;
+	}
+
+	.classes-v2 .course-name {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+	}
+
+	.classes-v2 .card-secondary {
+		overflow: hidden;
+		font-size: 14px;
+		line-height: 20px;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.card-side {
+		flex-shrink: 0;
+		display: flex;
+		align-items: center;
+		gap: var(--space-xs);
+	}
+
+	/* Taps on a plain grade open the class like the rest of the row; a blurred one is a button. */
+	.classes-v2 .card-grade {
+		align-self: auto;
+		font-size: 24px;
+		white-space: nowrap;
+		pointer-events: none;
+	}
+
+	.classes-v2 .card-grade :global(button) {
+		pointer-events: auto;
+	}
+
+	/* The dots line up near the row's padding edge, not a button's width inside it. */
+	.classes-v2 .card-menu {
+		position: relative;
+		top: auto;
+		right: auto;
+		z-index: 1;
+		margin-right: calc(var(--space-sm) * -1);
+	}
+
+	/* Drop the phone nudge meant for a card's corner. */
+	.classes-v2 .card-menu :global(.kebab) {
+		margin: 0;
+	}
+
+	@media (max-width: 479px) {
+		.classes-v2 .class-card {
+			--badge-size: 36px;
+			gap: var(--space-xs) var(--space-compact);
+			padding: var(--space-compact);
+		}
+
+		.classes-v2 .skeleton-grid :global(.sk-card) {
+			grid-template-columns: 36px minmax(0, 1fr) auto;
+			padding: var(--space-compact);
+		}
+
+		.classes-v2 .card-grade {
+			font-size: 18px;
+		}
+	}
+
+	/* Too narrow for name and grade side by side (320 px, or 200% zoom): the grade goes under the text. */
+	@container (max-width: 300px) {
+		.classes-v2 .card-side {
+			display: contents;
+		}
+
+		.classes-v2 .card-grade {
+			order: 1;
+			flex: 0 0 calc(100% - var(--badge-size) - var(--space-compact));
+			margin-left: calc(var(--badge-size) + var(--space-compact));
 		}
 	}
 </style>

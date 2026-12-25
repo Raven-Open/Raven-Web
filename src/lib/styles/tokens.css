@@ -274,3 +274,208 @@
 :root[data-theme='light'] {
 	color-scheme: light;
 }
+
+/* Color palettes, set as data-palette on <html>. Without the attribute nothing below applies.
+ * Every token a light palette block sets must also be set in both of that palette's dark
+ * blocks: the light block ties the base dark blocks on specificity and comes later, so a
+ * missing one would show its light value in dark mode (contrast.test.ts checks this).
+ */
+
+/* Blue, light: accents only. Surfaces, ink and outlines keep the neutral base. */
+:root[data-palette='blue'] {
+	--color-primary: #164781;
+	--color-on-primary: #FFFFFF;
+	--color-primary-container: #2E5E9A;
+	--color-on-primary-container: #FFFFFF;
+
+	--color-secondary: #25364C;
+	--color-on-secondary: #FFFFFF;
+	--color-secondary-container: #D4E4F8;
+	--color-on-secondary-container: #0D1B2D;
+
+	--color-inverse-primary: #A6C7F1;
+}
+
+/* Blue, dark via system preference */
+@media (prefers-color-scheme: dark) {
+	:root[data-palette='blue']:not([data-theme='light']) {
+		color-scheme: dark;
+
+		--color-primary: #8FBBFF;
+		--color-on-primary: #0B223E;
+		--color-primary-container: #3E6596;
+		--color-on-primary-container: #FFFFFF;
+
+		--color-secondary: #ADC0D8;
+		--color-on-secondary: #162537;
+		--color-secondary-container: #23344A;
+		--color-on-secondary-container: #C2D3E8;
+
+		--color-background: #0E151F;
+		--color-on-background: #DEE5EE;
+		--color-surface: #0E151F;
+		--color-surface-dim: #0E151F;
+		--color-surface-bright: #354150;
+		--color-surface-container-lowest: #080E15;
+		--color-surface-container-low: #141C27;
+		--color-surface-container: #18212D;
+		--color-surface-container-high: #202B38;
+		--color-surface-container-highest: #293544;
+		--color-on-surface: #DEE5EE;
+
+		--color-surface-variant: #2E3C4D;
+		--color-on-surface-variant: #B7C6D8;
+		--color-outline: #8191A5;
+		--color-outline-variant: #384658;
+
+		--color-inverse-surface: #DEE5EE;
+		--color-inverse-on-surface: #222933;
+		--color-inverse-primary: #305686;
+
+		--color-card: var(--color-surface-container-low);
+		--color-popover: var(--color-surface-container-high);
+	}
+}
+
+/* Blue, explicit dark */
+:root[data-palette='blue'][data-theme='dark'] {
+	color-scheme: dark;
+
+	--color-primary: #8FBBFF;
+	--color-on-primary: #0B223E;
+	--color-primary-container: #3E6596;
+	--color-on-primary-container: #FFFFFF;
+
+	--color-secondary: #ADC0D8;
+	--color-on-secondary: #162537;
+	--color-secondary-container: #23344A;
+	--color-on-secondary-container: #C2D3E8;
+
+	--color-background: #0E151F;
+	--color-on-background: #DEE5EE;
+	--color-surface: #0E151F;
+	--color-surface-dim: #0E151F;
+	--color-surface-bright: #354150;
+	--color-surface-container-lowest: #080E15;
+	--color-surface-container-low: #141C27;
+	--color-surface-container: #18212D;
+	--color-surface-container-high: #202B38;
+	--color-surface-container-highest: #293544;
+	--color-on-surface: #DEE5EE;
+
+	--color-surface-variant: #2E3C4D;
+	--color-on-surface-variant: #B7C6D8;
+	--color-outline: #8191A5;
+	--color-outline-variant: #384658;
+
+	--color-inverse-surface: #DEE5EE;
+	--color-inverse-on-surface: #222933;
+	--color-inverse-primary: #305686;
+
+	--color-card: var(--color-surface-container-low);
+	--color-popover: var(--color-surface-container-high);
+}
+
+/* Green, light: accents only. Surfaces, ink and outlines keep the neutral base. */
+:root[data-palette='green'] {
+	--color-primary: #085634;
+	--color-on-primary: #FFFFFF;
+	--color-primary-container: #286D4A;
+	--color-on-primary-container: #FFFFFF;
+
+	--color-secondary: #203C2C;
+	--color-on-secondary: #FFFFFF;
+	--color-secondary-container: #CFEADC;
+	--color-on-secondary-container: #072013;
+
+	--color-inverse-primary: #9ED2B3;
+
+	--color-delta-up: #006D54;
+	--color-delta-up-bg: rgba(0, 109, 84, 0.11);
+}
+
+/* Green, dark via system preference */
+@media (prefers-color-scheme: dark) {
+	:root[data-palette='green']:not([data-theme='light']) {
+		color-scheme: dark;
+
+		--color-primary: #85C692;
+		--color-on-primary: #072918;
+		--color-primary-container: #377152;
+		--color-on-primary-container: #FFFFFF;
+
+		--color-secondary: #A9C6B4;
+		--color-on-secondary: #112A1C;
+		--color-secondary-container: #1D3A2A;
+		--color-on-secondary-container: #BFD8C8;
+
+		--color-background: #0C1811;
+		--color-on-background: #DDE8E1;
+		--color-surface: #0C1811;
+		--color-surface-dim: #0C1811;
+		--color-surface-bright: #32453A;
+		--color-surface-container-lowest: #07100A;
+		--color-surface-container-low: #111F17;
+		--color-surface-container: #15241B;
+		--color-surface-container-high: #1E2F25;
+		--color-surface-container-highest: #27392E;
+		--color-on-surface: #DDE8E1;
+
+		--color-surface-variant: #2B4034;
+		--color-on-surface-variant: #B5CABD;
+		--color-outline: #7E9687;
+		--color-outline-variant: #354B3E;
+
+		--color-inverse-surface: #DDE8E1;
+		--color-inverse-on-surface: #212C25;
+		--color-inverse-primary: #1D6442;
+
+		--color-card: var(--color-surface-container-low);
+		--color-popover: var(--color-surface-container-high);
+
+		--color-delta-up: #94E8CD;
+		--color-delta-up-bg: rgba(148, 232, 205, 0.14);
+	}
+}
+
+/* Green, explicit dark */
+:root[data-palette='green'][data-theme='dark'] {
+	color-scheme: dark;
+
+	--color-primary: #85C692;
+	--color-on-primary: #072918;
+	--color-primary-container: #377152;
+	--color-on-primary-container: #FFFFFF;
+
+	--color-secondary: #A9C6B4;
+	--color-on-secondary: #112A1C;
+	--color-secondary-container: #1D3A2A;
+	--color-on-secondary-container: #BFD8C8;
+
+	--color-background: #0C1811;
+	--color-on-background: #DDE8E1;
+	--color-surface: #0C1811;
+	--color-surface-dim: #0C1811;
+	--color-surface-bright: #32453A;
+	--color-surface-container-lowest: #07100A;
+	--color-surface-container-low: #111F17;
+	--color-surface-container: #15241B;
+	--color-surface-container-high: #1E2F25;
+	--color-surface-container-highest: #27392E;
+	--color-on-surface: #DDE8E1;
+
+	--color-surface-variant: #2B4034;
+	--color-on-surface-variant: #B5CABD;
+	--color-outline: #7E9687;
+	--color-outline-variant: #354B3E;
+
+	--color-inverse-surface: #DDE8E1;
+	--color-inverse-on-surface: #212C25;
+	--color-inverse-primary: #1D6442;
+
+	--color-card: var(--color-surface-container-low);
+	--color-popover: var(--color-surface-container-high);
+
+	--color-delta-up: #94E8CD;
+	--color-delta-up-bg: rgba(148, 232, 205, 0.14);
+}

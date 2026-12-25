@@ -7,6 +7,7 @@
 	 */
 	import { tick, type Snippet } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { fade, slide } from 'svelte/transition';
 	import Select from '$lib/components/Select.svelte';
 	import NumberFlow from '@number-flow/svelte';
@@ -33,7 +34,7 @@
 	import { formatAssignmentPercent, formatAssignmentScore } from '$lib/grades/assignmentScore';
 	import { rowScoreDisplay } from '$lib/grades/rowScore';
 	import { assignmentTitle, formatDate, formatPercent, formatPoints } from '$lib/format';
-	import { readCategoriesCollapsed, writeCategoriesCollapsed } from './categoriesCollapse';
+	import { readCategoriesPreference, resolveCategoriesCollapsed, writeCategoriesCollapsed } from './categoriesCollapse';
 	import {
 		dropRuleText,
 		formatImpactDelta,
@@ -79,6 +80,10 @@
 		revealAll?: boolean;
 		/** Rendered between the category breakdown and the assignments (what-if bar, solver). */
 		between?: Snippet;
+		/** The `grades_redesign` layout: assignment tiles first, breakdown below or in a side rail. */
+		redesigned?: boolean;
+		/** Grade trend for the redesigned breakdown; leave out when there is nothing to draw. */
+		trend?: Snippet;
 	}
 
 	let {
@@ -100,8 +105,12 @@
 		onVoteTest,
 		onClearFilters,
 		revealAll = false,
-		between
+		between,
+		redesigned = false,
+		trend
 	}: Props = $props();
+
+	type AriaRole = 'table' | 'rowgroup' | 'row' | 'columnheader' | 'rowheader' | 'cell';
 
 	const uid = $props.id();
 
@@ -226,11 +235,17 @@
 
 	// ---- Categories collapse (per-device memory) ----
 
-	let categoriesCollapsed = $state(readCategoriesCollapsed());
+	/** What the student last chose on this device; null until they touch the toggle. */
+	let categoriesPreference = $state(readCategoriesPreference());
+	/** Same breakpoint as the `.grades-rail` side column. */
+	const railWide = new MediaQuery('min-width: 1200px', false);
+	const categoriesCollapsed = $derived(
+		resolveCategoriesCollapsed(categoriesPreference, redesigned && railWide.current)
+	);
 
 	function toggleCategories() {
-		categoriesCollapsed = !categoriesCollapsed;
-		writeCategoriesCollapsed(categoriesCollapsed);
+		categoriesPreference = !categoriesCollapsed;
+		writeCategoriesCollapsed(categoriesPreference);
 	}
 
 	// ---- Expandable SV assignment details & test switcher ----
@@ -347,6 +362,11 @@
 
 	// ---- Layout transition when toggling Hypothetical mode (rows widen & grow) ----
 
+	/** What moves with a row: its whole tile when redesigned, so border and background travel with the content. */
+	function flipTarget(row: HTMLElement): HTMLElement {
+		return (redesigned && row.closest<HTMLElement>('tbody.asg-group')) || row;
+	}
+
 	let asgSurfaceEl = $state<HTMLElement | null>(null);
 	let lastHypoOn: boolean | null = null;
 	let hypoFlipSnap: {
@@ -369,7 +389,7 @@
 		const vh = typeof window !== 'undefined' ? window.innerHeight : 900;
 		const rowsMap = new Map<string, { top: number; scoreLeft: number; scoreWidth: number; nameWidth: number }>();
 		for (const row of asgSurfaceEl.querySelectorAll<HTMLTableRowElement>('tr.asg-row[id]')) {
-			const rect = row.getBoundingClientRect();
+			const rect = flipTarget(row).getBoundingClientRect();
 			if (rect.bottom < -300 || rect.top > vh + 400) continue;
 			const scoreEl = row.querySelector<HTMLElement>('td.score-cell');
 			const nameEl = row.querySelector<HTMLElement>('th.name-cell');
@@ -399,7 +419,8 @@
 		const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
 		const newHeight = surface.getBoundingClientRect().height;
 		if (Math.abs(newHeight - snap.surfaceHeight) > 1 && typeof surface.animate === 'function') {
-			surface.style.overflow = 'hidden';
+			// `clip` isn't a scroll container, so the redesigned column labels stay stuck while it runs.
+			surface.style.overflow = redesigned ? 'visible clip' : 'hidden';
 			const anim = surface.animate(
 				[{ height: `${snap.surfaceHeight}px` }, { height: `${newHeight}px` }],
 				{ duration: 340, easing }
@@ -415,10 +436,11 @@
 		for (const [id, prev] of snap.rows) {
 			const row = document.getElementById(id);
 			if (!row || typeof row.animate !== 'function') continue;
-			const rect = row.getBoundingClientRect();
+			const mover = flipTarget(row);
+			const rect = mover.getBoundingClientRect();
 			const dy = prev.top - rect.top;
 			if (Math.abs(dy) > 1) {
-				row.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], {
+				mover.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], {
 					duration: 360,
 					easing
 				});
@@ -490,6 +512,12 @@
 		}
 		return out;
 	});
+
+	const hasRailContent = $derived((data.is_weighting_on && categoryRows.length > 0) || Boolean(trend));
+
+	function ariaRole(role: AriaRole): AriaRole | undefined {
+		return redesigned ? role : undefined;
+	}
 
 	// ---- Inline editing (Hypothetical on) ----
 
@@ -684,551 +712,604 @@
 	</span>
 {/snippet}
 
-{#if data.is_weighting_on && categoryRows.length > 0}
-	<section class="surface" aria-labelledby={`${uid}-cats`}>
-		<button
-			type="button"
-			class="cat-toggle"
-			aria-expanded={!categoriesCollapsed}
-			aria-controls={`${uid}-cats-panel`}
-			onclick={toggleCategories}
-		>
-			<span class="cat-toggle-label">
-				<span id={`${uid}-cats`} class="section-title type-subtitle">Categories</span>
-				{#if categoriesCollapsed}
-					<span class="type-label-md muted tabular-nums">
-						{categoryRows.length} {categoryRows.length === 1 ? 'category' : 'categories'}
-					</span>
-				{/if}
-			</span>
-			<svg
-				class="chevron"
-				class:rotated={!categoriesCollapsed}
-				viewBox="0 0 24 24"
-				width="18"
-				height="18"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.75"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-				aria-hidden="true"
+{#snippet categoriesSection()}
+	{#if data.is_weighting_on && categoryRows.length > 0}
+		<section class="surface" aria-labelledby={`${uid}-cats`}>
+			<button
+				type="button"
+				class="cat-toggle"
+				aria-expanded={!categoriesCollapsed}
+				aria-controls={`${uid}-cats-panel`}
+				onclick={toggleCategories}
 			>
-				<path d="m6 9 6 6 6-6" />
-			</svg>
-		</button>
-		<div
-			id={`${uid}-cats-panel`}
-			class="collapse-panel"
-			class:collapsed={categoriesCollapsed}
-			inert={categoriesCollapsed}
-		>
-			<div class="collapse-inner">
-				<div class="cats-wrap">
-					<table class="grid cats">
-						<thead>
-							<tr>
-								<th scope="col">Category</th>
-								{#if data.is_weighting_on}<th scope="col" class="num wide">Weight</th>{/if}
-								<th scope="col" class="num wide">Points</th>
-								<th scope="col" class="num">Percent</th>
-								{#if changed}<th scope="col" class="num">What-if</th>{/if}
-							</tr>
-						</thead>
-						<tbody>
-							{#each categoryRows as c (c.id)}
-								{@const weight = data.is_weighting_on && c.weight !== null ? formatPercent(c.weight, 1) : null}
-								{@const points = `${formatPoints(c.earned)} / ${formatPoints(c.possible)}`}
+				<span class="cat-toggle-label">
+					<span id={`${uid}-cats`} class="section-title type-subtitle">Categories</span>
+					{#if categoriesCollapsed}
+						<span class="type-label-md muted tabular-nums">
+							{categoryRows.length} {categoryRows.length === 1 ? 'category' : 'categories'}
+						</span>
+					{/if}
+				</span>
+				<svg
+					class="chevron"
+					class:rotated={!categoriesCollapsed}
+					viewBox="0 0 24 24"
+					width="18"
+					height="18"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.75"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
+					<path d="m6 9 6 6 6-6" />
+				</svg>
+			</button>
+			<div
+				id={`${uid}-cats-panel`}
+				class="collapse-panel"
+				class:collapsed={categoriesCollapsed}
+				inert={categoriesCollapsed}
+			>
+				<div class="collapse-inner">
+					<div class="cats-wrap">
+						<table class="grid cats">
+							<thead>
 								<tr>
-									<th scope="row">
-										<span class="cat-name">{c.name}</span>
-										<span class="sub muted narrow tabular-nums">
-											{weight ? `${weight} of grade · ` : ''}<GradeValue value={points} ariaLabel={`Reveal ${c.name} points`} revealedOverride={revealAll} />
-										</span>
-										{#if c.drop}<span class="sub muted">{c.drop}</span>{/if}
-									</th>
-									{#if data.is_weighting_on}
-										<td class="num wide tabular-nums">{weight ?? '—'}</td>
-									{/if}
-									<td class="num wide tabular-nums">
-										<GradeValue value={points} ariaLabel={`Reveal ${c.name} points`} revealedOverride={revealAll} />
-									</td>
-									<td class="num tabular-nums">
-										<GradeValue value={formatPercent(c.percent)} ariaLabel={`Reveal ${c.name} percent`} revealedOverride={revealAll}>
-											{#if c.percent !== null && Number.isFinite(c.percent)}
-												<NumberFlow
-													value={c.percent / 100}
-													format={{ style: 'percent', maximumFractionDigits: 2 }}
-													spinTiming={CELL_SPIN_TIMING}
-													transformTiming={GRADE_TRANSFORM_TIMING}
-													opacityTiming={GRADE_OPACITY_TIMING}
-												/>
-											{:else}
-												{formatPercent(c.percent)}
-											{/if}
-										</GradeValue>
-									</td>
-									{#if changed}
-										<td class="num tabular-nums" class:hypo-cell={c.differs}>
-											<GradeValue
-												value={formatPercent(c.hypoPercent)}
-												ariaLabel={`Reveal ${c.name} what-if percent`}
-												revealedOverride={revealAll}
-											>
-												{#if c.hypoPercent !== null && Number.isFinite(c.hypoPercent)}
+									<th scope="col">Category</th>
+									{#if data.is_weighting_on}<th scope="col" class="num wide">Weight</th>{/if}
+									<th scope="col" class="num wide">Points</th>
+									<th scope="col" class="num">Percent</th>
+									{#if changed}<th scope="col" class="num">What-if</th>{/if}
+								</tr>
+							</thead>
+							<tbody>
+								{#each categoryRows as c (c.id)}
+									{@const weight = data.is_weighting_on && c.weight !== null ? formatPercent(c.weight, 1) : null}
+									{@const points = `${formatPoints(c.earned)} / ${formatPoints(c.possible)}`}
+									<tr>
+										<th scope="row">
+											<span class="cat-name">{c.name}</span>
+											<span class="sub muted narrow tabular-nums">
+												{weight ? `${weight} of grade · ` : ''}<GradeValue value={points} ariaLabel={`Reveal ${c.name} points`} revealedOverride={revealAll} />
+											</span>
+											{#if c.drop}<span class="sub muted">{c.drop}</span>{/if}
+										</th>
+										{#if data.is_weighting_on}
+											<td class="num wide tabular-nums">{weight ?? '—'}</td>
+										{/if}
+										<td class="num wide tabular-nums">
+											<GradeValue value={points} ariaLabel={`Reveal ${c.name} points`} revealedOverride={revealAll} />
+										</td>
+										<td class="num tabular-nums">
+											<GradeValue value={formatPercent(c.percent)} ariaLabel={`Reveal ${c.name} percent`} revealedOverride={revealAll}>
+												{#if c.percent !== null && Number.isFinite(c.percent)}
 													<NumberFlow
-														value={c.hypoPercent / 100}
+														value={c.percent / 100}
 														format={{ style: 'percent', maximumFractionDigits: 2 }}
 														spinTiming={CELL_SPIN_TIMING}
 														transformTiming={GRADE_TRANSFORM_TIMING}
 														opacityTiming={GRADE_OPACITY_TIMING}
 													/>
 												{:else}
-													{formatPercent(c.hypoPercent)}
+													{formatPercent(c.percent)}
 												{/if}
 											</GradeValue>
 										</td>
-									{/if}
-								</tr>
-							{/each}
-						</tbody>
-					</table>
+										{#if changed}
+											<td class="num tabular-nums" class:hypo-cell={c.differs}>
+												<GradeValue
+													value={formatPercent(c.hypoPercent)}
+													ariaLabel={`Reveal ${c.name} what-if percent`}
+													revealedOverride={revealAll}
+												>
+													{#if c.hypoPercent !== null && Number.isFinite(c.hypoPercent)}
+														<NumberFlow
+															value={c.hypoPercent / 100}
+															format={{ style: 'percent', maximumFractionDigits: 2 }}
+															spinTiming={CELL_SPIN_TIMING}
+															transformTiming={GRADE_TRANSFORM_TIMING}
+															opacityTiming={GRADE_OPACITY_TIMING}
+														/>
+													{:else}
+														{formatPercent(c.hypoPercent)}
+													{/if}
+												</GradeValue>
+											</td>
+										{/if}
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
 				</div>
 			</div>
-		</div>
-	</section>
-{/if}
+		</section>
+	{/if}
+{/snippet}
 
-{@render between?.()}
-
-<section bind:this={asgSurfaceEl} class="surface" aria-labelledby="asg-h">
-	<header class="section-head">
-		<h2 id="asg-h" class="section-title type-subtitle" tabindex="-1">Assignments</h2>
-		{#if hasActiveFilters || hypoOn}
-			<div class="section-head-actions">
-				{#if hasActiveFilters}
-					<span class="type-label-md muted tabular-nums" role="status">{visibleRows.length} of {rows.length}</span>
-				{/if}
-				{#if hypoOn}
+<!-- One assignment: its row, plus the detail row while expanded. -->
+{#snippet assignmentRows(r: Row)}
+	{@const title = r.added && !r.name.trim() ? 'Hypothetical assignment' : assignmentTitle(r.name)}
+	{@const score = shownScore(r)}
+	{@const pctVal = rowPercentValue(r)}
+	{@const pct = pctVal === null ? null : formatAssignmentPercent(pctVal)}
+	{@const hypo = r.edited || r.added}
+	{@const expandable = r.sv !== null}
+	{@const isExpanded = expandable && expandedId === r.id}
+	{@const showRowToggles = shouldShowRowToggles(hypoOn, r, isExpanded)}
+	{@const latePenalty = formatPenaltyPercent(r.sv?.penalty_pct)}
+	{@const linkedItems = classroomLinks.get(r.id) ?? []}
+	{@const impact = impacts.get(r.id) ?? null}
+	{@const tName = r.sv ? itemTitleTransitionName('sv', r.sv.gradebook_id) : null}
+	<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_element_interactions -->
+	<tr
+		id={domId('row', r.id)}
+		role={ariaRole('row')}
+		tabindex="-1"
+		class="asg-row"
+		class:hypo
+		class:expandable
+		class:expanded={isExpanded}
+		in:fade={{ duration: redesigned ? 0 : fadeDuration(150) }}
+		onclick={(e) => onRowClick(e, r)}
+	>
+		<th scope="row" role={ariaRole('rowheader')} class="name-cell">
+			{#if r.added}
+				<!-- A row added with +: named and filed in place. -->
+				<div class="added-fields">
+					<input
+						id={domId('name', r.id)}
+						class="input added-name"
+						type="text"
+						autocomplete="off"
+						enterkeyhint="next"
+						placeholder="Hypothetical assignment"
+						aria-label="Assignment name"
+						value={r.name}
+						oninput={(e) => onPatch(r.id, { name: e.currentTarget.value })}
+					/>
+					{#if data.categories.length > 0}
+						<Select
+							class="added-category"
+							ariaLabel={`Category for ${title}`}
+							value={r.calc.categoryId ?? ''}
+							options={data.categories.map((c) => ({ value: c.id, label: c.name }))}
+							onchange={(v) => onPatch(r.id, { categoryId: v || null })}
+						/>
+					{/if}
+				</div>
+			{:else}
+			<div class="name-head">
+				<span class="name-main">
+					<span
+						class="asg-name"
+						style:view-transition-name={tName && uiStore.activeTitleTransition === tName ? tName : undefined}
+					>{title}</span>
+					{#if showRowToggles}{@render rowToggles(r, title)}{/if}
+				</span>
+				{#if expandable}
 					<button
 						type="button"
-						id={`${uid}-add-top`}
-						class="btn btn-ghost btn-sm head-add-btn"
-						aria-label="Add hypothetical assignment"
-						onclick={addRow}
+						class="expand-btn"
+						aria-expanded={isExpanded}
+						aria-controls={domId('detail', r.id)}
+						aria-label={`${isExpanded ? 'Hide' : 'Show'} details for ${title}`}
+						onclick={() => toggleExpanded(r.id)}
 					>
-						<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-							<path d="M12 5v14M5 12h14" />
+						<svg
+							class="chevron chevron-sm"
+							class:rotated={isExpanded}
+							viewBox="0 0 24 24"
+							width="16"
+							height="16"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.75"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="m6 9 6 6 6-6" />
 						</svg>
 					</button>
 				{/if}
 			</div>
-		{/if}
-	</header>
-
-	{#if rows.length === 0}
-		<p class="empty type-body muted">No assignments this grading period yet.</p>
-	{:else if visibleRows.length === 0}
-		<div class="empty empty-filtered">
-			<p class="type-body muted empty-msg">No assignments match those filters.</p>
-			{#if onClearFilters}
-				<button type="button" class="btn btn-ghost btn-sm" onclick={onClearFilters}>Clear filters</button>
+			{#if r.category || r.due}
+				<span class="sub muted">
+					{[r.category, r.due ? `Due ${formatDate(r.due)}` : null].filter(Boolean).join(' · ')}
+				</span>
 			{/if}
-		</div>
-	{:else}
-		<table class="grid asg" class:editing={hypoOn}>
-			<thead>
-				<tr>
-					<th scope="col">Assignment</th>
-					<th scope="col" class="num col-impact">{whatIf.uncertain ? 'Change (est.)' : 'Change'}</th>
-					<th scope="col" class="num">Score</th>
-					<th scope="col" class="num col-pct">Percent</th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each visibleRows as r (r.id)}
-					{@const title = r.added && !r.name.trim() ? 'Hypothetical assignment' : assignmentTitle(r.name)}
-					{@const score = shownScore(r)}
-					{@const pctVal = rowPercentValue(r)}
-					{@const pct = pctVal === null ? null : formatAssignmentPercent(pctVal)}
-					{@const hypo = r.edited || r.added}
-					{@const expandable = r.sv !== null}
-					{@const isExpanded = expandable && expandedId === r.id}
-					{@const showRowToggles = shouldShowRowToggles(hypoOn, r, isExpanded)}
-					{@const latePenalty = formatPenaltyPercent(r.sv?.penalty_pct)}
-					{@const linkedItems = classroomLinks.get(r.id) ?? []}
-					{@const impact = impacts.get(r.id) ?? null}
-					{@const tName = r.sv ? itemTitleTransitionName('sv', r.sv.gradebook_id) : null}
-					<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_element_interactions -->
-					<tr
-						id={domId('row', r.id)}
-						tabindex="-1"
-						class="asg-row"
-						class:hypo
-						class:expandable
-						class:expanded={isExpanded}
-						in:fade={{ duration: fadeDuration(150) }}
-						onclick={(e) => onRowClick(e, r)}
-					>
-						<th scope="row" class="name-cell">
-							{#if r.added}
-								<!-- A row added with +: named and filed in place. -->
-								<div class="added-fields">
-									<input
-										id={domId('name', r.id)}
-										class="input added-name"
-										type="text"
-										autocomplete="off"
-										enterkeyhint="next"
-										placeholder="Hypothetical assignment"
-										aria-label="Assignment name"
-										value={r.name}
-										oninput={(e) => onPatch(r.id, { name: e.currentTarget.value })}
+			{/if}
+			{#if r.added || (r.calc.isMissing && !showRowToggles) || r.sv?.is_late || (r.calc.isExcused && !showRowToggles) || isDropped(r) || r.calc.isExtraCredit || !r.calc.isForGrading || linkedItems.length > 0}
+				<span class="badges" in:growIn>
+					{#if r.added}<span class="badge badge-primary">Hypothetical</span>{/if}
+					{#if r.calc.isMissing && !showRowToggles}<span class="badge badge-error">Missing</span>{/if}
+					{#if r.sv?.is_late}<span class="badge">Late{latePenalty ? ` ${latePenalty}` : ''}</span>{/if}
+					{#if r.calc.isExcused && !showRowToggles}<span class="badge">Excused</span>{/if}
+					{#if isDropped(r)}<span class="badge">Dropped</span>{/if}
+					{#if r.calc.isExtraCredit && !r.added}<span class="badge">Extra credit</span>{/if}
+					{#if !r.calc.isForGrading}<span class="badge">Not for grading</span>{/if}
+					{#each linkedItems as link (`${link.gc_course_id}/${link.gc_coursework_id}`)}
+						<a
+							in:fade={{ duration: fadeDuration(160) }}
+							class="classroom-link"
+							href={`/classes/${encodeURIComponent(link.gc_course_id)}/assignments/${encodeURIComponent(link.gc_coursework_id)}`}
+						>
+							<span class="badge">Classroom<span class="sr-only">: {title}</span></span>
+						</a>
+					{/each}
+					<!-- Added rows: Extra credit / Remove share the Hypothetical badge's line, on the right. -->
+					{#if r.added && showRowToggles}{@render rowToggles(r, title)}{/if}
+				</span>
+			{/if}
+			{#if r.sv?.notes}
+				<span class="note type-body-sm"><span class="muted">Teacher note:</span> {r.sv.notes}</span>
+			{/if}
+		</th>
+		<td role={ariaRole('cell')} class="num col-impact tabular-nums">
+			{@render impactValue(impact, title, r.status === 'counted' || r.status === 'dropped')}
+		</td>
+		<td role={ariaRole('cell')} class="num score-cell">
+			{#if hypoOn}
+				<div class="inline-edit" role="group" aria-label={`What-if score for ${title}`}>
+					<div class="pair">
+						<input
+							id={domId('earned', r.id)}
+							class="input num-input tabular-nums"
+							type="text"
+							inputmode="decimal"
+							autocomplete="off"
+							enterkeyhint="done"
+							aria-label={`Earned for ${title}`}
+							class:blurred={earnedBlurred(r)}
+							value={earnedDrafts[r.id] ?? inputValue(r.calc.pointsEarned)}
+							aria-invalid={rowErrors[r.id] ? 'true' : undefined}
+							aria-describedby={rowErrors[r.id] ? domId('err', r.id) : undefined}
+							onfocus={() => (focusedField = `earned:${r.id}`)}
+							onkeydown={(e) => jumpToPossible(e, r.id)}
+							onblur={() => endDraft(r.id)}
+							oninput={(e) => {
+								earnedDrafts[r.id] = e.currentTarget.value;
+								onEarnedInput(r, e.currentTarget.value);
+							}}
+							onchange={onCommit}
+						/>
+						<span class="slash" aria-hidden="true">/</span>
+						<input
+							id={domId('possible', r.id)}
+							class="input num-input tabular-nums"
+							type="text"
+							inputmode="decimal"
+							autocomplete="off"
+							enterkeyhint="done"
+							aria-label={`Possible for ${title}`}
+							value={possibleDrafts[r.id] ?? inputValue(r.calc.pointsPossible)}
+							aria-invalid={rowErrors[r.id] ? 'true' : undefined}
+							aria-describedby={rowErrors[r.id] ? domId('err', r.id) : undefined}
+							onblur={() => endDraft(r.id)}
+							oninput={(e) => {
+								possibleDrafts[r.id] = e.currentTarget.value;
+								onPossibleInput(r, e.currentTarget.value);
+							}}
+							onchange={onCommit}
+						/>
+					</div>
+					<!-- Phones while editing: the Change column is hidden, so the change sits here. -->
+					<span class="impact-inline">
+						{@render impactValue(impact, title, r.status === 'counted' || r.status === 'dropped')}
+					</span>
+					{#if r.edited}
+						<span class="real-score muted">
+							Real <GradeValue value={realScore(r)} ariaLabel={`Reveal real score for ${title}`} revealedOverride={revealAll} />
+						</span>
+					{/if}
+					{#if pct}
+						<span class="pct-inline muted">
+							<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`} revealedOverride={revealAll}>
+								{#if pctVal !== null}
+									<NumberFlow
+										value={pctVal / 100}
+										format={{ style: 'percent', maximumFractionDigits: 1 }}
+										spinTiming={CELL_SPIN_TIMING}
+										transformTiming={GRADE_TRANSFORM_TIMING}
+										opacityTiming={GRADE_OPACITY_TIMING}
 									/>
-									{#if data.categories.length > 0}
-										<Select
-											class="added-category"
-											ariaLabel={`Category for ${title}`}
-											value={r.calc.categoryId ?? ''}
-											options={data.categories.map((c) => ({ value: c.id, label: c.name }))}
-											onchange={(v) => onPatch(r.id, { categoryId: v || null })}
-										/>
-									{/if}
+								{:else}
+									{pct}
+								{/if}
+							</GradeValue>
+						</span>
+					{/if}
+					{#if rowErrors[r.id]}
+						<p id={domId('err', r.id)} class="field-error type-body-sm" role="alert">{rowErrors[r.id]}</p>
+					{/if}
+				</div>
+			{:else}
+				<span class="score-stack">
+					<GradeValue
+						value={score}
+						ariaLabel={`Reveal score for ${title}`}
+						revealedOverride={revealAll}
+						class={['score', rowDisplay(r).missing && 'score-missing', isDropped(r) && 'score-dropped']
+							.filter(Boolean)
+							.join(' ')}
+					/>
+					{#if pct}
+						<span class="pct-inline muted">
+							<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`} revealedOverride={revealAll}>
+								{#if pctVal !== null}
+									<NumberFlow
+										value={pctVal / 100}
+										format={{ style: 'percent', maximumFractionDigits: 1 }}
+										spinTiming={CELL_SPIN_TIMING}
+										transformTiming={GRADE_TRANSFORM_TIMING}
+										opacityTiming={GRADE_OPACITY_TIMING}
+									/>
+								{:else}
+									{pct}
+								{/if}
+							</GradeValue>
+						</span>
+					{/if}
+				</span>
+			{/if}
+		</td>
+		<td role={ariaRole('cell')} class="num col-pct tabular-nums">
+			{#if pct}
+				<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`} revealedOverride={revealAll}>
+					{#if hypoOn && pctVal !== null}
+						<NumberFlow
+							value={pctVal / 100}
+							format={{ style: 'percent', maximumFractionDigits: 1 }}
+							spinTiming={CELL_SPIN_TIMING}
+							transformTiming={GRADE_TRANSFORM_TIMING}
+							opacityTiming={GRADE_OPACITY_TIMING}
+						/>
+					{:else}
+						{pct}
+					{/if}
+				</GradeValue>
+			{/if}
+		</td>
+	</tr>
+	{#if isExpanded && r.sv}
+		{@const sv = r.sv}
+		{@const itemId = svItemId(sv)}
+		{@const testInfo = isTestForRow(r)}
+		{@const hint = testHintText(testInfo.signal)}
+		{@const ignoredItemId = courseId !== '' ? findIgnoredDueItemId(itemId, linkedItems, (id) => ignoredDueStore.isIgnored(id)) : null}
+		{@const ignored = ignoredItemId !== null}
+		{@const showIgnore = !ignored && canIgnoreInDue(r)}
+		<tr role={ariaRole('row')} class="detail-row">
+			<td role={ariaRole('cell')} colspan="4" class="detail-cell">
+				<div id={domId('detail', r.id)} class="detail-animate">
+					<div class="detail-inner">
+						<dl class="detail-grid">
+							{#if r.category}
+								<div class="detail-item">
+									<dt class="detail-term muted">Category</dt>
+									<dd class="detail-val">{r.category}</dd>
 								</div>
-							{:else}
-							<div class="name-head">
-								<span class="name-main">
-									<span
-										class="asg-name"
-										style:view-transition-name={tName && uiStore.activeTitleTransition === tName ? tName : undefined}
-									>{title}</span>
-									{#if showRowToggles}{@render rowToggles(r, title)}{/if}
-								</span>
-								{#if expandable}
-									<button
-										type="button"
-										class="expand-btn"
-										aria-expanded={isExpanded}
-										aria-controls={domId('detail', r.id)}
-										aria-label={`${isExpanded ? 'Hide' : 'Show'} details for ${title}`}
-										onclick={() => toggleExpanded(r.id)}
+							{/if}
+							{#if sv.assigned_date}
+								<div class="detail-item">
+									<dt class="detail-term muted">Assigned</dt>
+									<dd class="detail-val tabular-nums">{formatDate(sv.assigned_date)}</dd>
+								</div>
+							{/if}
+							{#if sv.due_date}
+								<div class="detail-item">
+									<dt class="detail-term muted">Due</dt>
+									<dd class="detail-val tabular-nums">{formatDate(sv.due_date)}</dd>
+								</div>
+							{/if}
+							{#if sv.weight !== null && sv.weight !== 1}
+								<div class="detail-item">
+									<dt class="detail-term muted">Weight</dt>
+									<dd class="detail-val tabular-nums">{formatPoints(sv.weight)}×</dd>
+								</div>
+							{/if}
+							{#if latePenalty}
+								<div class="detail-item">
+									<dt class="detail-term muted">Penalty</dt>
+									<dd class="detail-val tabular-nums">{latePenalty}</dd>
+								</div>
+							{/if}
+						</dl>
+						{#if courseId}
+							<a
+								class="open-link type-label-md"
+								href={`/classes/${encodeURIComponent(courseId)}/sv/${encodeURIComponent(sv.gradebook_id)}`}
+								onpointerdown={() => {
+									if (tName) uiStore.armTitleTransition(tName);
+								}}
+								onclick={() => {
+									if (tName) uiStore.armTitleTransition(tName);
+								}}
+							>
+								Open assignment →
+							</a>
+						{/if}
+
+						{#if sv.notes}
+							<p class="detail-note type-body-sm">
+								<span class="muted">Notes:</span> {sv.notes}
+							</p>
+						{/if}
+
+						{#if linkedItems.length > 0}
+							<div class="detail-links">
+								{#each linkedItems as link (`detail-${link.gc_course_id}/${link.gc_coursework_id}`)}
+									<a
+										class="btn btn-ghost btn-sm detail-link"
+										href={`/classes/${encodeURIComponent(link.gc_course_id)}/assignments/${encodeURIComponent(link.gc_coursework_id)}`}
 									>
-										<svg
-											class="chevron chevron-sm"
-											class:rotated={isExpanded}
-											viewBox="0 0 24 24"
-											width="16"
-											height="16"
-											fill="none"
-											stroke="currentColor"
-											stroke-width="1.75"
-											stroke-linecap="round"
-											stroke-linejoin="round"
-											aria-hidden="true"
-										>
-											<path d="m6 9 6 6 6-6" />
-										</svg>
-									</button>
+										Open in Classroom
+									</a>
+								{/each}
+							</div>
+						{/if}
+
+						<div class="detail-actions">
+							<div class="type-switcher">
+								<span class="type-label-md muted" id={domId('type-lbl', r.id)}>Type</span>
+								<button
+									type="button"
+									class="belt-btn"
+									class:is-test={testInfo.isTest}
+									aria-pressed={testInfo.isTest}
+									aria-label={`Assignment type: ${testInfo.isTest ? 'Test' : 'Assignment'}. Switch to ${testInfo.isTest ? 'Assignment' : 'Test'}`}
+									onclick={() => onVoteTest?.(itemId, testInfo.isTest ? -1 : 1)}
+								>
+									<span class="belt-window" aria-hidden="true">
+										<span class="belt-track" class:shifted={testInfo.isTest}>
+											<span class="belt-sign belt-assignment">Assignment</span>
+											<span class="belt-sign belt-test">Test</span>
+										</span>
+									</span>
+								</button>
+								{#if hint}
+									<span class="type-label-md muted">{hint}</span>
 								{/if}
 							</div>
-							{#if r.category || r.due}
-								<span class="sub muted">
-									{[r.category, r.due ? `Due ${formatDate(r.due)}` : null].filter(Boolean).join(' · ')}
-								</span>
-							{/if}
-							{/if}
-							{#if r.added || (r.calc.isMissing && !showRowToggles) || r.sv?.is_late || (r.calc.isExcused && !showRowToggles) || isDropped(r) || r.calc.isExtraCredit || !r.calc.isForGrading || linkedItems.length > 0}
-								<span class="badges" in:growIn>
-									{#if r.added}<span class="badge badge-primary">Hypothetical</span>{/if}
-									{#if r.calc.isMissing && !showRowToggles}<span class="badge badge-error">Missing</span>{/if}
-									{#if r.sv?.is_late}<span class="badge">Late{latePenalty ? ` ${latePenalty}` : ''}</span>{/if}
-									{#if r.calc.isExcused && !showRowToggles}<span class="badge">Excused</span>{/if}
-									{#if isDropped(r)}<span class="badge">Dropped</span>{/if}
-									{#if r.calc.isExtraCredit && !r.added}<span class="badge">Extra credit</span>{/if}
-									{#if !r.calc.isForGrading}<span class="badge">Not for grading</span>{/if}
-									{#each linkedItems as link (`${link.gc_course_id}/${link.gc_coursework_id}`)}
-										<a
-											in:fade={{ duration: fadeDuration(160) }}
-											class="classroom-link"
-											href={`/classes/${encodeURIComponent(link.gc_course_id)}/assignments/${encodeURIComponent(link.gc_coursework_id)}`}
-										>
-											<span class="badge">Classroom<span class="sr-only">: {title}</span></span>
-										</a>
-									{/each}
-									<!-- Added rows: Extra credit / Remove share the Hypothetical badge's line, on the right. -->
-									{#if r.added && showRowToggles}{@render rowToggles(r, title)}{/if}
-								</span>
-							{/if}
-							{#if r.sv?.notes}
-								<span class="note type-body-sm"><span class="muted">Teacher note:</span> {r.sv.notes}</span>
-							{/if}
-						</th>
-						<td class="num col-impact tabular-nums">
-							{@render impactValue(impact, title, r.status === 'counted' || r.status === 'dropped')}
-						</td>
-						<td class="num score-cell">
-							{#if hypoOn}
-								<div class="inline-edit" role="group" aria-label={`What-if score for ${title}`}>
-									<div class="pair">
-										<input
-											id={domId('earned', r.id)}
-											class="input num-input tabular-nums"
-											type="text"
-											inputmode="decimal"
-											autocomplete="off"
-											enterkeyhint="done"
-											aria-label={`Earned for ${title}`}
-											class:blurred={earnedBlurred(r)}
-											value={earnedDrafts[r.id] ?? inputValue(r.calc.pointsEarned)}
-											aria-invalid={rowErrors[r.id] ? 'true' : undefined}
-											aria-describedby={rowErrors[r.id] ? domId('err', r.id) : undefined}
-											onfocus={() => (focusedField = `earned:${r.id}`)}
-											onkeydown={(e) => jumpToPossible(e, r.id)}
-											onblur={() => endDraft(r.id)}
-											oninput={(e) => {
-												earnedDrafts[r.id] = e.currentTarget.value;
-												onEarnedInput(r, e.currentTarget.value);
-											}}
-											onchange={onCommit}
-										/>
-										<span class="slash" aria-hidden="true">/</span>
-										<input
-											id={domId('possible', r.id)}
-											class="input num-input tabular-nums"
-											type="text"
-											inputmode="decimal"
-											autocomplete="off"
-											enterkeyhint="done"
-											aria-label={`Possible for ${title}`}
-											value={possibleDrafts[r.id] ?? inputValue(r.calc.pointsPossible)}
-											aria-invalid={rowErrors[r.id] ? 'true' : undefined}
-											aria-describedby={rowErrors[r.id] ? domId('err', r.id) : undefined}
-											onblur={() => endDraft(r.id)}
-											oninput={(e) => {
-												possibleDrafts[r.id] = e.currentTarget.value;
-												onPossibleInput(r, e.currentTarget.value);
-											}}
-											onchange={onCommit}
-										/>
-									</div>
-									<!-- Phones while editing: the Change column is hidden, so the change sits here. -->
-									<span class="impact-inline">
-										{@render impactValue(impact, title, r.status === 'counted' || r.status === 'dropped')}
-									</span>
-									{#if r.edited}
-										<span class="real-score muted">
-											Real <GradeValue value={realScore(r)} ariaLabel={`Reveal real score for ${title}`} revealedOverride={revealAll} />
-										</span>
-									{/if}
-									{#if pct}
-										<span class="pct-inline muted">
-											<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`} revealedOverride={revealAll}>
-												{#if pctVal !== null}
-													<NumberFlow
-														value={pctVal / 100}
-														format={{ style: 'percent', maximumFractionDigits: 1 }}
-														spinTiming={CELL_SPIN_TIMING}
-														transformTiming={GRADE_TRANSFORM_TIMING}
-														opacityTiming={GRADE_OPACITY_TIMING}
-													/>
-												{:else}
-													{pct}
-												{/if}
-											</GradeValue>
-										</span>
-									{/if}
-									{#if rowErrors[r.id]}
-										<p id={domId('err', r.id)} class="field-error type-body-sm" role="alert">{rowErrors[r.id]}</p>
-									{/if}
-								</div>
-							{:else}
-								<span class="score-stack">
-									<GradeValue
-										value={score}
-										ariaLabel={`Reveal score for ${title}`}
-										revealedOverride={revealAll}
-										class={['score', rowDisplay(r).missing && 'score-missing', isDropped(r) && 'score-dropped']
-											.filter(Boolean)
-											.join(' ')}
-									/>
-									{#if pct}
-										<span class="pct-inline muted">
-											<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`} revealedOverride={revealAll}>
-												{#if pctVal !== null}
-													<NumberFlow
-														value={pctVal / 100}
-														format={{ style: 'percent', maximumFractionDigits: 1 }}
-														spinTiming={CELL_SPIN_TIMING}
-														transformTiming={GRADE_TRANSFORM_TIMING}
-														opacityTiming={GRADE_OPACITY_TIMING}
-													/>
-												{:else}
-													{pct}
-												{/if}
-											</GradeValue>
-										</span>
-									{/if}
-								</span>
-							{/if}
-						</td>
-						<td class="num col-pct tabular-nums">
-							{#if pct}
-								<GradeValue value={pct} ariaLabel={`Reveal percent for ${title}`} revealedOverride={revealAll}>
-									{#if hypoOn && pctVal !== null}
-										<NumberFlow
-											value={pctVal / 100}
-											format={{ style: 'percent', maximumFractionDigits: 1 }}
-											spinTiming={CELL_SPIN_TIMING}
-											transformTiming={GRADE_TRANSFORM_TIMING}
-											opacityTiming={GRADE_OPACITY_TIMING}
-										/>
-									{:else}
-										{pct}
-									{/if}
-								</GradeValue>
-							{/if}
-						</td>
-					</tr>
-					{#if isExpanded && r.sv}
-						{@const sv = r.sv}
-						{@const itemId = svItemId(sv)}
-						{@const testInfo = isTestForRow(r)}
-						{@const hint = testHintText(testInfo.signal)}
-						{@const ignoredItemId = courseId !== '' ? findIgnoredDueItemId(itemId, linkedItems, (id) => ignoredDueStore.isIgnored(id)) : null}
-						{@const ignored = ignoredItemId !== null}
-						{@const showIgnore = !ignored && canIgnoreInDue(r)}
-						<tr class="detail-row">
-							<td colspan="4" class="detail-cell">
-								<div id={domId('detail', r.id)} class="detail-animate">
-									<div class="detail-inner">
-										<dl class="detail-grid">
-											{#if r.category}
-												<div class="detail-item">
-													<dt class="detail-term muted">Category</dt>
-													<dd class="detail-val">{r.category}</dd>
-												</div>
-											{/if}
-											{#if sv.assigned_date}
-												<div class="detail-item">
-													<dt class="detail-term muted">Assigned</dt>
-													<dd class="detail-val tabular-nums">{formatDate(sv.assigned_date)}</dd>
-												</div>
-											{/if}
-											{#if sv.due_date}
-												<div class="detail-item">
-													<dt class="detail-term muted">Due</dt>
-													<dd class="detail-val tabular-nums">{formatDate(sv.due_date)}</dd>
-												</div>
-											{/if}
-											{#if sv.weight !== null && sv.weight !== 1}
-												<div class="detail-item">
-													<dt class="detail-term muted">Weight</dt>
-													<dd class="detail-val tabular-nums">{formatPoints(sv.weight)}×</dd>
-												</div>
-											{/if}
-											{#if latePenalty}
-												<div class="detail-item">
-													<dt class="detail-term muted">Penalty</dt>
-													<dd class="detail-val tabular-nums">{latePenalty}</dd>
-												</div>
-											{/if}
-										</dl>
-										{#if courseId}
-											<a
-												class="open-link type-label-md"
-												href={`/classes/${encodeURIComponent(courseId)}/sv/${encodeURIComponent(sv.gradebook_id)}`}
-												onpointerdown={() => {
-													if (tName) uiStore.armTitleTransition(tName);
-												}}
-												onclick={() => {
-													if (tName) uiStore.armTitleTransition(tName);
-												}}
-											>
-												Open assignment →
-											</a>
-										{/if}
 
-										{#if sv.notes}
-											<p class="detail-note type-body-sm">
-												<span class="muted">Notes:</span> {sv.notes}
-											</p>
-										{/if}
+							{#if ignored && ignoredItemId}
+								<button
+									type="button"
+									class="btn btn-ghost btn-sm"
+									onclick={() => handleUnignoreInDue(ignoredItemId)}
+								>
+									Unignore in Due
+								</button>
+							{:else if showIgnore}
+								<button
+									type="button"
+									class="btn btn-ghost btn-sm due-quiet-btn"
+									onclick={() => handleIgnoreInDue(itemId)}
+								>
+									Ignore in Due
+								</button>
+							{/if}
+						</div>
+					</div>
+				</div>
+			</td>
+		</tr>
+	{/if}
+{/snippet}
 
-										{#if linkedItems.length > 0}
-											<div class="detail-links">
-												{#each linkedItems as link (`detail-${link.gc_course_id}/${link.gc_coursework_id}`)}
-													<a
-														class="btn btn-ghost btn-sm detail-link"
-														href={`/classes/${encodeURIComponent(link.gc_course_id)}/assignments/${encodeURIComponent(link.gc_coursework_id)}`}
-													>
-														Open in Classroom
-													</a>
-												{/each}
-											</div>
-										{/if}
-
-										<div class="detail-actions">
-											<div class="type-switcher">
-												<span class="type-label-md muted" id={domId('type-lbl', r.id)}>Type</span>
-												<button
-													type="button"
-													class="belt-btn"
-													class:is-test={testInfo.isTest}
-													aria-pressed={testInfo.isTest}
-													aria-label={`Assignment type: ${testInfo.isTest ? 'Test' : 'Assignment'}. Switch to ${testInfo.isTest ? 'Assignment' : 'Test'}`}
-													onclick={() => onVoteTest?.(itemId, testInfo.isTest ? -1 : 1)}
-												>
-													<span class="belt-window" aria-hidden="true">
-														<span class="belt-track" class:shifted={testInfo.isTest}>
-															<span class="belt-sign belt-assignment">Assignment</span>
-															<span class="belt-sign belt-test">Test</span>
-														</span>
-													</span>
-												</button>
-												{#if hint}
-													<span class="type-label-md muted">{hint}</span>
-												{/if}
-											</div>
-
-											{#if ignored && ignoredItemId}
-												<button
-													type="button"
-													class="btn btn-ghost btn-sm"
-													onclick={() => handleUnignoreInDue(ignoredItemId)}
-												>
-													Unignore in Due
-												</button>
-											{:else if showIgnore}
-												<button
-													type="button"
-													class="btn btn-ghost btn-sm due-quiet-btn"
-													onclick={() => handleIgnoreInDue(itemId)}
-												>
-													Ignore in Due
-												</button>
-											{/if}
-										</div>
-									</div>
-								</div>
-							</td>
-						</tr>
+{#snippet assignmentsSection()}
+	<section
+		bind:this={asgSurfaceEl}
+		class:surface={!redesigned}
+		class:asg-list={redesigned}
+		aria-labelledby="asg-h"
+	>
+		<header class="section-head">
+			<h2 id="asg-h" class="section-title type-subtitle" tabindex="-1">Assignments</h2>
+			{#if hasActiveFilters || hypoOn}
+				<div class="section-head-actions">
+					{#if hasActiveFilters}
+						<span class="type-label-md muted tabular-nums" role="status">{visibleRows.length} of {rows.length}</span>
 					{/if}
-				{/each}
-			</tbody>
-		</table>
-	{/if}
+					{#if hypoOn}
+						<button
+							type="button"
+							id={`${uid}-add-top`}
+							class="btn btn-ghost btn-sm head-add-btn"
+							aria-label="Add hypothetical assignment"
+							onclick={addRow}
+						>
+							<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+								<path d="M12 5v14M5 12h14" />
+							</svg>
+						</button>
+					{/if}
+				</div>
+			{/if}
+		</header>
 
-	{#if hypoOn}
-	<div class="add" transition:slide={{ duration: flipDuration(260), easing: cubicOut }}>
-		<button type="button" id={`${uid}-add`} class="btn btn-ghost btn-sm add-btn" onclick={addRow}>
-			<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-				<path d="M12 5v14M5 12h14" />
-			</svg>
-			Add hypothetical assignment
-		</button>
+		{#if rows.length === 0}
+			<p class="empty type-body muted">No assignments this grading period yet.</p>
+		{:else if visibleRows.length === 0}
+			<div class="empty empty-filtered">
+				<p class="type-body muted empty-msg">No assignments match those filters.</p>
+				{#if onClearFilters}
+					<button type="button" class="btn btn-ghost btn-sm" onclick={onClearFilters}>Clear filters</button>
+				{/if}
+			</div>
+		{:else}
+			<!-- The tiles override `display`, which drops native table semantics in Safari; the roles restore them. -->
+			<table class="grid asg" class:editing={hypoOn} role={ariaRole('table')}>
+				<thead role={ariaRole('rowgroup')}>
+					<tr role={ariaRole('row')}>
+						<th scope="col" role={ariaRole('columnheader')}>Assignment</th>
+						<th scope="col" role={ariaRole('columnheader')} class="num col-impact">{whatIf.uncertain ? 'Change (est.)' : 'Change'}</th>
+						<th scope="col" role={ariaRole('columnheader')} class="num">Score</th>
+						<th scope="col" role={ariaRole('columnheader')} class="num col-pct">Percent</th>
+					</tr>
+				</thead>
+				{#if redesigned}
+					<!-- One tile per assignment; its row and detail row share the tile's border. -->
+					{#each visibleRows as r (r.id)}
+						<tbody
+							role={ariaRole('rowgroup')}
+							class="asg-group"
+							class:added={r.added}
+							class:edited={r.edited}
+							class:expandable={r.sv !== null}
+							class:expanded={r.sv !== null && expandedId === r.id}
+							in:fade={{ duration: fadeDuration(150) }}
+						>
+							{@render assignmentRows(r)}
+						</tbody>
+					{/each}
+				{:else}
+					<tbody>
+						{#each visibleRows as r (r.id)}
+							{@render assignmentRows(r)}
+						{/each}
+					</tbody>
+				{/if}
+			</table>
+		{/if}
+
+		{#if hypoOn}
+		<div class="add" transition:slide={{ duration: flipDuration(260), easing: cubicOut }}>
+			<button type="button" id={`${uid}-add`} class="btn btn-ghost btn-sm add-btn" onclick={addRow}>
+				<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+					<path d="M12 5v14M5 12h14" />
+				</svg>
+				Add hypothetical assignment
+			</button>
+		</div>
+		{/if}
+	</section>
+{/snippet}
+
+{#if redesigned}
+	<!-- Assignments come first in the DOM; the breakdown sits below them, or beside them on wide screens. -->
+	<div class="grades-layout" class:has-rail={hasRailContent}>
+		<div class="grades-main">
+			{@render between?.()}
+			{@render assignmentsSection()}
+		</div>
+		{#if hasRailContent}
+			<div class="grades-rail">
+				{@render categoriesSection()}
+				{@render trend?.()}
+			</div>
+		{/if}
 	</div>
-	{/if}
-</section>
+{:else}
+	{@render categoriesSection()}
+
+	{@render between?.()}
+
+	{@render assignmentsSection()}
+{/if}
 
 <style>
 	/* One flat hairlined surface per table; no overflow clipping so the header can stick. */
@@ -2071,6 +2152,306 @@
 
 		.input {
 			font-size: 16px;
+		}
+	}
+
+	/* ---- Redesigned layout (`grades_redesign`): assignments first, breakdown below or beside ---- */
+
+	.grades-layout {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-lg);
+		align-items: start;
+		min-width: 0;
+	}
+
+	.grades-main,
+	.grades-rail {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-md);
+		min-width: 0;
+	}
+
+	.grades-rail {
+		gap: var(--space-md);
+		container-type: inline-size;
+	}
+
+	/* Match the assignment tiles' card surface so the right rail sits at the same elevation layer. */
+	.grades-rail .surface {
+		background-color: var(--color-card);
+	}
+
+	.grades-rail :global(.trend) {
+		padding: var(--space-md);
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-lg);
+		background-color: var(--color-card);
+	}
+
+	@media (min-width: 1200px) {
+		.grades-layout.has-rail {
+			grid-template-columns: minmax(0, 1fr) 320px;
+		}
+
+		.grades-rail {
+			position: sticky;
+			top: calc(var(--topbar-h, 0px) + var(--space-md));
+		}
+	}
+
+	/* The rail is narrow at any window width, so Weight and Points fold under the category name there. */
+	@container (max-width: 420px) {
+		.grades-rail .cats .wide {
+			display: none;
+		}
+
+		.grades-rail .cats .narrow {
+			display: block;
+		}
+
+		.grades-rail .cats th,
+		.grades-rail .cats td {
+			padding-inline: var(--space-compact);
+		}
+
+		.grades-rail .cats th:first-child {
+			padding-left: var(--space-md);
+		}
+
+		.grades-rail .cats :is(th, td):last-child {
+			padding-right: var(--space-md);
+		}
+
+		/* The trend's title and dates share the line without its hover-only cue. */
+		.grades-rail :global(.trend-expand) {
+			flex-wrap: wrap;
+			gap: 0 var(--space-sm);
+		}
+
+		.grades-rail :global(.trend-cue) {
+			display: none;
+		}
+	}
+
+	/* ---- Redesigned assignment tiles ---- */
+
+	.asg-list .section-head {
+		padding: 0 0 var(--space-xs);
+		min-height: 36px;
+	}
+
+	.asg-list .head-add-btn {
+		margin: 0;
+	}
+
+	.asg-list .empty {
+		padding: var(--space-sm) 0;
+		border-top: 0;
+	}
+
+	.asg-list .asg {
+		--row-columns: minmax(0, 1fr) auto;
+		--row-gap: var(--space-compact);
+		--row-pad-x: var(--space-compact);
+		position: relative;
+		display: block;
+	}
+
+	.asg-list .asg th,
+	.asg-list .asg td {
+		min-width: 0;
+		padding: 0;
+		border-top: 0;
+		background-color: transparent;
+	}
+
+	.asg-list .asg thead tr,
+	.asg-list .asg-row {
+		display: grid;
+		grid-template-columns: var(--row-columns);
+		column-gap: var(--row-gap);
+		align-items: start;
+	}
+
+	/* Phones: hidden from view only, so cells keep their column headers in a screen reader. */
+	.asg-list .asg thead {
+		position: absolute;
+		display: block;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+	}
+
+	.asg-group {
+		display: block;
+		margin-bottom: var(--space-sm);
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-lg);
+		background-color: var(--color-card);
+	}
+
+	.asg-group:last-child {
+		margin-bottom: 0;
+	}
+
+	.asg-group.edited {
+		border-color: color-mix(in srgb, var(--color-primary) 50%, var(--color-outline-variant));
+	}
+
+	.asg-group.added {
+		border-style: dashed;
+		border-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-outline-variant));
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.asg-group.expandable:hover {
+			border-color: var(--color-outline);
+		}
+	}
+
+	.asg-list .asg-row {
+		align-content: center;
+		height: auto;
+		min-height: 56px;
+		padding: var(--space-compact) var(--row-pad-x);
+		border-radius: var(--radius-lg);
+	}
+
+	.asg-list .asg-row:focus-visible {
+		outline-offset: -2px;
+	}
+
+	/* The tile's own border and background carry these states. */
+	.asg-list .asg-row > th,
+	.asg-list .asg-row.expandable:hover > th,
+	.asg-list .asg-row.expandable:hover > td {
+		box-shadow: none;
+		background-color: transparent;
+	}
+
+	.asg-list .detail-row {
+		display: block;
+	}
+
+	.asg-list .asg td.detail-cell {
+		display: block;
+		border-top: 1px solid var(--color-outline-variant);
+	}
+
+	.asg-list .detail-inner {
+		padding-inline: var(--row-pad-x);
+	}
+
+	.asg-list .name-head .toggles {
+		margin-bottom: var(--space-xs);
+	}
+
+	/* A long StudentVUE score text wraps in its column instead of running over the change. */
+	.asg-list .score-stack :global(.score) {
+		white-space: normal;
+	}
+
+	/* An error wraps to the inputs' width and never widens the score column. */
+	.asg-list .field-error {
+		width: 0;
+		min-width: 100%;
+		white-space: normal;
+	}
+
+	.asg-list .add {
+		padding: var(--space-sm) 0 0;
+		border-top: 0;
+	}
+
+	.asg-list .add-btn {
+		width: 100%;
+		min-height: 48px;
+		margin-left: 0;
+		border: 1px dashed var(--color-outline-variant);
+		border-radius: var(--radius-lg);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.asg-list .add-btn:hover {
+			border-color: var(--color-outline);
+		}
+	}
+
+	@media (max-width: 639px) {
+		/* The change sits under the score; the name spans both lines, and any spare height stays below. */
+		.asg-list .asg-row {
+			grid-template-rows: auto minmax(0, 1fr);
+		}
+
+		.asg-list .name-cell {
+			grid-area: 1 / 1 / span 2;
+		}
+
+		.asg-list .asg-row > .score-cell {
+			grid-area: 1 / 2;
+		}
+
+		.asg-list .asg-row > .col-impact {
+			grid-area: 2 / 2;
+			width: auto;
+			line-height: 1.3;
+		}
+	}
+
+	@media (min-width: 640px) {
+		.asg-list .asg {
+			--row-columns: minmax(0, 1fr) 5.5rem 6.25rem 4.75rem;
+			--row-gap: var(--space-md);
+			--row-pad-x: var(--space-md);
+		}
+
+		.asg-list .asg.editing {
+			--row-columns: minmax(0, 1fr) 5.5rem 11.5rem 4.75rem;
+		}
+
+		/* Quiet column labels that stay under the pinned bars while the tiles scroll. */
+		.asg-list .asg thead {
+			position: sticky;
+			top: calc(var(--topbar-h, 0px) + var(--class-head-h, 0px));
+			z-index: 5;
+			width: auto;
+			height: auto;
+			margin: 0;
+			overflow: visible;
+			clip: auto;
+			background-color: var(--color-background);
+		}
+
+		/* 1px for the tile border, so labels and values share an edge. */
+		.asg-list .asg thead tr {
+			padding: var(--space-xs) calc(var(--row-pad-x) + 1px) var(--space-sm);
+		}
+
+		/* Chips stay beside the title while it has room, then take their own line. */
+		.asg-list .name-main {
+			flex-wrap: wrap;
+		}
+
+		.asg-list .name-main .asg-name {
+			flex: 1 1 9rem;
+		}
+
+		.asg-list .name-main .toggles {
+			flex-wrap: wrap;
+			flex-shrink: 1;
+			margin-left: 0;
+		}
+	}
+
+	/* The class header no longer pins from here up. */
+	@media (min-width: 1024px) {
+		.asg-list .asg thead {
+			top: var(--topbar-h, 0px);
 		}
 	}
 </style>
