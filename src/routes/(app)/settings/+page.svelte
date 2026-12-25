@@ -374,7 +374,7 @@
 							<a href="/settings/classroom" data-sveltekit-preload-data="hover" class="btn btn-secondary btn-sm">
 								Manage<span class="sr-only"> Google Classroom</span>
 							</a>
-						{:else if isDev && !uiStore.hideDevButtons}
+						{:else if isDev}
 							<a href="/settings/classroom" data-sveltekit-preload-data="hover" class="btn btn-dev btn-sm">
 								Set up<span class="sr-only"> Google Classroom</span>
 							</a>
@@ -571,7 +571,7 @@
 				<div class="row blur-row">
 					<div class="row-text">
 						<span id="hide-dev-h" class="type-label">Hide dev buttons</span>
-						<p id="hide-dev-hint" class="field-hint">Hide developer action buttons on this device.</p>
+						<p id="hide-dev-hint" class="field-hint">Hide developer buttons on other pages on this device.</p>
 					</div>
 					<button
 						type="button"
@@ -586,24 +586,22 @@
 						<span class="switch-knob" aria-hidden="true"></span>
 					</button>
 				</div>
-				{#if !uiStore.hideDevButtons}
-					<div class="dev-row">
-						{#each devSteps as s (s.label)}
-							<button type="button" class="btn btn-dev" disabled={devBusy} onclick={() => runDev(s.label, s.task)}>
-								{s.label}
-							</button>
-						{/each}
-						<a href="/onboarding/studentvue?restart" data-sveltekit-preload-data="tap" class="btn btn-dev">Restart onboarding</a>
-						<a href="/dev/flags" data-sveltekit-preload-data="tap" class="btn btn-dev">Feature flags</a>
-						<button type="button" class="btn btn-dev" disabled={devBusy} onclick={() => runDev('Show Next steps again', resetNextSteps)}>
-							Show Next steps again
+				<div class="dev-row">
+					{#each devSteps as s (s.label)}
+						<button type="button" class="btn btn-dev" disabled={devBusy} onclick={() => runDev(s.label, s.task)}>
+							{s.label}
 						</button>
-					</div>
-					<p class="dev-status" role="status">{devSummary}</p>
-					{#if devOutput}
-						<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard users need to scroll it) -->
-						<pre class="dev-log" role="region" aria-label="Dev tool output" tabindex="0">{devOutput}</pre>
-					{/if}
+					{/each}
+					<a href="/onboarding/studentvue?restart" data-sveltekit-preload-data="tap" class="btn btn-dev">Restart onboarding</a>
+					<a href="/dev/flags" data-sveltekit-preload-data="tap" class="btn btn-dev">Feature flags</a>
+					<button type="button" class="btn btn-dev" disabled={devBusy} onclick={() => runDev('Show Next steps again', resetNextSteps)}>
+						Show Next steps again
+					</button>
+				</div>
+				<p class="dev-status" role="status">{devSummary}</p>
+				{#if devOutput}
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard users need to scroll it) -->
+					<pre class="dev-log" role="region" aria-label="Dev tool output" tabindex="0">{devOutput}</pre>
 				{/if}
 			</section>
 		{/if}

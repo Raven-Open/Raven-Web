@@ -12,7 +12,7 @@ const PALETTE_STORAGE_KEY = 'raven-palette';
 const THEME_COLORS: Record<'default' | 'blue' | 'green', Record<ThemeMode, string>> = {
 	default: { light: '#FDF8F8', dark: '#141313' },
 	blue: { light: '#FDF8F8', dark: '#0E151F' },
-	green: { light: '#FDF8F8', dark: '#0C1811' }
+	green: { light: '#FDF8F8', dark: '#111613' }
 };
 
 function readInitialPreference(): ThemePreference {

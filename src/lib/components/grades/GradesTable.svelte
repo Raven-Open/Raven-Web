@@ -138,7 +138,7 @@
 
 	/** Badge rows that appear after the row (Classroom links arrive later) grow in instead of jumping. */
 	function growIn(node: Element) {
-		const s = slide(node, { duration: flipDuration(200), easing: cubicOut });
+		const s = slide(node, { duration: flipDuration(320), easing: cubicOut });
 		return { ...s, css: (t: number, u: number) => `${s.css?.(t, u) ?? ''};opacity:${t};` };
 	}
 
@@ -417,13 +417,17 @@
 
 		const surface = asgSurfaceEl;
 		const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+		// Turning Hypothetical on eases in slowly; turning it off is quicker.
+		const moveMs = isHypo ? 480 : 280;
+		const scoreMs = isHypo ? 440 : 280;
+		const nameMs = isHypo ? 380 : 280;
 		const newHeight = surface.getBoundingClientRect().height;
 		if (Math.abs(newHeight - snap.surfaceHeight) > 1 && typeof surface.animate === 'function') {
 			// `clip` isn't a scroll container, so the redesigned column labels stay stuck while it runs.
 			surface.style.overflow = redesigned ? 'visible clip' : 'hidden';
 			const anim = surface.animate(
 				[{ height: `${snap.surfaceHeight}px` }, { height: `${newHeight}px` }],
-				{ duration: 340, easing }
+				{ duration: moveMs, easing }
 			);
 			anim.onfinish = () => {
 				surface.style.overflow = '';
@@ -441,7 +445,7 @@
 			const dy = prev.top - rect.top;
 			if (Math.abs(dy) > 1) {
 				mover.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], {
-					duration: 360,
+					duration: moveMs,
 					easing
 				});
 			}
@@ -457,7 +461,7 @@
 						{ opacity: 0.25, transform: `translateX(${dx}px) scale(0.96)` },
 						{ opacity: 1, transform: 'translateX(0) scale(1)' }
 					],
-					{ duration: 340, easing }
+					{ duration: scoreMs, easing }
 				);
 			}
 
@@ -466,7 +470,7 @@
 				const newNameWidth = nameEl.getBoundingClientRect().width;
 				const widthDelta = prev.nameWidth - newNameWidth;
 				if (Math.abs(widthDelta) > 4) {
-					nameEl.animate([{ opacity: 0.72 }, { opacity: 1 }], { duration: 280, easing: 'ease-out' });
+					nameEl.animate([{ opacity: 0.72 }, { opacity: 1 }], { duration: nameMs, easing: 'ease-out' });
 				}
 			}
 		}
@@ -1277,7 +1281,11 @@
 		{/if}
 
 		{#if hypoOn}
-		<div class="add" transition:slide={{ duration: flipDuration(260), easing: cubicOut }}>
+		<div
+			class="add"
+			in:slide={{ duration: flipDuration(420), easing: cubicOut }}
+			out:slide={{ duration: flipDuration(220), easing: cubicOut }}
+		>
 			<button type="button" id={`${uid}-add`} class="btn btn-ghost btn-sm add-btn" onclick={addRow}>
 				<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
 					<path d="M12 5v14M5 12h14" />
@@ -1423,8 +1431,8 @@
 		grid-template-rows: 1fr;
 		opacity: 1;
 		transition:
-			grid-template-rows 220ms var(--ease-enter, cubic-bezier(0.23, 1, 0.32, 1)),
-			opacity 180ms ease-out;
+			grid-template-rows 340ms var(--ease-enter, cubic-bezier(0.22, 1, 0.36, 1)),
+			opacity 280ms ease-out;
 	}
 
 	.collapse-panel.collapsed {
@@ -1633,7 +1641,7 @@
 	.detail-animate {
 		display: grid;
 		grid-template-rows: 1fr;
-		animation: detail-open 200ms var(--ease-enter, cubic-bezier(0.23, 1, 0.32, 1));
+		animation: detail-open var(--duration-enter, 340ms) var(--ease-enter, cubic-bezier(0.22, 1, 0.36, 1));
 	}
 
 	@keyframes detail-open {
@@ -2180,14 +2188,17 @@
 
 	/* Match the assignment tiles' card surface so the right rail sits at the same elevation layer. */
 	.grades-rail .surface {
+		border: 1.5px solid var(--color-card-border, var(--color-outline-variant));
+		box-shadow: var(--shadow-card, none);
 		background-color: var(--color-card);
 	}
 
 	.grades-rail :global(.trend) {
 		padding: var(--space-md);
-		border: 1px solid var(--color-outline-variant);
+		border: 1.5px solid var(--color-card-border, var(--color-outline-variant));
 		border-radius: var(--radius-lg);
 		background-color: var(--color-card);
+		box-shadow: var(--shadow-card, none);
 	}
 
 	@media (min-width: 1200px) {
@@ -2242,6 +2253,13 @@
 		min-height: 36px;
 	}
 
+	.asg-list .section-title {
+		font-size: 20px;
+		font-weight: 700;
+		line-height: 28px;
+		letter-spacing: -0.015em;
+	}
+
 	.asg-list .head-add-btn {
 		margin: 0;
 	}
@@ -2290,9 +2308,10 @@
 	.asg-group {
 		display: block;
 		margin-bottom: var(--space-sm);
-		border: 1px solid var(--color-outline-variant);
+		border: 1.5px solid var(--color-card-border, var(--color-outline-variant));
 		border-radius: var(--radius-lg);
 		background-color: var(--color-card);
+		box-shadow: var(--shadow-card, none);
 	}
 
 	.asg-group:last-child {
@@ -2300,12 +2319,12 @@
 	}
 
 	.asg-group.edited {
-		border-color: color-mix(in srgb, var(--color-primary) 50%, var(--color-outline-variant));
+		border-color: color-mix(in srgb, var(--color-primary) 50%, var(--color-card-border, var(--color-outline-variant)));
 	}
 
 	.asg-group.added {
 		border-style: dashed;
-		border-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-outline-variant));
+		border-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-card-border, var(--color-outline-variant)));
 	}
 
 	@media (hover: hover) and (pointer: fine) {
@@ -2427,9 +2446,9 @@
 			background-color: var(--color-background);
 		}
 
-		/* 1px for the tile border, so labels and values share an edge. */
+		/* 1.5px for the tile border, so labels and values share an edge. */
 		.asg-list .asg thead tr {
-			padding: var(--space-xs) calc(var(--row-pad-x) + 1px) var(--space-sm);
+			padding: var(--space-xs) calc(var(--row-pad-x) + 1.5px) var(--space-sm);
 		}
 
 		/* Chips stay beside the title while it has room, then take their own line. */

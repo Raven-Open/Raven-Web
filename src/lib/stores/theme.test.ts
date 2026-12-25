@@ -103,7 +103,7 @@ describe('theme-init.js', () => {
 	it('applies the palette and its status bar color in system, light and dark', () => {
 		for (const [palette, dark] of [
 			['blue', '#0E151F'],
-			['green', '#0C1811']
+			['green', '#111613']
 		]) {
 			const system = runInit({ 'raven-palette': palette });
 			assert.equal(system.root.attrs.get('data-palette'), palette);
@@ -159,14 +159,14 @@ describe('themeStore palette', () => {
 		const p = loadStore({ 'raven-palette': 'green' });
 		p.store.setTheme('dark');
 		assert.equal(p.root.attrs.get('data-palette'), 'green');
-		assert.deepEqual(p.themeColors()[0], ['#0C1811', undefined]);
+		assert.deepEqual(p.themeColors()[0], ['#111613', undefined]);
 		p.store.setTheme('system');
 		assert.deepEqual(p.themeColors(), [
 			['#FDF8F8', LIGHT],
-			['#0C1811', DARK]
+			['#111613', DARK]
 		]);
 		p.store.cycle();
 		assert.equal(p.root.attrs.get('data-theme'), 'dark');
-		assert.deepEqual(p.themeColors()[1], ['#0C1811', undefined]);
+		assert.deepEqual(p.themeColors()[1], ['#111613', undefined]);
 	});
 });

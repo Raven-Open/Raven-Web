@@ -235,7 +235,6 @@
 		announcementsSeen = initialTab === 'announcements';
 		matching = null;
 		gcPick = null;
-		infoStripOpen = false;
 		infoModalOpen = false;
 		devStatus = '';
 		untrack(() => void start(id));
@@ -660,9 +659,8 @@
 		})
 	);
 
-	// Redesigned: Class info opens from a quiet button, inline under the tabs or in a dialog on phones.
+	// Redesigned: tapping the class header opens Class info in a dialog.
 	const showClassInfo = $derived(redesigned && classInfo.hasAnyInfo);
-	let infoStripOpen = $state(false);
 	let infoModalOpen = $state(false);
 
 	const hasUncategorized = $derived.by(() => {
@@ -957,51 +955,15 @@
 	</div>
 {/snippet}
 
-<!-- Redesigned: Class info sits at the end of the tab row and opens just below it. -->
-{#snippet tabsBar(accent: string)}
-	<div class="tabs-bar">
-		{@render tabList(accent)}
-		{#if showClassInfo}
-			<button
-				type="button"
-				class="info-btn"
-				aria-expanded={infoStripOpen}
-				aria-controls="class-info-strip"
-				onclick={() => (infoStripOpen = !infoStripOpen)}
-			>
-				Class info
-				<svg
-					class="info-chevron"
-					class:open={infoStripOpen}
-					viewBox="0 0 24 24"
-					width="16"
-					height="16"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="1.75"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					aria-hidden="true"
-				>
-					<path d="m6 9 6 6 6-6" />
-				</svg>
-			</button>
-		{/if}
-	</div>
-	{#if showClassInfo && infoStripOpen}
-		<section class="info-strip" aria-label="Class info" transition:slide={{ duration: flipDuration(200), easing: cubicOut }}>
-			<div class="info-strip-inner">
-				<ClassInfoPanel info={classInfo} id="class-info-strip" bare />
-			</div>
-		</section>
-	{/if}
-{/snippet}
-
-<!-- Phones: the same details in a dialog, so assignments never move down. -->
-{#snippet classInfoLink()}
-	<button type="button" class="info-link" aria-haspopup="dialog" onclick={() => (infoModalOpen = true)}>
-		Class info
-	</button>
+<!-- Redesigned: the whole class header opens Class info. Stretched under the grade's own buttons. -->
+{#snippet headInfoButton(className: string)}
+	<button
+		type="button"
+		class="head-info-btn"
+		aria-haspopup="dialog"
+		aria-label={`Open class info for ${className}`}
+		onclick={() => (infoModalOpen = true)}
+	></button>
 {/snippet}
 
 {#snippet gradeTrend()}
@@ -1126,7 +1088,7 @@
 	</section>
 {:else if gcCourse}
 	{@const accent = resolveClassColorVar(gcCourse.id, gcCourse.name, privacyStore.classColors)}
-	<div class="class-head" class:with-info={showClassInfo} style:--accent={accent}>
+	<div class="class-head" class:grades-head-v2={redesigned} style:--accent={accent}>
 		<div class="title-block">
 			<div class="title-line">
 				<span class="title-dot" aria-hidden="true"></span>
@@ -1135,13 +1097,13 @@
 				</h1>
 			</div>
 		</div>
-		{#if showClassInfo}{@render classInfoLink()}{/if}
+		{#if showClassInfo}{@render headInfoButton(gcCourse.name)}{/if}
 	</div>
 
 	{#if !redesigned}<ClassInfoPanel info={classInfo} />{/if}
 
 	{@render devBar()}
-	{#if redesigned}{@render tabsBar(accent)}{:else}{@render tabList(accent)}{/if}
+	{@render tabList(accent)}
 	{@render classroomPanels()}
 {:else if data}
 	{@const accent = resolveClassColorVar(courseId, data.class_name, privacyStore.classColors)}
@@ -1164,6 +1126,8 @@
 	<div
 		bind:this={heroEl}
 		class="class-head"
+		class:grades-head-v2={redesigned}
+		class:hypo-blurred={hypoOn && privacyStore.blurGrades}
 		class:stuck={headStuck}
 		class:hypo-active={whatIf.changed}
 		style:--accent={accent}
@@ -1176,6 +1140,7 @@
 				</h1>
 			</div>
 		</div>
+		{#if showClassInfo}{@render headInfoButton(data.class_name)}{/if}
 
 		<div class="overall-block">
 			<div class="overall-inline">
@@ -1183,7 +1148,7 @@
 					<span class="head-pulse" class:run={pulseKey > 0} aria-hidden="true"></span>
 				{/key}
 				{#if hypoOn && whatIf.uncertain && notice}
-					<span class="hypo-warn" transition:fade={{ duration: fadeDuration(180) }}>
+					<span class="hypo-warn" in:fade={{ duration: fadeDuration(300) }} out:fade={{ duration: fadeDuration(180) }}>
 						<InfoTip variant="warn" text={notice} label="Why Raven's calculation differs" />
 					</span>
 				{/if}
@@ -1214,7 +1179,8 @@
 					{#if headDelta}
 						<span
 							class="head-delta tabular-nums {headSign}"
-							transition:fade={{ duration: fadeDuration(180) }}
+							in:fade={{ duration: fadeDuration(300) }}
+							out:fade={{ duration: fadeDuration(180) }}
 						>
 							<GradeValue value={headDelta} ariaLabel="Reveal what-if change" revealedOverride={revealAll}>
 								{#if rawDelta !== null && Number.isFinite(rawDelta)}
@@ -1239,10 +1205,9 @@
 					{/if}
 				</NumberFlowGroup>
 			</div>
-			{#if privacyStore.blurGrades || showClassInfo}
-				<div class="head-actions" class:phone-only={!privacyStore.blurGrades}>
-					{#if privacyStore.blurGrades}<ShowGradesToggle bind:revealed={revealAll} size="sm" />{/if}
-					{#if showClassInfo}{@render classInfoLink()}{/if}
+			{#if privacyStore.blurGrades}
+				<div class="head-actions">
+					<ShowGradesToggle bind:revealed={revealAll} size="sm" />
 				</div>
 			{/if}
 		</div>
@@ -1256,7 +1221,7 @@
 	{#if !redesigned}<ClassInfoPanel info={classInfo} />{/if}
 
 	{@render devBar()}
-	{#if redesigned}{@render tabsBar(accent)}{:else}{@render tabList(accent)}{/if}
+	{@render tabList(accent)}
 
 	{@render classroomPanels()}
 
@@ -1390,7 +1355,11 @@
 				{/if}
 
 				{#if canWhatIf && hypoOn}
-					<div class="hypo-tools" transition:slide={{ duration: flipDuration(340), easing: cubicOut }}>
+					<div
+						class="hypo-tools"
+						in:slide={{ duration: flipDuration(460), easing: cubicOut }}
+						out:slide={{ duration: flipDuration(240), easing: cubicOut }}
+					>
 						<TargetGradeSolver
 							categories={calcCategories}
 							assignments={currentAssignments}
@@ -1722,118 +1691,83 @@
 		display: none;
 	}
 
-	/* ---- Redesigned Class info (`grades_redesign`) ---- */
+	/* ---- Redesigned class header (`grades_redesign`): one row everywhere, tap it for Class info ---- */
 
-	/* The hairline runs under the button too, so it moves from the tab list to the bar. */
-	.tabs-bar {
-		display: flex;
-		align-items: stretch;
-		gap: var(--space-md);
-		margin: -4px -4px var(--space-md);
-		padding-right: 4px;
-		box-shadow: inset 0 -1px 0 var(--color-outline-variant);
-	}
-
-	.tabs-bar .tablist {
-		flex: 1 1 auto;
-		min-width: 0;
-		margin: 0;
-		box-shadow: none;
-	}
-
-	.info-btn {
-		display: none;
-	}
-
-	.info-btn,
-	.info-link {
+	.class-head.grades-head-v2 {
+		flex-direction: row;
+		flex-wrap: nowrap;
 		align-items: center;
-		gap: var(--space-xs);
-		flex-shrink: 0;
-		min-height: 44px;
+		justify-content: space-between;
+		gap: var(--space-sm);
+	}
+
+	.grades-head-v2 .overall-block {
+		flex-wrap: nowrap;
+		justify-content: flex-end;
+	}
+
+	.head-info-btn {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		width: 100%;
+		height: 100%;
 		padding: 0;
 		border: 0;
-		border-radius: var(--radius-sm);
+		border-radius: inherit;
 		background: transparent;
-		color: var(--color-on-surface-variant);
-		font-family: var(--font-sans);
-		font-size: 13px;
-		font-weight: 500;
-		line-height: 1.2;
-		white-space: nowrap;
 		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
 	}
 
-	.info-link {
-		display: inline-flex;
-		/* A full touch target that adds no height to the header line. */
-		margin-block: -11px;
-	}
-
-	.head-actions .info-link:not(:first-child) {
-		margin-left: var(--space-compact);
-	}
-
-	.info-btn:focus-visible,
-	.info-link:focus-visible {
+	.head-info-btn:focus-visible {
 		outline: 2px solid var(--color-primary);
 		outline-offset: -2px;
 	}
 
+	/* A blurred grade, the mismatch tip and Show grades keep their own taps; a plain grade opens Class info. */
+	.grades-head-v2 .overall-block :global(button) {
+		position: relative;
+		z-index: 2;
+	}
+
+	/* Tinted on the header itself, so the highlight stays behind the text. */
 	@media (hover: hover) and (pointer: fine) {
-		.info-btn:hover,
-		.info-link:hover {
-			color: var(--color-on-surface);
+		.class-head.grades-head-v2:has(.head-info-btn:hover) {
+			background-color: var(--color-surface-container-low);
 		}
-	}
-
-	.info-chevron {
-		flex-shrink: 0;
-		transition: transform var(--duration-state) var(--ease-state);
-	}
-
-	.info-chevron.open {
-		transform: rotate(180deg);
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.info-chevron {
-			transition: none;
-		}
-	}
-
-	.info-strip {
-		display: none;
-	}
-
-	.info-strip-inner {
-		margin-bottom: var(--space-md);
-		padding-bottom: var(--space-md);
-		border-bottom: 1px solid var(--color-outline-variant);
 	}
 
 	@media (max-width: 639px) {
-		/* Classroom-only classes have no grade line, so the link shares the title's. */
-		.class-head.with-info:not(:has(.overall-block)) {
-			flex-direction: row;
-			align-items: center;
-			justify-content: space-between;
-			gap: var(--space-compact);
+		/* The 44px Show grades target reaches into the header's padding instead of making it taller. */
+		.grades-head-v2 .head-actions {
+			margin-block: calc(var(--space-sm) * -1);
+		}
+
+		/* What-if adds decimals and a change, so Show grades drops under the grade to leave the name room. */
+		.class-head.grades-head-v2.hypo-blurred {
+			align-items: flex-start;
+		}
+
+		.grades-head-v2.hypo-blurred .overall-block {
+			flex-direction: column;
+			align-items: flex-end;
+		}
+
+		.grades-head-v2.hypo-blurred .head-actions {
+			margin-block: 0;
 		}
 	}
 
-	@media (min-width: 640px) {
-		.info-btn {
-			display: inline-flex;
-		}
-
-		.info-strip {
-			display: block;
-		}
-
-		.info-link,
-		.head-actions.phone-only {
-			display: none;
+	@media (min-width: 1024px) {
+		/* Room for the highlight around the header, with the title still on the page's left edge. */
+		.class-head.grades-head-v2 {
+			position: relative;
+			top: auto;
+			z-index: 0;
+			margin: calc(var(--space-xs) * -1) calc(var(--space-sm) * -1) var(--space-compact);
+			padding: var(--space-xs) var(--space-sm);
+			border-radius: var(--radius-md);
 		}
 	}
 

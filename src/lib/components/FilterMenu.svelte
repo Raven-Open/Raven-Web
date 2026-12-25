@@ -82,7 +82,7 @@
 		open = false;
 		closing = true;
 		clearTimeout(closeTimer);
-		closeTimer = setTimeout(finishClose, 180);
+		closeTimer = setTimeout(finishClose, 250);
 	}
 
 	function finishClose() {
