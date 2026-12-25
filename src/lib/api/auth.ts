@@ -41,6 +41,8 @@ export interface UserProfile extends UserSummary {
 	session_persistent?: boolean;
 	/** Feature flags on for this account. Absent from servers that predate flags. */
 	flags?: Flag[];
+	/** The variant of each versioned flag that is on. Absent from older servers. */
+	flag_variants?: Record<string, string>;
 }
 
 /** What the auth store keeps: a profile, or a summary plus the backup-code count. */
@@ -48,6 +50,7 @@ export type AuthUser = UserSummary & {
 	remaining_backup_codes: number;
 	session_persistent?: boolean;
 	flags?: Flag[];
+	flag_variants?: Record<string, string>;
 };
 
 export interface SignupChallengeResponse {

@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const tokensCss = readFileSync(join(__dirname, 'tokens.css'), 'utf8');
+const themeInitJs = readFileSync(join(__dirname, '../../../static/theme-init.js'), 'utf8');
+const themeStoreTs = readFileSync(join(__dirname, '../stores/theme.svelte.ts'), 'utf8');
 
 function parseCustomProps(block: string): Record<string, string> {
 	const props: Record<string, string> = {};
@@ -32,8 +34,56 @@ const lightRaw = parseCustomProps(lightBlock);
 const darkMediaRaw = parseCustomProps(darkMediaBlock);
 const darkAttrRaw = parseCustomProps(darkAttrBlock);
 
-const lightTheme: Record<string, string> = { ...lightRaw };
-const darkTheme: Record<string, string> = { ...lightRaw, ...darkAttrRaw };
+type Tokens = Record<string, string>;
+type Mode = 'light' | 'dark';
+
+interface Palette {
+	name: string;
+	/** What the palette's light block sets; the default palette's light block is the base itself. */
+	lightRaw: Tokens;
+	darkMediaRaw: Tokens;
+	darkAttrRaw: Tokens;
+	/** Every token as the browser resolves it: base light, base dark, palette light, palette dark. */
+	light: Tokens;
+	dark: Tokens;
+}
+
+function readPalette(name: 'blue' | 'green'): Palette {
+	const root = `:root\\[data-palette='${name}'\\]`;
+	const paletteLight = parseCustomProps(
+		extractBlock(tokensCss, new RegExp(`${root}\\s*\\{([\\s\\S]*?)\\n\\}`))
+	);
+	const paletteDarkMedia = parseCustomProps(
+		extractBlock(
+			tokensCss,
+			new RegExp(
+				`@media\\s*\\(prefers-color-scheme:\\s*dark\\)\\s*\\{\\s*${root}:not\\(\\[data-theme='light'\\]\\)\\s*\\{([\\s\\S]*?)\\n\\t\\}\\s*\\n\\}`
+			)
+		)
+	);
+	const paletteDarkAttr = parseCustomProps(
+		extractBlock(tokensCss, new RegExp(`${root}\\[data-theme='dark'\\]\\s*\\{([\\s\\S]*?)\\n\\}`))
+	);
+	return {
+		name,
+		lightRaw: paletteLight,
+		darkMediaRaw: paletteDarkMedia,
+		darkAttrRaw: paletteDarkAttr,
+		light: { ...lightRaw, ...paletteLight },
+		dark: { ...lightRaw, ...darkAttrRaw, ...paletteLight, ...paletteDarkAttr }
+	};
+}
+
+const DEFAULT_PALETTE: Palette = {
+	name: 'default',
+	lightRaw,
+	darkMediaRaw,
+	darkAttrRaw,
+	light: { ...lightRaw },
+	dark: { ...lightRaw, ...darkAttrRaw }
+};
+const COLOR_PALETTES: readonly Palette[] = [readPalette('blue'), readPalette('green')];
+const ALL_PALETTES: readonly Palette[] = [DEFAULT_PALETTE, ...COLOR_PALETTES];
 
 function resolveToken(theme: Record<string, string>, name: string): string {
 	let value = theme[name];
@@ -97,6 +147,37 @@ function apcaContrast(fg: string, bg: string): number {
 	return sapc > -0.1 ? 0 : (sapc + 0.027) * 100;
 }
 
+/** Perceptual distance between two colors (Euclidean in OKLab). */
+function deltaEOk(a: string, b: string): number {
+	const toOklab = (hex: string): [number, number, number] => {
+		const [r, g, b] = hexToRgb(hex).map((channel) => {
+			const c = channel / 255;
+			return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+		});
+		const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+		const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+		const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+		return [
+			0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+			1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+			0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+		];
+	};
+	const [l1, a1, b1] = toOklab(a);
+	const [l2, a2, b2] = toOklab(b);
+	return Math.hypot(l1 - l2, a1 - a2, b1 - b2);
+}
+
+/** The THEME_COLORS map as written in theme-init.js or theme.svelte.ts. */
+function readThemeColors(source: string): Record<string, Record<Mode, string>> {
+	const map = extractBlock(source, /THEME_COLORS[^=]*=\s*\{([\s\S]*?)\n\s*\};/);
+	const colors: Record<string, Record<Mode, string>> = {};
+	for (const m of map.matchAll(/(\w+):\s*\{\s*light:\s*'([^']+)',\s*dark:\s*'([^']+)'\s*\}/g)) {
+		colors[m[1]] = { light: m[2], dark: m[3] };
+	}
+	return colors;
+}
+
 const TEXT_PAIRS: ReadonlyArray<[string, string]> = [
 	['--color-on-background', '--color-background'],
 	['--color-on-surface', '--color-surface'],
@@ -146,6 +227,13 @@ const MUTED_TEXT_PAIRS: ReadonlyArray<[string, string]> = [
 	['--color-on-surface-variant', '--color-surface-variant']
 ];
 
+const DELTA_TEXT_PAIRS: ReadonlyArray<[string, string]> = [
+	['--color-delta-up', '--color-background'],
+	['--color-delta-up', '--color-card'],
+	['--color-delta-down', '--color-background'],
+	['--color-delta-down', '--color-card']
+];
+
 const UI_OUTLINE_PAIRS: ReadonlyArray<[string, string]> = [
 	['--color-outline', '--color-background'],
 	['--color-outline', '--color-card'],
@@ -156,36 +244,115 @@ const UI_OUTLINE_PAIRS: ReadonlyArray<[string, string]> = [
 	['--color-warn', '--color-surface-container-low']
 ];
 
+/** Light mode stays on neutral paper: a palette may only move these tokens there (owner rule). */
+const LIGHT_ACCENT_TOKENS: readonly string[] = [
+	'--color-primary',
+	'--color-on-primary',
+	'--color-primary-container',
+	'--color-on-primary-container',
+	'--color-secondary',
+	'--color-on-secondary',
+	'--color-secondary-container',
+	'--color-on-secondary-container',
+	'--color-inverse-primary'
+];
+const LIGHT_DELTA_TOKENS: readonly string[] = ['--color-delta-up', '--color-delta-up-bg'];
+
+const CLASS_TOKENS = Object.keys(lightRaw).filter((name) => name.startsWith('--color-class-'));
+
+/** Below this, two colors stop reading as different at marker and icon sizes. */
+const MIN_DELTA_E = 0.06;
+
 describe('tokens.css contrast and theme invariants', () => {
-	it('keeps prefers-color-scheme dark and [data-theme=dark] palettes identical', () => {
-		assert.deepEqual(darkMediaRaw, darkAttrRaw);
-	});
+	for (const palette of ALL_PALETTES) {
+		it(`keeps prefers-color-scheme dark and [data-theme=dark] identical in the ${palette.name} palette`, () => {
+			assert.ok(Object.keys(palette.darkAttrRaw).length > 0);
+			assert.deepEqual(palette.darkMediaRaw, palette.darkAttrRaw);
+		});
 
-	it('steps dark surface containers strictly lighter as elevation rises', () => {
-		const order = [
-			'--color-surface-container-lowest',
-			'--color-background',
-			'--color-surface-container-low',
-			'--color-surface-container',
-			'--color-surface-container-high',
-			'--color-surface-container-highest'
-		];
-		for (let i = 1; i < order.length; i++) {
-			const lower = relativeLuminance(resolveToken(darkTheme, order[i - 1]));
-			const higher = relativeLuminance(resolveToken(darkTheme, order[i]));
-			assert.ok(
-				higher > lower,
-				`Expected ${order[i]} (${higher.toFixed(4)}) to be lighter than ${order[i - 1]} (${lower.toFixed(4)})`
-			);
+		it(`steps dark surface containers strictly lighter as elevation rises in the ${palette.name} palette`, () => {
+			const order = [
+				'--color-surface-container-lowest',
+				'--color-background',
+				'--color-surface-container-low',
+				'--color-surface-container',
+				'--color-surface-container-high',
+				'--color-surface-container-highest'
+			];
+			for (let i = 1; i < order.length; i++) {
+				const lower = relativeLuminance(resolveToken(palette.dark, order[i - 1]));
+				const higher = relativeLuminance(resolveToken(palette.dark, order[i]));
+				assert.ok(
+					higher > lower,
+					`Expected ${order[i]} (${higher.toFixed(4)}) to be lighter than ${order[i - 1]} (${lower.toFixed(4)})`
+				);
+			}
+		});
+
+		it(`matches the theme-color maps to --color-background in the ${palette.name} palette`, () => {
+			for (const [file, source] of [
+				['theme-init.js', themeInitJs],
+				['theme.svelte.ts', themeStoreTs]
+			] as const) {
+				const colors = readThemeColors(source);
+				assert.deepEqual(
+					Object.keys(colors),
+					ALL_PALETTES.map((p) => p.name),
+					`${file} palettes`
+				);
+				assert.deepEqual(
+					colors[palette.name],
+					{
+						light: resolveToken(palette.light, '--color-background'),
+						dark: resolveToken(palette.dark, '--color-background')
+					},
+					file
+				);
+			}
+		});
+	}
+
+	for (const palette of COLOR_PALETTES) {
+		it(`redefines every light ${palette.name} token in both dark blocks`, () => {
+			for (const key of Object.keys(palette.lightRaw)) {
+				assert.ok(key in palette.darkMediaRaw, `${key} leaks its light value into system dark`);
+				assert.ok(key in palette.darkAttrRaw, `${key} leaks its light value into explicit dark`);
+			}
+		});
+
+		it(`moves only accents, never surfaces, ink or outlines, in light ${palette.name}`, () => {
+			const allowed =
+				palette.name === 'green' ? [...LIGHT_ACCENT_TOKENS, ...LIGHT_DELTA_TOKENS] : LIGHT_ACCENT_TOKENS;
+			assert.deepEqual(Object.keys(palette.lightRaw).sort(), [...allowed].sort());
+			for (const name of Object.keys(lightRaw)) {
+				if (!allowed.includes(name)) assert.equal(palette.light[name], lightRaw[name], name);
+			}
+		});
+
+		for (const mode of ['light', 'dark'] as const) {
+			it(`keeps the ${palette.name} accent apart from class colors and deltas in ${mode} mode`, () => {
+				const theme = palette[mode];
+				const primary = resolveToken(theme, '--color-primary');
+				assert.equal(CLASS_TOKENS.length, 8);
+				const others = palette.name === 'green' ? [...CLASS_TOKENS, '--color-delta-up'] : CLASS_TOKENS;
+				for (const name of others) {
+					const other = resolveToken(theme, name);
+					const distance = deltaEOk(primary, other);
+					assert.ok(
+						distance >= MIN_DELTA_E,
+						`${palette.name} ${mode}: --color-primary (${primary}) vs ${name} (${other}) is ΔE_OK ${distance.toFixed(3)} (< ${MIN_DELTA_E})`
+					);
+				}
+			});
 		}
-	});
+	}
 
-	for (const [label, theme] of [
-		['light', lightTheme],
-		['dark', darkTheme]
-	] as const) {
-		it(`meets WCAG 2.2 AA (>= 4.5:1) for all text and class pairs in ${label} mode`, () => {
-			for (const [fgKey, bgKey] of [...TEXT_PAIRS, ...MUTED_TEXT_PAIRS]) {
+	for (const [label, theme] of ALL_PALETTES.flatMap((p) => [
+		[`${p.name} light`, p.light] as const,
+		[`${p.name} dark`, p.dark] as const
+	])) {
+		it(`meets WCAG 2.2 AA (>= 4.5:1) for all text, class and delta pairs in ${label} mode`, () => {
+			for (const [fgKey, bgKey] of [...TEXT_PAIRS, ...MUTED_TEXT_PAIRS, ...DELTA_TEXT_PAIRS]) {
 				const fg = resolveToken(theme, fgKey);
 				const bg = resolveToken(theme, bgKey);
 				const ratio = wcagContrast(fg, bg);
@@ -223,7 +390,7 @@ describe('tokens.css contrast and theme invariants', () => {
 
 	it('keeps motion durations within DESIGN.md §7 bounds', () => {
 		const parseMs = (name: string) => {
-			const match = resolveToken(lightTheme, name).match(/^(\d+)ms$/);
+			const match = resolveToken(DEFAULT_PALETTE.light, name).match(/^(\d+)ms$/);
 			assert.ok(match, `Expected ms duration for ${name}`);
 			return Number.parseInt(match[1], 10);
 		};

@@ -31,6 +31,7 @@
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { privacyStore } from '$lib/stores/privacy.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
+	import { hasFlag } from '$lib/flags';
 	import { voteTestItem } from '$lib/api/today';
 	import { runDevManualAudit, type AnnouncementsResponse } from '$lib/api/classroom';
 	import { announcementsKey } from '$lib/classroom/cache';
@@ -43,6 +44,7 @@
 	import GradeValue from '$lib/components/GradeValue.svelte';
 	import InfoTip from '$lib/components/InfoTip.svelte';
 	import ShowGradesToggle from '$lib/components/ShowGradesToggle.svelte';
+	import Modal from '$lib/components/Modal.svelte';
 	import GradesTable from '$lib/components/grades/GradesTable.svelte';
 	import GradeTrend from '$lib/components/grades/GradeTrend.svelte';
 	import { buildGradeTrend } from '$lib/components/grades/trend';
@@ -103,6 +105,8 @@
 	];
 
 	const courseId = $derived(page.params.id ?? '');
+	/** Assignments-first grades layout, with Class info out of the page flow. */
+	const redesigned = $derived(hasFlag('grades_redesign'));
 
 	let data = $state<CourseGradesResponse | null>(null);
 	let loading = $state(true);
@@ -231,6 +235,8 @@
 		announcementsSeen = initialTab === 'announcements';
 		matching = null;
 		gcPick = null;
+		infoStripOpen = false;
+		infoModalOpen = false;
 		devStatus = '';
 		untrack(() => void start(id));
 	});
@@ -654,6 +660,11 @@
 		})
 	);
 
+	// Redesigned: Class info opens from a quiet button, inline under the tabs or in a dialog on phones.
+	const showClassInfo = $derived(redesigned && classInfo.hasAnyInfo);
+	let infoStripOpen = $state(false);
+	let infoModalOpen = $state(false);
+
 	const hasUncategorized = $derived.by(() => {
 		if (!data) return false;
 		const declared = new Set(data.categories.map((c) => c.id));
@@ -710,6 +721,8 @@
 	let headStuck = $state(false);
 	let unstuckHeadHeight = $state(0);
 	let headSpacerH = $state(0);
+	/** Measured height of the class header as it is now, for sticky offsets under it. */
+	let classHeadH = $state(0);
 
 	$effect(() => {
 		const el = headSentinelEl;
@@ -760,10 +773,13 @@
 		if (!el || !data || typeof window === 'undefined') {
 			unstuckHeadHeight = 0;
 			headSpacerH = 0;
+			classHeadH = 0;
 			return;
 		}
 		const measure = () => {
 			const h = el.getBoundingClientRect().height;
+			// Rounded down: a sticky row under the header overlaps it by a hair instead of leaving a gap.
+			classHeadH = Math.floor(h);
 			if (!stuck) {
 				if (h > 0) unstuckHeadHeight = h;
 				headSpacerH = 0;
@@ -774,6 +790,19 @@
 		measure();
 		if (typeof ResizeObserver === 'undefined') return;
 		const ro = new ResizeObserver(measure);
+		ro.observe(el);
+		return () => ro.disconnect();
+	});
+
+	/** The app's top bar is taller on desktop than `--topbar-h` says, so the redesigned sticky parts use its real height. */
+	let topbarH = $state(0);
+	$effect(() => {
+		const el = document.querySelector('.topbar');
+		if (!redesigned || !el || typeof ResizeObserver === 'undefined') {
+			topbarH = 0;
+			return;
+		}
+		const ro = new ResizeObserver(() => (topbarH = Math.floor(el.getBoundingClientRect().height)));
 		ro.observe(el);
 		return () => ro.disconnect();
 	});
@@ -898,6 +927,8 @@
 				})
 			: null
 	);
+	/** GradeTrend draws nothing under two points, so the redesigned rail shouldn't be kept open for it. */
+	const hasTrend = $derived((trendSeries?.points.length ?? 0) >= 2);
 </script>
 
 <svelte:head>
@@ -924,6 +955,70 @@
 			</button>
 		{/each}
 	</div>
+{/snippet}
+
+<!-- Redesigned: Class info sits at the end of the tab row and opens just below it. -->
+{#snippet tabsBar(accent: string)}
+	<div class="tabs-bar">
+		{@render tabList(accent)}
+		{#if showClassInfo}
+			<button
+				type="button"
+				class="info-btn"
+				aria-expanded={infoStripOpen}
+				aria-controls="class-info-strip"
+				onclick={() => (infoStripOpen = !infoStripOpen)}
+			>
+				Class info
+				<svg
+					class="info-chevron"
+					class:open={infoStripOpen}
+					viewBox="0 0 24 24"
+					width="16"
+					height="16"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.75"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
+					<path d="m6 9 6 6 6-6" />
+				</svg>
+			</button>
+		{/if}
+	</div>
+	{#if showClassInfo && infoStripOpen}
+		<section class="info-strip" aria-label="Class info" transition:slide={{ duration: flipDuration(200), easing: cubicOut }}>
+			<div class="info-strip-inner">
+				<ClassInfoPanel info={classInfo} id="class-info-strip" bare />
+			</div>
+		</section>
+	{/if}
+{/snippet}
+
+<!-- Phones: the same details in a dialog, so assignments never move down. -->
+{#snippet classInfoLink()}
+	<button type="button" class="info-link" aria-haspopup="dialog" onclick={() => (infoModalOpen = true)}>
+		Class info
+	</button>
+{/snippet}
+
+{#snippet gradeTrend()}
+	{#if data && trendSeries}
+		<GradeTrend
+			series={trendSeries}
+			{courseId}
+			className={data.class_name}
+			categories={data.categories}
+			assignments={data.assignments}
+			isWeightingOn={data.is_weighting_on}
+			{hypoSeries}
+			percentageRoundingOn={data.percentage_rounding_on}
+			percentageRoundingPlaces={data.percentage_rounding_places}
+			{revealAll}
+		/>
+	{/if}
 {/snippet}
 
 {#snippet devBar()}
@@ -1031,7 +1126,7 @@
 	</section>
 {:else if gcCourse}
 	{@const accent = resolveClassColorVar(gcCourse.id, gcCourse.name, privacyStore.classColors)}
-	<div class="class-head" style:--accent={accent}>
+	<div class="class-head" class:with-info={showClassInfo} style:--accent={accent}>
 		<div class="title-block">
 			<div class="title-line">
 				<span class="title-dot" aria-hidden="true"></span>
@@ -1040,12 +1135,13 @@
 				</h1>
 			</div>
 		</div>
+		{#if showClassInfo}{@render classInfoLink()}{/if}
 	</div>
 
-	<ClassInfoPanel info={classInfo} />
+	{#if !redesigned}<ClassInfoPanel info={classInfo} />{/if}
 
 	{@render devBar()}
-	{@render tabList(accent)}
+	{#if redesigned}{@render tabsBar(accent)}{:else}{@render tabList(accent)}{/if}
 	{@render classroomPanels()}
 {:else if data}
 	{@const accent = resolveClassColorVar(courseId, data.class_name, privacyStore.classColors)}
@@ -1143,9 +1239,10 @@
 					{/if}
 				</NumberFlowGroup>
 			</div>
-			{#if privacyStore.blurGrades}
-				<div class="head-actions">
-					<ShowGradesToggle bind:revealed={revealAll} size="sm" />
+			{#if privacyStore.blurGrades || showClassInfo}
+				<div class="head-actions" class:phone-only={!privacyStore.blurGrades}>
+					{#if privacyStore.blurGrades}<ShowGradesToggle bind:revealed={revealAll} size="sm" />{/if}
+					{#if showClassInfo}{@render classInfoLink()}{/if}
 				</div>
 			{/if}
 		</div>
@@ -1156,10 +1253,10 @@
 		style:height={headStuck && headSpacerH > 0 ? `${headSpacerH}px` : undefined}
 	></div>
 
-	<ClassInfoPanel info={classInfo} />
+	{#if !redesigned}<ClassInfoPanel info={classInfo} />{/if}
 
 	{@render devBar()}
-	{@render tabList(accent)}
+	{#if redesigned}{@render tabsBar(accent)}{:else}{@render tabList(accent)}{/if}
 
 	{@render classroomPanels()}
 
@@ -1169,7 +1266,10 @@
 		aria-labelledby="tab-grades"
 		hidden={tab !== 'grades'}
 		class="panel stack"
+		class:grades-v2={redesigned}
 		style:--accent={accent}
+		style:--topbar-h={topbarH > 0 ? `${topbarH}px` : undefined}
+		style:--class-head-h={redesigned && classHeadH > 0 ? `${classHeadH}px` : undefined}
 	>
 		<!-- Classroom offer beside missing work (#46); desktop only, and only while Classroom isn't connected. -->
 		<ContextualPrompt
@@ -1183,20 +1283,7 @@
 			}}
 		/>
 
-		{#if trendSeries}
-			<GradeTrend
-				series={trendSeries}
-				{courseId}
-				className={data.class_name}
-				categories={data.categories}
-				assignments={data.assignments}
-				isWeightingOn={data.is_weighting_on}
-				{hypoSeries}
-				percentageRoundingOn={data.percentage_rounding_on}
-				percentageRoundingPlaces={data.percentage_rounding_places}
-				{revealAll}
-			/>
-		{/if}
+		{#if !redesigned}{@render gradeTrend()}{/if}
 
 		<GradesTable
 			{data}
@@ -1221,6 +1308,8 @@
 			onRemove={removeWhatIf}
 			onAdd={addWhatIf}
 			onCommit={() => announceResult()}
+			{redesigned}
+			trend={redesigned && hasTrend ? gradeTrend : undefined}
 		>
 			{#snippet between()}
 				{#if data}
@@ -1315,6 +1404,17 @@
 			{/snippet}
 		</GradesTable>
 	</div>
+{/if}
+
+{#if showClassInfo && infoModalOpen}
+	<Modal
+		title="Class info"
+		subtitle={gcCourse?.name ?? data?.class_name}
+		width="narrow"
+		onClose={() => (infoModalOpen = false)}
+	>
+		<ClassInfoPanel info={classInfo} id="class-info-dialog" bare />
+	</Modal>
 {/if}
 
 <style>
@@ -1622,6 +1722,121 @@
 		display: none;
 	}
 
+	/* ---- Redesigned Class info (`grades_redesign`) ---- */
+
+	/* The hairline runs under the button too, so it moves from the tab list to the bar. */
+	.tabs-bar {
+		display: flex;
+		align-items: stretch;
+		gap: var(--space-md);
+		margin: -4px -4px var(--space-md);
+		padding-right: 4px;
+		box-shadow: inset 0 -1px 0 var(--color-outline-variant);
+	}
+
+	.tabs-bar .tablist {
+		flex: 1 1 auto;
+		min-width: 0;
+		margin: 0;
+		box-shadow: none;
+	}
+
+	.info-btn {
+		display: none;
+	}
+
+	.info-btn,
+	.info-link {
+		align-items: center;
+		gap: var(--space-xs);
+		flex-shrink: 0;
+		min-height: 44px;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--color-on-surface-variant);
+		font-family: var(--font-sans);
+		font-size: 13px;
+		font-weight: 500;
+		line-height: 1.2;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+
+	.info-link {
+		display: inline-flex;
+		/* A full touch target that adds no height to the header line. */
+		margin-block: -11px;
+	}
+
+	.head-actions .info-link:not(:first-child) {
+		margin-left: var(--space-compact);
+	}
+
+	.info-btn:focus-visible,
+	.info-link:focus-visible {
+		outline: 2px solid var(--color-primary);
+		outline-offset: -2px;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.info-btn:hover,
+		.info-link:hover {
+			color: var(--color-on-surface);
+		}
+	}
+
+	.info-chevron {
+		flex-shrink: 0;
+		transition: transform var(--duration-state) var(--ease-state);
+	}
+
+	.info-chevron.open {
+		transform: rotate(180deg);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.info-chevron {
+			transition: none;
+		}
+	}
+
+	.info-strip {
+		display: none;
+	}
+
+	.info-strip-inner {
+		margin-bottom: var(--space-md);
+		padding-bottom: var(--space-md);
+		border-bottom: 1px solid var(--color-outline-variant);
+	}
+
+	@media (max-width: 639px) {
+		/* Classroom-only classes have no grade line, so the link shares the title's. */
+		.class-head.with-info:not(:has(.overall-block)) {
+			flex-direction: row;
+			align-items: center;
+			justify-content: space-between;
+			gap: var(--space-compact);
+		}
+	}
+
+	@media (min-width: 640px) {
+		.info-btn {
+			display: inline-flex;
+		}
+
+		.info-strip {
+			display: block;
+		}
+
+		.info-link,
+		.head-actions.phone-only {
+			display: none;
+		}
+	}
+
 	.gc-switch-wrap {
 		max-width: 360px;
 		margin-bottom: var(--space-md);
@@ -1675,6 +1890,15 @@
 
 		.grades-toolbar :global(.period-select) {
 			font-size: 16px;
+		}
+
+		/* Redesigned phone toolbar: compact enough for one row on 390px, and left-anchored if it wraps. */
+		.grades-v2 .grades-toolbar :global(.period-select) {
+			max-width: 9.5rem;
+		}
+
+		.grades-v2 .hypo-switch-wrap {
+			margin-left: 0;
 		}
 	}
 </style>

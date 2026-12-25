@@ -19,9 +19,11 @@ import { classroomStore } from '$lib/stores/classroom.svelte';
 import { ignoredDueStore } from '$lib/stores/ignoredDue.svelte';
 import { notificationsStore } from '$lib/stores/notifications.svelte';
 import { studentVueStore } from '$lib/stores/studentvue.svelte';
+import { themeStore } from '$lib/stores/theme.svelte';
 import { todayStore } from '$lib/stores/today.svelte';
 import { uiStore } from '$lib/stores/ui.svelte';
 import { clearAllProfileCaches } from '$lib/studentvue/profileCache';
+import { userFlagVariant } from '$lib/userFlags';
 
 class AuthStore {
 	user = $state<AuthUser | null>(null);
@@ -67,6 +69,7 @@ class AuthStore {
 			this.persistent = profile.session_persistent ?? this.persistent;
 			this.remember(profile);
 			privacyStore.hydrateFromUser(profile, this.persistent);
+			themeStore.setPalette(userFlagVariant(profile, 'color_palette'));
 			ignoredDueStore.syncUser(profile.id);
 			uiStore.recordStandaloneLaunch();
 			return profile;
@@ -96,6 +99,7 @@ class AuthStore {
 		this.persistent = options?.persistent ?? profile.session_persistent ?? this.persistent;
 		this.remember(profile);
 		privacyStore.hydrateFromUser(profile, this.persistent);
+		themeStore.setPalette(userFlagVariant(profile, 'color_palette'));
 		ignoredDueStore.syncUser(profile.id);
 	}
 
@@ -121,6 +125,7 @@ class AuthStore {
 		clearLastUser();
 		this.persistent = false;
 		privacyStore.reset();
+		themeStore.setPalette(null);
 		// A pending toast commit (Next steps dismiss) must not fire under the next session or after logout.
 		uiStore.clearToastWithoutCommit();
 		// Unsaved assignment drafts, scroll and tab memory must not leak to the next person on this tab.
