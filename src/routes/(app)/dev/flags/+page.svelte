@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { ApiError } from '$lib/api/client';
 	import { FLAG_NOTE_MAX, getDevFlags, setDevFlag, type DevFlag } from '$lib/api/dev';
-	import { isDirty, withSaved, type FlagDraft } from '$lib/dev/flagDrafts';
+	import { draftOf, isDirty, needsVariant, withSaved, type FlagDraft } from '$lib/dev/flagDrafts';
 	import { redirectIfUnauthorized, userError } from '$lib/auth/guard';
 	import type { FlagStage } from '$lib/generated/flags';
 	import { authStore } from '$lib/stores/auth.svelte';
@@ -36,7 +36,7 @@
 				return;
 			}
 			flags = await getDevFlags();
-			drafts = Object.fromEntries(flags.map((f) => [f.name, { stage: f.stage, note: f.note }]));
+			drafts = Object.fromEntries(flags.map((f) => [f.name, draftOf(f)]));
 		} catch (err) {
 			if (await redirectIfUnauthorized(err)) return;
 			if (err instanceof ApiError && err.status === 403) {
@@ -54,13 +54,17 @@
 	async function save(flag: DevFlag) {
 		const draft = drafts[flag.name];
 		if (!draft || savingName) return;
+		if (needsVariant(flag, draft)) {
+			document.getElementById(`variant-${flag.name}`)?.focus();
+			return;
+		}
 		savingName = flag.name;
 		status = '';
 		rowErrors = { ...rowErrors, [flag.name]: '' };
 		try {
 			const saved = await setDevFlag(flag.name, draft);
 			flags = withSaved(flags, saved);
-			drafts[saved.name] = { stage: saved.stage, note: saved.note };
+			drafts[saved.name] = draftOf(saved);
 			status = `${saved.name} saved.`;
 			// `hasFlag` reads the last /auth/me, so pick up the change for this account.
 			void authStore.refreshMe().catch(() => {});
@@ -95,7 +99,8 @@
 		{:else}
 			<ul class="flag-list card dev-card">
 				{#each flags as flag (flag.name)}
-					{@const draft = drafts[flag.name] ?? { stage: flag.stage, note: flag.note }}
+					{@const draft = drafts[flag.name] ?? draftOf(flag)}
+					{@const variantMissing = needsVariant(flag, draft)}
 					<li class="flag">
 						<form
 							class="stack"
@@ -118,6 +123,27 @@
 									{/each}
 								</select>
 							</div>
+							{#if flag.variants.length > 0}
+								<div class="field">
+									<label class="field-label" for="variant-{flag.name}">Variant</label>
+									<select
+										id="variant-{flag.name}"
+										class="select"
+										value={draft.variant}
+										aria-invalid={variantMissing ? 'true' : undefined}
+										aria-describedby={variantMissing ? `variant-error-${flag.name}` : undefined}
+										onchange={(e) => (drafts[flag.name] = { ...draft, variant: e.currentTarget.value })}
+									>
+										<option value="">Choose a variant</option>
+										{#each flag.variants as v (v)}
+											<option value={v}>{v}</option>
+										{/each}
+									</select>
+									{#if variantMissing}
+										<p id="variant-error-{flag.name}" class="field-error">Choose a variant to turn this flag on.</p>
+									{/if}
+								</div>
+							{/if}
 							<div class="field">
 								<label class="field-label" for="note-{flag.name}">Note</label>
 								<textarea
@@ -172,6 +198,17 @@
 		font-size: 14px;
 		font-weight: 600;
 		overflow-wrap: anywhere;
+	}
+
+	.select[aria-invalid='true'] {
+		border-color: var(--color-error);
+	}
+
+	.field-error {
+		margin: 0;
+		font-size: 13px;
+		line-height: 19px;
+		color: var(--color-error);
 	}
 
 	.note {

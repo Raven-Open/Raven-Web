@@ -25,7 +25,10 @@ afterEach(() => {
 
 describe('dev flag API', () => {
 	it('lists flags from GET /api/v1/dev/flags', async () => {
-		const flags = [{ name: 'minga_reads_via_worker', stage: 'dev', note: 'testing' }];
+		const flags = [
+			{ name: 'minga_reads_via_worker', stage: 'dev', variant: '', variants: [], note: 'testing' },
+			{ name: 'color_palette', stage: 'all', variant: 'blue', variants: ['blue', 'green'], note: '' }
+		];
 		stubFetch(200, { flags });
 		assert.deepEqual(await getDevFlags(), flags);
 		assert.ok(sent[0].url.endsWith('/api/v1/dev/flags'));
@@ -37,8 +40,34 @@ describe('dev flag API', () => {
 		assert.deepEqual(await getDevFlags(), []);
 	});
 
+	it('fills in the variant fields an older server leaves out', async () => {
+		const old = { name: 'minga_reads_via_worker', stage: 'dev', note: '' };
+		stubFetch(200, { flags: [old] });
+		assert.deepEqual(await getDevFlags(), [{ ...old, variant: '', variants: [] }]);
+		stubFetch(200, old);
+		assert.deepEqual(await setDevFlag('minga_reads_via_worker', { stage: 'dev', note: '' }), {
+			...old,
+			variant: '',
+			variants: []
+		});
+	});
+
+	it('PUTs the variant when given, including an empty one that clears it', async () => {
+		stubFetch(200, { name: 'color_palette', stage: 'dev', variant: 'blue', variants: ['blue', 'green'], note: '' });
+		const res = await setDevFlag('color_palette', { stage: 'dev', note: '', variant: 'blue' });
+		assert.equal(res.variant, 'blue');
+		await setDevFlag('color_palette', { stage: 'off', note: '', variant: '' });
+		assert.deepEqual(
+			sent.map((s) => JSON.parse(s.body ?? '')),
+			[
+				{ stage: 'dev', note: '', variant: 'blue' },
+				{ stage: 'off', note: '', variant: '' }
+			]
+		);
+	});
+
 	it('PUTs the stage and note and returns the saved flag', async () => {
-		const saved = { name: 'minga_reads_via_worker', stage: 'all', note: 'ship it' };
+		const saved = { name: 'minga_reads_via_worker', stage: 'all', variant: '', variants: [], note: 'ship it' };
 		stubFetch(200, saved);
 		const res = await setDevFlag('minga_reads_via_worker', { stage: 'all', note: 'ship it' });
 		assert.deepEqual(res, saved);

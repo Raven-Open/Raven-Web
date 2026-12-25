@@ -4,14 +4,128 @@
 	interface Props {
 		info: ClassInfo;
 		id?: string;
+		/** Just the details, for a host with its own toggle and surface (inline strip, dialog). */
+		bare?: boolean;
 	}
 
-	let { info, id = 'class-info-panel' }: Props = $props();
+	let { info, id = 'class-info-panel', bare = false }: Props = $props();
 
 	let open = $state(false);
 </script>
 
-{#if info.hasAnyInfo}
+{#snippet details()}
+	<dl class="info-list">
+		{#if info.teacherName || info.teacherEmailHref}
+			<div class="info-row">
+				<dt class="type-label term">Teacher</dt>
+				<dd class="type-body-sm value">
+					{#if info.teacherName}
+						<span>{info.teacherName}</span>
+					{/if}
+					{#if info.teacherEmailHref && info.teacherEmail}
+						<a class="info-link" href={info.teacherEmailHref}>
+							<span>{info.teacherEmail}</span>
+						</a>
+					{/if}
+				</dd>
+			</div>
+		{/if}
+
+		{#if info.period}
+			<div class="info-row">
+				<dt class="type-label term">Period</dt>
+				<dd class="type-body-sm value tabular-nums">{info.period}</dd>
+			</div>
+		{/if}
+
+		{#if info.room}
+			<div class="info-row">
+				<dt class="type-label term">Room</dt>
+				<dd class="type-body-sm value">{info.room}</dd>
+			</div>
+		{/if}
+
+		{#if info.gradingLabel}
+			<div class="info-row">
+				<dt class="type-label term">Grading</dt>
+				<dd class="type-body-sm value grading-val">
+					<span>{info.gradingLabel}</span>
+					{#if info.categories.length > 0}
+						<ul class="cat-list">
+							{#each info.categories as cat, i (`${cat.name}:${i}`)}
+								<li class="tabular-nums">{cat.label}</li>
+							{/each}
+						</ul>
+					{/if}
+				</dd>
+			</div>
+		{/if}
+
+		{#if info.classroomUrl || info.syllabusUrl}
+			<div class="info-row">
+				<dt class="type-label term">Links</dt>
+				<dd class="type-body-sm value links-val">
+					{#if info.classroomUrl}
+						<a
+							class="info-link external"
+							href={info.classroomUrl}
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							<span>Google Classroom</span>
+							<svg
+								width="16"
+								height="16"
+								viewBox="0 0 16 16"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M6 3H3v10h10v-3" />
+								<path d="M9 3h4v4" />
+								<path d="M7 9l6-6" />
+							</svg>
+						</a>
+					{/if}
+					{#if info.syllabusUrl}
+						<a
+							class="info-link external"
+							href={info.syllabusUrl}
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							<span>{info.syllabusTitle ?? 'Syllabus'}</span>
+							<svg
+								width="16"
+								height="16"
+								viewBox="0 0 16 16"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M6 3H3v10h10v-3" />
+								<path d="M9 3h4v4" />
+								<path d="M7 9l6-6" />
+							</svg>
+						</a>
+					{/if}
+				</dd>
+			</div>
+		{/if}
+	</dl>
+{/snippet}
+
+{#if info.hasAnyInfo && bare}
+	<div {id} class="info-bare">
+		{@render details()}
+	</div>
+{:else if info.hasAnyInfo}
 	<section class="info-wrap" aria-label="Class info">
 		<button
 			type="button"
@@ -39,111 +153,7 @@
 		</button>
 
 		<div {id} class="info-body" hidden={!open}>
-			<dl class="info-list">
-				{#if info.teacherName || info.teacherEmailHref}
-					<div class="info-row">
-						<dt class="type-label term">Teacher</dt>
-						<dd class="type-body-sm value">
-							{#if info.teacherName}
-								<span>{info.teacherName}</span>
-							{/if}
-							{#if info.teacherEmailHref && info.teacherEmail}
-								<a class="info-link" href={info.teacherEmailHref}>
-									<span>{info.teacherEmail}</span>
-								</a>
-							{/if}
-						</dd>
-					</div>
-				{/if}
-
-				{#if info.period}
-					<div class="info-row">
-						<dt class="type-label term">Period</dt>
-						<dd class="type-body-sm value tabular-nums">{info.period}</dd>
-					</div>
-				{/if}
-
-				{#if info.room}
-					<div class="info-row">
-						<dt class="type-label term">Room</dt>
-						<dd class="type-body-sm value">{info.room}</dd>
-					</div>
-				{/if}
-
-				{#if info.gradingLabel}
-					<div class="info-row">
-						<dt class="type-label term">Grading</dt>
-						<dd class="type-body-sm value grading-val">
-							<span>{info.gradingLabel}</span>
-							{#if info.categories.length > 0}
-								<ul class="cat-list">
-									{#each info.categories as cat, i (`${cat.name}:${i}`)}
-										<li class="tabular-nums">{cat.label}</li>
-									{/each}
-								</ul>
-							{/if}
-						</dd>
-					</div>
-				{/if}
-
-				{#if info.classroomUrl || info.syllabusUrl}
-					<div class="info-row">
-						<dt class="type-label term">Links</dt>
-						<dd class="type-body-sm value links-val">
-							{#if info.classroomUrl}
-								<a
-									class="info-link external"
-									href={info.classroomUrl}
-									target="_blank"
-									rel="noopener noreferrer"
-								>
-									<span>Google Classroom</span>
-									<svg
-										width="16"
-										height="16"
-										viewBox="0 0 16 16"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="2"
-										stroke-linecap="round"
-										stroke-linejoin="round"
-										aria-hidden="true"
-									>
-										<path d="M6 3H3v10h10v-3" />
-										<path d="M9 3h4v4" />
-										<path d="M7 9l6-6" />
-									</svg>
-								</a>
-							{/if}
-							{#if info.syllabusUrl}
-								<a
-									class="info-link external"
-									href={info.syllabusUrl}
-									target="_blank"
-									rel="noopener noreferrer"
-								>
-									<span>{info.syllabusTitle ?? 'Syllabus'}</span>
-									<svg
-										width="16"
-										height="16"
-										viewBox="0 0 16 16"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="2"
-										stroke-linecap="round"
-										stroke-linejoin="round"
-										aria-hidden="true"
-									>
-										<path d="M6 3H3v10h10v-3" />
-										<path d="M9 3h4v4" />
-										<path d="M7 9l6-6" />
-									</svg>
-								</a>
-							{/if}
-						</dd>
-					</div>
-				{/if}
-			</dl>
+			{@render details()}
 		</div>
 	</section>
 {/if}
@@ -220,6 +230,14 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-sm);
+	}
+
+	.info-bare {
+		min-width: 0;
+	}
+
+	.info-bare .info-list {
+		padding-top: 0;
 	}
 
 	.info-row {

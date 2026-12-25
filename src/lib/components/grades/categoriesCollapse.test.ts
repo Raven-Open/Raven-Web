@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
 	CATEGORIES_COLLAPSED_KEY,
 	readCategoriesCollapsed,
+	readCategoriesPreference,
+	resolveCategoriesCollapsed,
 	writeCategoriesCollapsed
 } from './categoriesCollapse.ts';
 
@@ -73,6 +75,26 @@ describe('categoriesCollapse', () => {
 	it('treats unknown stored values as collapsed (true)', () => {
 		const store = memoryStorage({ [CATEGORIES_COLLAPSED_KEY]: 'true' });
 		assert.equal(readCategoriesCollapsed(store), true);
+	});
+
+	it('tells a saved choice apart from none', () => {
+		const store = memoryStorage();
+		assert.equal(readCategoriesPreference(store), null);
+		assert.equal(readCategoriesPreference(null), null);
+		assert.equal(readCategoriesPreference(throwingStorage()), null);
+		assert.equal(readCategoriesPreference(memoryStorage({ [CATEGORIES_COLLAPSED_KEY]: 'true' })), null);
+		writeCategoriesCollapsed(true, store);
+		assert.equal(readCategoriesPreference(store), true);
+		writeCategoriesCollapsed(false, store);
+		assert.equal(readCategoriesPreference(store), false);
+	});
+
+	it('only expands by default where asked, and never over a saved choice', () => {
+		assert.equal(resolveCategoriesCollapsed(null), true);
+		assert.equal(resolveCategoriesCollapsed(null, false), true);
+		assert.equal(resolveCategoriesCollapsed(null, true), false);
+		assert.equal(resolveCategoriesCollapsed(true, true), true);
+		assert.equal(resolveCategoriesCollapsed(false, false), false);
 	});
 
 	it('swallows storage access errors gracefully', () => {
