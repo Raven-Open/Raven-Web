@@ -21,7 +21,8 @@
 		hypoSeries = null,
 		percentageRoundingOn,
 		percentageRoundingPlaces,
-		revealAll = false
+		revealAll = false,
+		compact = false
 	}: {
 		series: GradeTrendSeries;
 		courseId: string;
@@ -33,6 +34,8 @@
 		percentageRoundingOn?: boolean;
 		percentageRoundingPlaces?: number;
 		revealAll?: boolean;
+		/** A flat one-row strip (title, range, sparkline) for under the class header; the details stay in the modal. */
+		compact?: boolean;
 	} = $props();
 
 	let modalOpen = $state(false);
@@ -74,6 +77,14 @@
 		series.points.length > 0 ? formatDate(series.points[series.points.length - 1].date, true) : ''
 	);
 
+	const title = $derived(series.uncertain ? 'Grade trend (Estimate)' : 'Grade trend');
+	/** Blurred, the range is its own reveal button, so it has to sit above the strip's stretched one. */
+	const rangeHidden = $derived(privacyStore.blurGrades && !revealAll);
+	/** No-break spaces keep each label with its number when the strip is squeezed. */
+	const rangeText = $derived(
+		`Low\u00a0${formatPercent(series.min, 1)} · High\u00a0${formatPercent(series.max, 1)}`
+	);
+
 	const ariaSummary = $derived.by(() => {
 		if (series.points.length < 2) return '';
 		const qualifier = series.uncertain ? " (Estimate — Raven's math doesn't match StudentVUE)" : '';
@@ -90,72 +101,97 @@
 	});
 </script>
 
-{#if series.points.length >= 2}
-	<section class="trend">
-		<div class="trend-head">
-			<button type="button" class="trend-expand" aria-haspopup="dialog" aria-label={`Expand ${className} grade trend`} onclick={() => (modalOpen = true)}>
-				<span class="trend-title">{series.uncertain ? 'Grade trend (Estimate)' : 'Grade trend'}</span>
-				<span class="trend-dates tabular-nums">{firstDate} – {lastDate}</span>
-				<span class="trend-cue" aria-hidden="true">
-					Expand
-					<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" /></svg>
-				</span>
-			</button>
-		</div>
-
-		<svg
-			class="trend-svg"
-			viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-			preserveAspectRatio="none"
-			role="img"
-			aria-label={ariaSummary}
-		>
-			<polyline
+{#snippet sparkline()}
+	<svg
+		class="trend-svg"
+		viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+		preserveAspectRatio="none"
+		role="img"
+		aria-label={ariaSummary}
+	>
+		<polyline
+			fill="none"
+			stroke={strokeColor}
+			stroke-width="2"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+			vector-effect="non-scaling-stroke"
+			points={polyline}
+		/>
+		{#if lastPoint}
+			<!-- A zero-length round-capped stroke: a circle would stretch into an oval with the viewBox. -->
+			<path
+				d={`M ${lastPoint.x},${lastPoint.y} L ${lastPoint.x},${lastPoint.y}`}
 				fill="none"
 				stroke={strokeColor}
-				stroke-width="2"
+				stroke-width="6"
 				stroke-linecap="round"
-				stroke-linejoin="round"
 				vector-effect="non-scaling-stroke"
-				points={polyline}
 			/>
-			{#if lastPoint}
-				<circle
-					cx={lastPoint.x}
-					cy={lastPoint.y}
-					r="3"
-					fill={strokeColor}
-				/>
-			{/if}
-		</svg>
+		{/if}
+	</svg>
+{/snippet}
 
-		<div class="trend-stats">
-			<span class="stat-item">
-				<span class="stat-label">Low</span>
-				<span class="stat-num tabular-nums">
-					<GradeValue value={formatPercent(series.min, 1)} ariaLabel="Reveal lowest trend grade" revealedOverride={revealAll} />
+{#snippet expandIcon(size: number)}
+	<svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" /></svg>
+{/snippet}
+
+{#if series.points.length >= 2}
+	{#if compact}
+		<section class="trend-strip">
+			<button type="button" class="trend-expand" aria-haspopup="dialog" aria-label={`Expand ${className} grade trend`} onclick={() => (modalOpen = true)}></button>
+			<div class="strip-text">
+				<span class="strip-title">{title}</span>
+				<span class="strip-range tabular-nums" class:hidden-range={rangeHidden}>
+					<GradeValue value={rangeText} ariaLabel="Reveal lowest and highest trend grades" revealedOverride={revealAll} />
 				</span>
-			</span>
-			<span class="stat-item">
-				<span class="stat-label">High</span>
-				<span class="stat-num tabular-nums">
-					<GradeValue value={formatPercent(series.max, 1)} ariaLabel="Reveal highest trend grade" revealedOverride={revealAll} />
-				</span>
-			</span>
-			{#if !series.uncertain}
+			</div>
+			{@render sparkline()}
+			<span class="strip-cue">{@render expandIcon(16)}</span>
+		</section>
+	{:else}
+		<section class="trend">
+			<div class="trend-head">
+				<button type="button" class="trend-expand" aria-haspopup="dialog" aria-label={`Expand ${className} grade trend`} onclick={() => (modalOpen = true)}>
+					<span class="trend-title">{title}</span>
+					<span class="trend-dates tabular-nums">{firstDate} – {lastDate}</span>
+					<span class="trend-cue" aria-hidden="true">
+						Expand
+						{@render expandIcon(14)}
+					</span>
+				</button>
+			</div>
+
+			{@render sparkline()}
+
+			<div class="trend-stats">
 				<span class="stat-item">
-					<span class="stat-label">Latest</span>
+					<span class="stat-label">Low</span>
 					<span class="stat-num tabular-nums">
-						<GradeValue value={formatPercent(series.latest, 1)} ariaLabel="Reveal latest trend grade" revealedOverride={revealAll} />
+						<GradeValue value={formatPercent(series.min, 1)} ariaLabel="Reveal lowest trend grade" revealedOverride={revealAll} />
 					</span>
 				</span>
-			{/if}
-		</div>
+				<span class="stat-item">
+					<span class="stat-label">High</span>
+					<span class="stat-num tabular-nums">
+						<GradeValue value={formatPercent(series.max, 1)} ariaLabel="Reveal highest trend grade" revealedOverride={revealAll} />
+					</span>
+				</span>
+				{#if !series.uncertain}
+					<span class="stat-item">
+						<span class="stat-label">Latest</span>
+						<span class="stat-num tabular-nums">
+							<GradeValue value={formatPercent(series.latest, 1)} ariaLabel="Reveal latest trend grade" revealedOverride={revealAll} />
+						</span>
+					</span>
+				{/if}
+			</div>
 
-		{#if series.uncertain}
-			<p class="trend-note">Estimate: Raven's math doesn't match StudentVUE for this class, so this trend is approximate.</p>
-		{/if}
-	</section>
+			{#if series.uncertain}
+				<p class="trend-note">Estimate: Raven's math doesn't match StudentVUE for this class, so this trend is approximate.</p>
+			{/if}
+		</section>
+	{/if}
 	{#if modalOpen}
 		<GradeTrendModal
 			bind:open={modalOpen}
@@ -289,5 +325,84 @@
 		font-size: 12px;
 		line-height: 1.3;
 		color: var(--color-on-surface-variant);
+	}
+
+	/* ---- Compact strip ---- */
+
+	.trend-strip {
+		position: relative;
+		display: grid;
+		/* The sparkline keeps a sliver at large text sizes; the text wraps instead of overflowing. */
+		grid-template-columns: auto minmax(56px, 1fr) auto;
+		align-items: center;
+		gap: var(--space-md);
+		min-height: 56px;
+		padding: var(--space-sm) 0;
+		border-bottom: 1px solid var(--color-outline-variant);
+	}
+
+	/* Covers the whole strip, with a little room around the text for the tint and focus ring. */
+	.trend-strip .trend-expand {
+		position: absolute;
+		inset: 0 calc(var(--space-sm) * -1);
+		width: calc(100% + var(--space-sm) * 2);
+		height: 100%;
+		min-height: 44px;
+		-webkit-tap-highlight-color: transparent;
+		transition: background-color var(--duration-state) var(--ease-state);
+	}
+
+	.trend-strip .trend-expand:focus-visible {
+		outline-offset: -2px;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.trend-strip .trend-expand:hover {
+			background-color: color-mix(in srgb, var(--color-on-surface) 5%, transparent);
+		}
+	}
+
+	.strip-text {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2px;
+		min-width: 0;
+	}
+
+	.strip-title {
+		font-size: 13px;
+		font-weight: 600;
+		line-height: 18px;
+		color: var(--color-on-surface);
+	}
+
+	.strip-range {
+		font-size: 12px;
+		line-height: 16px;
+		color: var(--color-on-surface-variant);
+	}
+
+	.strip-range.hidden-range {
+		position: relative;
+		z-index: 1;
+	}
+
+	.trend-strip .trend-svg {
+		justify-self: end;
+		max-width: 420px;
+		min-height: 36px;
+		height: 2.25rem;
+	}
+
+	.strip-cue {
+		display: inline-flex;
+		color: var(--color-on-surface-variant);
+	}
+
+	@media (max-width: 399px) {
+		.trend-strip {
+			gap: var(--space-compact);
+		}
 	}
 </style>

@@ -32,7 +32,7 @@
 		type ClassIcon
 	} from '$lib/classes/subjectIcon';
 	import { gradeRingForCourse, type GradeRingSpec } from '$lib/classes/gradeRing';
-	import { hasFlag } from '$lib/flags';
+	import { flagVariant, hasFlag } from '$lib/flags';
 	import { recordFunnelEvent } from '$lib/api/funnel';
 	import { takeSignupToGradesMs } from '$lib/onboarding/session';
 	import { hasRealGrades, markRealGradesSeen } from '$lib/push/prompt';
@@ -47,8 +47,8 @@
 	/** One centered column of row cards instead of the card grid. */
 	const redesigned = $derived(hasFlag('classes_redesign'));
 
-	/** Progress rings belong to the classic cards only. */
-	const showGradeRings = $derived(!redesigned && hasFlag('classes_grade_rings'));
+	/** How a classic card draws the grade's progress; null draws none. The redesigned cards never do. */
+	const gradeProgressVariant = $derived(redesigned ? null : flagVariant('classes_grade_progress'));
 	const RING_RADIUS = 22;
 	const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
@@ -312,7 +312,7 @@
 	</div>
 {/snippet}
 
-{#snippet classicMetrics(course: CourseListItem, grade: string, secondary: ReturnType<typeof cardSecondaryLine>)}
+{#snippet classicGrade(course: CourseListItem, grade: string)}
 	{#if grade}
 		<div class="card-grade tabular-nums">
 			<GradeValue
@@ -322,7 +322,9 @@
 			/>
 		</div>
 	{/if}
+{/snippet}
 
+{#snippet classicSecondary(secondary: ReturnType<typeof cardSecondaryLine>)}
 	{#if secondary}
 		<p class={['type-body-sm muted card-secondary tabular-nums', secondary.error && 'status-err']}>
 			{secondary.text}
@@ -330,24 +332,32 @@
 	{/if}
 {/snippet}
 
-<!-- Decorative: the grade next to it is the text. While grades are blurred only the track is drawn. -->
-{#snippet gradeRing(ring: GradeRingSpec)}
-	<svg class="grade-ring" viewBox="0 0 56 56" width="56" height="56" fill="none" stroke-width="5.5" aria-hidden="true">
+<!-- Ring and bar are decorative: the grade next to them is the text. While grades are blurred only the track is drawn. -->
+{#snippet gradeRing(progress: GradeRingSpec)}
+	<svg class="grade-progress grade-ring" viewBox="0 0 56 56" width="56" height="56" fill="none" stroke-width="5.5" aria-hidden="true">
 		<circle class="ring-track" cx="28" cy="28" r={RING_RADIUS} />
 		<!-- At 0 the round cap would still leave a dot. -->
-		{#if !isGradeBlurred && ring.fraction > 0}
+		{#if !isGradeBlurred && progress.fraction > 0}
 			<circle
-				class={['ring-arc', `ring-${ring.tone}`]}
+				class={['ring-arc', `progress-${progress.tone}`]}
 				cx="28"
 				cy="28"
 				r={RING_RADIUS}
 				stroke-linecap="round"
 				stroke-dasharray={RING_LENGTH}
-				stroke-dashoffset={RING_LENGTH * (1 - ring.fraction)}
+				stroke-dashoffset={RING_LENGTH * (1 - progress.fraction)}
 				transform="rotate(-90 28 28)"
 			/>
 		{/if}
 	</svg>
+{/snippet}
+
+{#snippet gradeBar(progress: GradeRingSpec)}
+	<div class="grade-progress grade-bar" aria-hidden="true">
+		{#if !isGradeBlurred && progress.fraction > 0}
+			<div class={['bar-fill', `progress-${progress.tone}`]} style:width={`${progress.fraction * 100}%`}></div>
+		{/if}
+	</div>
 {/snippet}
 
 <div class="classes-page" class:classes-v2={redesigned}>
@@ -449,7 +459,7 @@
 				{@const secondary = redesigned
 					? compactCardSecondaryLine(course, upcoming)
 					: cardSecondaryLine(course, upcoming.length > 0)}
-				{@const ring = showGradeRings ? gradeRingForCourse(officialDisplay(course)) : null}
+				{@const progress = gradeProgressVariant ? gradeRingForCourse(officialDisplay(course)) : null}
 				<li
 					class="grid-item class-card"
 					style:--accent={accent}
@@ -510,15 +520,23 @@
 							{/if}
 						</div>
 
-						{#if ring}
+						{#if progress && gradeProgressVariant === 'rings'}
 							<div class="card-metrics-row">
 								<div class="card-metrics">
-									{@render classicMetrics(course, grade, secondary)}
+									{@render classicGrade(course, grade)}
+									{@render classicSecondary(secondary)}
 								</div>
-								{@render gradeRing(ring)}
+								{@render gradeRing(progress)}
 							</div>
+						{:else if progress && gradeProgressVariant === 'bars'}
+							<div class="card-bar-row">
+								{@render gradeBar(progress)}
+								{@render classicGrade(course, grade)}
+							</div>
+							{@render classicSecondary(secondary)}
 						{:else}
-							{@render classicMetrics(course, grade, secondary)}
+							{@render classicGrade(course, grade)}
+							{@render classicSecondary(secondary)}
 						{/if}
 						{#if upcoming.length > 0}
 							<div class="card-upcoming">
@@ -1049,7 +1067,7 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* classes_grade_rings: the grade and its line on the left, the ring on the right. */
+	/* classes_grade_progress `rings`: the grade and its line on the left, the ring on the right. */
 	.card-metrics-row {
 		display: flex;
 		align-items: center;
@@ -1065,48 +1083,95 @@
 		gap: var(--space-sm);
 	}
 
-	.grade-ring {
-		--ring-track: color-mix(in srgb, var(--color-outline-variant) 48%, transparent);
-		--ring-a: #1E824C;
-		--ring-b: #D97706;
-		--ring-c: #C53030;
-		flex-shrink: 0;
+	/* classes_grade_progress `bars`: the bar on the left, the grade on the right, its line below both. */
+	.card-bar-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-xs) var(--space-md);
 	}
 
-	@media (prefers-color-scheme: dark) {
-		:global(:root:not([data-theme='light'])) .grade-ring {
-			--ring-track: color-mix(in srgb, var(--color-outline-variant) 60%, transparent);
-			--ring-a: #57C485;
-			--ring-b: #F0A44B;
-			--ring-c: #EB7373;
+	/* Taps on a plain grade open the class like the rest of the card; a blurred one is a button. */
+	.card-bar-row .card-grade {
+		flex-shrink: 0;
+		align-self: auto;
+		margin-left: auto;
+		font-size: 18px;
+		white-space: nowrap;
+		pointer-events: none;
+	}
+
+	.card-bar-row .card-grade :global(button) {
+		pointer-events: auto;
+	}
+
+	@media (min-width: 480px) {
+		.card-bar-row .card-grade {
+			font-size: 24px;
 		}
 	}
 
-	:global(:root[data-theme='dark']) .grade-ring {
-		--ring-track: color-mix(in srgb, var(--color-outline-variant) 60%, transparent);
-		--ring-a: #57C485;
-		--ring-b: #F0A44B;
-		--ring-c: #EB7373;
+	/* The ring and the bar share these colors. */
+	.grade-progress {
+		--progress-track: color-mix(in srgb, var(--color-outline-variant) 75%, transparent);
+		--progress-a: #1E824C;
+		--progress-b: #D97706;
+		--progress-c: #C53030;
+	}
+
+	@media (prefers-color-scheme: dark) {
+		:global(:root:not([data-theme='light'])) .grade-progress {
+			--progress-track: color-mix(in srgb, var(--color-outline-variant) 60%, transparent);
+			--progress-a: #57C485;
+			--progress-b: #F0A44B;
+			--progress-c: #EB7373;
+		}
+	}
+
+	:global(:root[data-theme='dark']) .grade-progress {
+		--progress-track: color-mix(in srgb, var(--color-outline-variant) 60%, transparent);
+		--progress-a: #57C485;
+		--progress-b: #F0A44B;
+		--progress-c: #EB7373;
+	}
+
+	.progress-green {
+		--progress-color: var(--progress-a);
+	}
+
+	.progress-orange {
+		--progress-color: var(--progress-b);
+	}
+
+	.progress-red {
+		--progress-color: var(--progress-c);
+	}
+
+	.grade-ring {
+		flex-shrink: 0;
 	}
 
 	.ring-track {
-		stroke: var(--ring-track);
+		stroke: var(--progress-track);
 	}
 
 	.ring-arc {
-		stroke: var(--ring-color);
+		stroke: var(--progress-color);
 	}
 
-	.ring-green {
-		--ring-color: var(--ring-a);
+	.grade-bar {
+		flex: 1 1 64px;
+		min-width: 0;
+		height: 8px;
+		overflow: hidden;
+		border-radius: var(--radius-full);
+		background-color: var(--progress-track);
 	}
 
-	.ring-orange {
-		--ring-color: var(--ring-b);
-	}
-
-	.ring-red {
-		--ring-color: var(--ring-c);
+	.bar-fill {
+		height: 100%;
+		border-radius: inherit;
+		background-color: var(--progress-color);
 	}
 
 	.status-err {

@@ -502,7 +502,7 @@
 		font-size: 12px;
 		font-weight: 500;
 		line-height: 1.25;
-		color: #4d4f5e;
+		color: #4f4f4f;
 	}
 
 	.barcode-sheet {
@@ -542,7 +542,7 @@
 		min-width: 44px;
 		min-height: 44px;
 		padding: 0;
-		border: 1px solid #b4b5c4;
+		border: 1px solid #d0d0d0;
 		border-radius: var(--radius-md);
 		background-color: #ffffff;
 		color: #0d0d0f;
@@ -600,7 +600,7 @@
 		font-size: 14px;
 		line-height: 1.4;
 		text-align: center;
-		color: #4d4f5e;
+		color: #4f4f4f;
 	}
 
 	.barcode-skeleton {
@@ -608,14 +608,14 @@
 		max-width: 300px;
 		min-height: 64px;
 		border-radius: var(--radius-sm);
-		background-color: #ece7e6;
+		background-color: #e4e4e4;
 	}
 
 	.barcode-id-skeleton {
 		width: 112px;
 		height: 18px;
 		border-radius: var(--radius-sm);
-		background-color: #ece7e6;
+		background-color: #e4e4e4;
 	}
 
 	.error-card {

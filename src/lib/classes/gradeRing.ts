@@ -1,9 +1,9 @@
-/** The colored progress ring on a classic Classes card. Pure: no Svelte or `$lib` imports. */
+/** The colored progress ring or bar on a classic Classes card (`classes_grade_progress`). Pure: no Svelte or `$lib` imports. */
 
 export type GradeRingTone = 'green' | 'orange' | 'red';
 
 export interface GradeRingSpec {
-	/** How much of the ring is filled, 0 to 1. */
+	/** How much of the ring or bar is filled, 0 to 1. */
 	fraction: number;
 	tone: GradeRingTone;
 }
@@ -22,7 +22,7 @@ function toneFor(percent: number, mark: string | null): GradeRingTone {
 	return 'red';
 }
 
-/** Null when StudentVUE gave no percent: a ring is never drawn from a made-up number. */
+/** Null when StudentVUE gave no percent: progress is never drawn from a made-up number. */
 export function gradeRingForCourse(official: {
 	percent: number | null;
 	mark: string | null;

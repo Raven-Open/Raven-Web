@@ -28,7 +28,7 @@ class FakeElement {
 function page(saved: Record<string, string>) {
 	const root = new FakeElement();
 	const metas = [
-		new FakeElement({ content: '#FDF8F8', media: '(prefers-color-scheme: light)' }),
+		new FakeElement({ content: '#F5F5F5', media: '(prefers-color-scheme: light)' }),
 		new FakeElement({ content: '#141313', media: '(prefers-color-scheme: dark)' })
 	];
 	const storage = new Map(Object.entries(saved));
@@ -87,7 +87,7 @@ describe('theme-init.js', () => {
 		const p = runInit({});
 		assert.equal(p.root.attrs.size, 0);
 		assert.deepEqual(p.themeColors(), [
-			['#FDF8F8', LIGHT],
+			['#F5F5F5', LIGHT],
 			['#141313', DARK]
 		]);
 	});
@@ -109,11 +109,11 @@ describe('theme-init.js', () => {
 			assert.equal(system.root.attrs.get('data-palette'), palette);
 			assert.equal(system.root.attrs.has('data-theme'), false);
 			assert.deepEqual(system.themeColors(), [
-				['#FDF8F8', LIGHT],
+				['#F5F5F5', LIGHT],
 				[dark, DARK]
 			]);
 			for (const [theme, color] of [
-				['light', '#FDF8F8'],
+				['light', '#F5F5F5'],
 				['dark', dark]
 			]) {
 				const p = runInit({ 'raven-palette': palette, 'raven-theme': theme });
@@ -141,7 +141,7 @@ describe('themeStore palette', () => {
 		assert.equal(p.root.attrs.get('data-palette'), 'blue');
 		assert.equal(p.storage.get('raven-palette'), 'blue');
 		assert.deepEqual(p.themeColors(), [
-			['#FDF8F8', LIGHT],
+			['#F5F5F5', LIGHT],
 			['#0E151F', DARK]
 		]);
 
@@ -150,7 +150,7 @@ describe('themeStore palette', () => {
 		assert.equal(p.root.attrs.has('data-palette'), false);
 		assert.equal(p.storage.has('raven-palette'), false);
 		assert.deepEqual(p.themeColors(), [
-			['#FDF8F8', LIGHT],
+			['#F5F5F5', LIGHT],
 			['#141313', DARK]
 		]);
 	});
@@ -162,7 +162,7 @@ describe('themeStore palette', () => {
 		assert.deepEqual(p.themeColors()[0], ['#111613', undefined]);
 		p.store.setTheme('system');
 		assert.deepEqual(p.themeColors(), [
-			['#FDF8F8', LIGHT],
+			['#F5F5F5', LIGHT],
 			['#111613', DARK]
 		]);
 		p.store.cycle();

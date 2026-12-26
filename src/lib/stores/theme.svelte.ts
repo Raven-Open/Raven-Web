@@ -10,9 +10,9 @@ const PALETTE_STORAGE_KEY = 'raven-palette';
 
 /** Each palette's --color-background in tokens.css; static/theme-init.js has the same map. */
 const THEME_COLORS: Record<'default' | 'blue' | 'green', Record<ThemeMode, string>> = {
-	default: { light: '#FDF8F8', dark: '#141313' },
-	blue: { light: '#FDF8F8', dark: '#0E151F' },
-	green: { light: '#FDF8F8', dark: '#111613' }
+	default: { light: '#F5F5F5', dark: '#141313' },
+	blue: { light: '#F5F5F5', dark: '#0E151F' },
+	green: { light: '#F5F5F5', dark: '#111613' }
 };
 
 function readInitialPreference(): ThemePreference {

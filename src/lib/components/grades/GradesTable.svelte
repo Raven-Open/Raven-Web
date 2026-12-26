@@ -82,7 +82,7 @@
 		between?: Snippet;
 		/** The `grades_redesign` layout: assignment tiles first, breakdown below or in a side rail. */
 		redesigned?: boolean;
-		/** Grade trend for the redesigned breakdown; leave out when there is nothing to draw. */
+		/** Grade trend for the redesigned side rail (wide screens only); leave out when it is drawn elsewhere or has nothing to draw. */
 		trend?: Snippet;
 	}
 
@@ -1306,8 +1306,9 @@
 		</div>
 		{#if hasRailContent}
 			<div class="grades-rail">
-				{@render categoriesSection()}
+				<!-- First, so it stays put when Categories expands or collapses. -->
 				{@render trend?.()}
+				{@render categoriesSection()}
 			</div>
 		{/if}
 	</div>

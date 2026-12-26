@@ -100,11 +100,7 @@
 	let svConnected = $state(untrack(() => studentVueStore.hasCachedData || studentVueStore.loaded));
 	const banked = $derived(bankedSteps({ studentvueConnected: svConnected }));
 
-	/** Setup is finished: every rail step is done. */
-	const allDone = $derived(connected);
-
 	function stepState(n: Step): 'done' | 'current' | 'todo' {
-		if (allDone) return 'done';
 		return n < step ? 'done' : n === step ? 'current' : 'todo';
 	}
 
@@ -624,54 +620,56 @@
 			</section>
 		{/if}
 
-		<div class="desktop-wizard" class:any-screen={isDev || connected}>
-			<aside class="card rail" aria-labelledby="rail-h">
-				<h2 id="rail-h" class="type-title">{redeploy ? 'Redeploy in 3 steps' : 'Setup in 3 steps'}</h2>
-				<ol>
-					{#if !redeploy}
-						{#each banked as label (label)}
-							<li class="banked">
-								<span class="num" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10" /></svg></span>
-								<span class="rail-text">
-									<span class="rail-title">{label}</span>
-									<span class="rail-sub">Done</span>
-								</span>
+		<div class="desktop-wizard" class:any-screen={isDev || connected} class:solo={connected}>
+			{#if !connected}
+				<aside class="card rail" aria-labelledby="rail-h">
+					<h2 id="rail-h" class="type-title">{redeploy ? 'Redeploy in 3 steps' : 'Setup in 3 steps'}</h2>
+					<ol>
+						{#if !redeploy}
+							{#each banked as label (label)}
+								<li class="banked">
+									<span class="num" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10" /></svg></span>
+									<span class="rail-text">
+										<span class="rail-title">{label}</span>
+										<span class="rail-sub">Done</span>
+									</span>
+								</li>
+							{/each}
+						{/if}
+						{#each steps as s (s.n)}
+							{@const state = stepState(s.n)}
+							{#if s.n === 2 && adding}
+								<li class="adding" role="status">
+									<span class="num spin" aria-hidden="true">
+										<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.55" /></svg>
+									</span>
+									<span class="rail-text"><span class="rail-title">Adding Raven’s code…</span></span>
+								</li>
+							{/if}
+							<li class={state} aria-current={state === 'current' ? 'step' : undefined}>
+								<button
+									type="button"
+									disabled={state !== 'done' || adding || filling || connecting}
+									onclick={() => goTo(s.n)}
+								>
+									<span class="num tabular-nums" aria-hidden="true">{#if state === 'done'}<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10" /></svg>{:else}{s.n}{/if}</span>
+									<span class="rail-text">
+										<span class="rail-title">{s.title}</span>
+										<span class="rail-sub">
+											{state === 'done' ? 'Done' : state === 'current' ? 'Current step' : s.n === 3 ? 'Last step' : 'Up next'}
+										</span>
+									</span>
+								</button>
 							</li>
 						{/each}
+					</ol>
+					{#if !redeploy}
+						<p class="field-hint">
+							About five minutes, once. Raven only reads Classroom; it never turns work in for you.
+						</p>
 					{/if}
-					{#each steps as s (s.n)}
-						{@const state = stepState(s.n)}
-						{#if s.n === 2 && adding}
-							<li class="adding" role="status">
-								<span class="num spin" aria-hidden="true">
-									<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.55" /></svg>
-								</span>
-								<span class="rail-text"><span class="rail-title">Adding Raven’s code…</span></span>
-							</li>
-						{/if}
-						<li class={state} aria-current={state === 'current' ? 'step' : undefined}>
-							<button
-								type="button"
-								disabled={state !== 'done' || connected || adding || filling || connecting}
-								onclick={() => goTo(s.n)}
-							>
-								<span class="num tabular-nums" aria-hidden="true">{#if state === 'done'}<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10" /></svg>{:else}{s.n}{/if}</span>
-								<span class="rail-text">
-									<span class="rail-title">{s.title}</span>
-									<span class="rail-sub">
-										{state === 'done' ? 'Done' : state === 'current' ? 'Current step' : s.n === 3 ? 'Last step' : 'Up next'}
-									</span>
-								</span>
-							</button>
-						</li>
-					{/each}
-				</ol>
-				{#if !redeploy}
-					<p class="field-hint">
-						About five minutes, once. Raven only reads Classroom; it never turns work in for you.
-					</p>
-				{/if}
-			</aside>
+				</aside>
+			{/if}
 
 			<section class="card panel" aria-labelledby={connected ? 'connected-h' : adding ? 'adding-h' : `step-${step}-title`}>
 				{#if connected}
@@ -1416,6 +1414,14 @@
 
 	.desktop-wizard.any-screen {
 		display: grid;
+	}
+
+	/* Connected has no rail: one panel, centred. */
+	.desktop-wizard.solo {
+		grid-template-columns: minmax(0, 1fr);
+		width: 100%;
+		max-width: 592px;
+		margin-inline: auto;
 	}
 
 	/* The current step is outlined, not just announced. */

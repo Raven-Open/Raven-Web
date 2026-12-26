@@ -39,7 +39,7 @@ type Mode = 'light' | 'dark';
 
 interface Palette {
 	name: string;
-	/** What the palette's light block sets (nothing for blue); the default palette's light block is the base itself. */
+	/** What the palette's light block sets (only the Raven mark for blue); the default palette's light block is the base itself. */
 	lightRaw: Tokens;
 	darkMediaRaw: Tokens;
 	darkAttrRaw: Tokens;
@@ -50,10 +50,7 @@ interface Palette {
 
 function readPalette(name: 'blue' | 'green'): Palette {
 	const root = `:root\\[data-palette='${name}'\\]`;
-	// Optional: a palette without a light block is the base light palette.
-	const paletteLight = parseCustomProps(
-		tokensCss.match(new RegExp(`${root}\\s*\\{([\\s\\S]*?)\\n\\}`))?.[1] ?? ''
-	);
+	const paletteLight = parseCustomProps(extractBlock(tokensCss, new RegExp(`${root}\\s*\\{([\\s\\S]*?)\\n\\}`)));
 	const paletteDarkMedia = parseCustomProps(
 		extractBlock(
 			tokensCss,
@@ -290,6 +287,29 @@ describe('tokens.css contrast and theme invariants', () => {
 			}
 		});
 
+		it(`steps light surface containers strictly darker below the card in the ${palette.name} palette`, () => {
+			assert.equal(
+				resolveToken(palette.light, '--color-card'),
+				resolveToken(palette.light, '--color-surface-container-lowest')
+			);
+			const order = [
+				'--color-card',
+				'--color-background',
+				'--color-surface-container-low',
+				'--color-surface-container',
+				'--color-surface-container-high',
+				'--color-surface-container-highest'
+			];
+			for (let i = 1; i < order.length; i++) {
+				const lighter = relativeLuminance(resolveToken(palette.light, order[i - 1]));
+				const darker = relativeLuminance(resolveToken(palette.light, order[i]));
+				assert.ok(
+					darker < lighter,
+					`Expected ${order[i]} (${darker.toFixed(4)}) to be darker than ${order[i - 1]} (${lighter.toFixed(4)})`
+				);
+			}
+		});
+
 		it(`matches the theme-color maps to --color-background in the ${palette.name} palette`, () => {
 			for (const [file, source] of [
 				['theme-init.js', themeInitJs],
@@ -322,7 +342,7 @@ describe('tokens.css contrast and theme invariants', () => {
 		});
 
 		it(`keeps surfaces, ink and outlines neutral in light ${palette.name}`, () => {
-			const allowed = palette.name === 'green' ? [...ACCENT_TOKENS, ...GREEN_DELTA_TOKENS] : [];
+			const allowed = palette.name === 'green' ? [...ACCENT_TOKENS, ...GREEN_DELTA_TOKENS] : ['--color-brand-mark'];
 			assert.deepEqual(Object.keys(palette.lightRaw).sort(), [...allowed].sort());
 			for (const name of Object.keys(lightRaw)) {
 				if (!allowed.includes(name)) assert.equal(palette.light[name], lightRaw[name], name);
@@ -368,6 +388,18 @@ describe('tokens.css contrast and theme invariants', () => {
 				assert.ok(
 					ratio >= 4.5,
 					`${label}: ${fgKey} (${fg}) on ${bgKey} (${bg}) is ${ratio.toFixed(2)}:1 (< 4.5:1)`
+				);
+			}
+		});
+
+		it(`keeps the Raven mark >= 4.5:1 on cards and the page in ${label} mode`, () => {
+			const mark = resolveToken(theme, '--color-brand-mark');
+			for (const bgKey of ['--color-card', '--color-background']) {
+				const bg = resolveToken(theme, bgKey);
+				const ratio = wcagContrast(mark, bg);
+				assert.ok(
+					ratio >= 4.5,
+					`${label}: --color-brand-mark (${mark}) on ${bgKey} (${bg}) is ${ratio.toFixed(2)}:1 (< 4.5:1)`
 				);
 			}
 		});
