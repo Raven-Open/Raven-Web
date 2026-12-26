@@ -110,12 +110,18 @@ describe('user groups', () => {
 });
 
 describe('flag dependencies', () => {
-	const rings: DevFlag = { ...saved, name: 'classes_grade_rings', stage: 'dev' };
+	const progress: DevFlag = {
+		...saved,
+		name: 'classes_grade_progress',
+		stage: 'dev',
+		variant: 'bars',
+		variants: ['rings', 'bars']
+	};
 	const user = { id: 'u1', is_dev: true };
 	const groups: DevFlagGroup[] = [{ id: 'g1', name: 'Group 1', member_ids: ['u1'] }];
 
 	it('says what a flag requires', () => {
-		assert.equal(requirementText(dependenciesOf('classes_grade_rings')), 'Requires classes_redesign off');
+		assert.equal(requirementText(dependenciesOf('classes_grade_progress')), 'Requires classes_redesign off');
 		assert.equal(requirementText(dependenciesOf('classes_redesign')), null);
 		assert.equal(
 			requirementText([
@@ -132,24 +138,24 @@ describe('flag dependencies', () => {
 
 	it('explains a flag that a dependency holds back for this user', () => {
 		const blocking = { ...user, flags: ['classes_redesign' as const] };
-		assert.equal(blockedReason(rings, blocking, groups), 'classes_redesign is on');
-		assert.equal(blockedReason({ ...rings, stage: 'off', group_id: 'g1' }, blocking, groups), 'classes_redesign is on');
-		assert.equal(blockedReason(rings, { ...user, flags: [] }, groups), null);
+		assert.equal(blockedReason(progress, blocking, groups), 'classes_redesign is on');
+		assert.equal(blockedReason({ ...progress, stage: 'off', group_id: 'g1' }, blocking, groups), 'classes_redesign is on');
+		assert.equal(blockedReason(progress, { ...user, flags: [] }, groups), null);
 	});
 
 	it('stays quiet when the audience does not cover this user anyway', () => {
 		const blocking = { ...user, flags: ['classes_redesign' as const] };
-		assert.equal(blockedReason({ ...rings, stage: 'off' }, blocking, groups), null);
-		assert.equal(blockedReason({ ...rings, stage: 'off', group_id: 'g2' }, blocking, groups), null);
-		assert.equal(blockedReason(rings, { ...blocking, is_dev: false }, groups), null);
-		assert.equal(blockedReason(rings, null, groups), null);
+		assert.equal(blockedReason({ ...progress, stage: 'off' }, blocking, groups), null);
+		assert.equal(blockedReason({ ...progress, stage: 'off', group_id: 'g2' }, blocking, groups), null);
+		assert.equal(blockedReason(progress, { ...blocking, is_dev: false }, groups), null);
+		assert.equal(blockedReason(progress, null, groups), null);
 	});
 
 	it('explains unmet on and variant dependencies', () => {
 		const variant = [{ kind: 'variant', flag: 'color_palette', variant: 'green' }] as const;
-		assert.equal(blockedReason(rings, user, groups, [{ kind: 'on', flag: 'grades_redesign' }]), 'grades_redesign is off');
-		assert.equal(blockedReason(rings, user, groups, variant), "color_palette isn't set to green");
+		assert.equal(blockedReason(progress, user, groups, [{ kind: 'on', flag: 'grades_redesign' }]), 'grades_redesign is off');
+		assert.equal(blockedReason(progress, user, groups, variant), "color_palette isn't set to green");
 		const green = { ...user, flags: ['color_palette' as const], flag_variants: { color_palette: 'green' } };
-		assert.equal(blockedReason(rings, green, groups, variant), null);
+		assert.equal(blockedReason(progress, green, groups, variant), null);
 	});
 });

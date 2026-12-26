@@ -197,6 +197,9 @@
 	onClose={close}
 >
 	<div class="trend-content" style:--accent={accent}>
+		{#if series.uncertain}
+			<p class="note">Estimate: Raven's math doesn't match StudentVUE for this class, so this trend is approximate.</p>
+		{/if}
 		<div class="stats" aria-live="polite">
 			<div class="stat">
 				<span class="stat-label">{formatDate(current.date, true)}</span>
@@ -293,6 +296,13 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-md);
+	}
+
+	.note {
+		margin: 0;
+		font-size: 13px;
+		line-height: 1.4;
+		color: var(--color-on-surface-variant);
 	}
 
 	.stats {

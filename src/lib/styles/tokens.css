@@ -45,7 +45,7 @@
 	 * a stronger layered shadow paired with a 1px hairline).
 	 */
 	--shadow-none: none;
-	--shadow-card: 0 1px 2px rgb(13 13 15 / 0.08), 0 4px 14px rgb(13 13 15 / 0.07);
+	--shadow-card: 0 1px 2px rgb(0 0 0 / 0.06), 0 4px 12px rgb(0 0 0 / 0.05);
 	--shadow-floating: 0 1px 2px rgb(13 13 15 / 0.06), 0 8px 20px rgb(13 13 15 / 0.08);
 	--shadow-dialog: 0 2px 6px rgb(13 13 15 / 0.08), 0 18px 40px rgb(13 13 15 / 0.14);
 
@@ -81,26 +81,30 @@
 	--color-error-container: #F5DCDC;
 	--color-on-error-container: #521717;
 
-	--color-background: #FDF8F8;
-	--color-on-background: #0D0D0F;
-	--color-surface: #FDF8F8;
-	--color-surface-dim: #DDD9D8;
-	--color-surface-bright: #FDF8F8;
+	/* The Raven bird mark (RavenMark.svelte). Follows the accent unless a palette sets its own. */
+	--color-brand-mark: var(--color-primary);
+
+	/* Pure neutral paper and grays (R=G=B): white cards on a light gray page. */
+	--color-background: #F5F5F5;
+	--color-on-background: #111111;
+	--color-surface: #FFFFFF;
+	--color-surface-dim: #DCDCDC;
+	--color-surface-bright: #FFFFFF;
 	--color-surface-container-lowest: #FFFFFF;
-	--color-surface-container-low: #F7F2F2;
-	--color-surface-container: #F2EDEC;
-	--color-surface-container-high: #ECE7E6;
-	--color-surface-container-highest: #E6E1E1;
-	--color-on-surface: #0D0D0F;
+	--color-surface-container-low: #EFEFEF;
+	--color-surface-container: #EAEAEA;
+	--color-surface-container-high: #E4E4E4;
+	--color-surface-container-highest: #DEDEDE;
+	--color-on-surface: #111111;
 
-	--color-surface-variant: #E1E1F3;
-	--color-on-surface-variant: #2C2E36;
-	--color-outline: #4D4F5E;
-	--color-outline-variant: #B4B5C4;
-	--color-card-border: #989AA8;
+	--color-surface-variant: #E4E4E4;
+	--color-on-surface-variant: #4F4F4F;
+	--color-outline: #767676;
+	--color-outline-variant: #D0D0D0;
+	--color-card-border: #A8A8A8;
 
-	--color-inverse-surface: #191A1D;
-	--color-inverse-on-surface: #F4F0EF;
+	--color-inverse-surface: #1A1A1A;
+	--color-inverse-on-surface: #F2F2F2;
 	--color-inverse-primary: #B8C0DC;
 
 	--color-card: var(--color-surface-container-lowest);
@@ -125,7 +129,7 @@
 	--color-class-art: #A83264;
 	--color-class-english: #6445A8;
 	--color-class-teal: #0F7A82;
-	--color-class-amber: #A36508;
+	--color-class-amber: #986306;
 	--color-class-slate: #566B82;
 }
 
@@ -288,9 +292,13 @@
  * missing one would show its light value in dark mode (contrast.test.ts checks this).
  */
 
-/* Blue has no light block: it keeps Raven's own accents in both modes, so light blue is the
- * base light palette and only the dark surfaces, ink and outlines change.
+/* Blue, light: only the Raven mark turns bluer. Surfaces, ink, outlines and Raven's own accents
+ * stay the neutral base. The dark blocks below keep the same accents and change the surfaces,
+ * ink, outlines and mark.
  */
+:root[data-palette='blue'] {
+	--color-brand-mark: #1E56A0;
+}
 
 /* Blue, dark via system preference */
 @media (prefers-color-scheme: dark) {
@@ -301,6 +309,8 @@
 		--color-on-primary: #222840;
 		--color-primary-container: #5B6B9E;
 		--color-on-primary-container: #FFFFFF;
+
+		--color-brand-mark: #8FBBFF;
 
 		--color-secondary: #B4BBD4;
 		--color-on-secondary: #262C42;
@@ -345,6 +355,8 @@
 	--color-primary-container: #5B6B9E;
 	--color-on-primary-container: #FFFFFF;
 
+	--color-brand-mark: #8FBBFF;
+
 	--color-secondary: #B4BBD4;
 	--color-on-secondary: #262C42;
 	--color-secondary-container: #353C57;
@@ -380,20 +392,20 @@
 
 /* Green, light: accents only. Surfaces, ink and outlines keep the neutral base. */
 :root[data-palette='green'] {
-	--color-primary: #085634;
+	--color-primary: #026335;
 	--color-on-primary: #FFFFFF;
-	--color-primary-container: #286D4A;
+	--color-primary-container: #1F7548;
 	--color-on-primary-container: #FFFFFF;
 
-	--color-secondary: #203C2C;
+	--color-secondary: #234232;
 	--color-on-secondary: #FFFFFF;
-	--color-secondary-container: #CFEADC;
-	--color-on-secondary-container: #072013;
+	--color-secondary-container: #D6EBDF;
+	--color-on-secondary-container: #0A2417;
 
 	--color-inverse-primary: #9ED2B3;
 
-	--color-delta-up: #006D54;
-	--color-delta-up-bg: rgba(0, 109, 84, 0.11);
+	--color-delta-up: #00705C;
+	--color-delta-up-bg: rgba(0, 112, 92, 0.11);
 }
 
 /* Green, dark via system preference */

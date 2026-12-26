@@ -23,9 +23,9 @@
 		align-items: center;
 		justify-content: center;
 		border-radius: var(--radius-md);
-		background-color: color-mix(in srgb, var(--color-primary) 12%, transparent);
-		border: 1px solid color-mix(in srgb, var(--color-primary) 30%, transparent);
-		color: var(--color-primary);
+		background-color: color-mix(in srgb, var(--color-brand-mark, var(--color-primary)) 12%, transparent);
+		border: 1px solid color-mix(in srgb, var(--color-brand-mark, var(--color-primary)) 30%, transparent);
+		color: var(--color-brand-mark, var(--color-primary));
 		flex-shrink: 0;
 	}
 </style>

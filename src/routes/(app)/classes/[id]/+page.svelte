@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import Select from '$lib/components/Select.svelte';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
@@ -107,6 +108,8 @@
 	const courseId = $derived(page.params.id ?? '');
 	/** Assignments-first grades layout, with Class info out of the page flow. */
 	const redesigned = $derived(hasFlag('grades_redesign'));
+	/** Same breakpoint as GradesTable's side rail: the grade trend sits there, or in a strip under the header. */
+	const wideGrades = new MediaQuery('min-width: 1200px');
 
 	let data = $state<CourseGradesResponse | null>(null);
 	let loading = $state(true);
@@ -925,7 +928,7 @@
 				})
 			: null
 	);
-	/** GradeTrend draws nothing under two points, so the redesigned rail shouldn't be kept open for it. */
+	/** GradeTrend draws nothing under two points, so the redesigned page shouldn't keep a place for it. */
 	const hasTrend = $derived((trendSeries?.points.length ?? 0) >= 2);
 </script>
 
@@ -966,7 +969,7 @@
 	></button>
 {/snippet}
 
-{#snippet gradeTrend()}
+{#snippet gradeTrend(compact: boolean)}
 	{#if data && trendSeries}
 		<GradeTrend
 			series={trendSeries}
@@ -979,8 +982,13 @@
 			percentageRoundingOn={data.percentage_rounding_on}
 			percentageRoundingPlaces={data.percentage_rounding_places}
 			{revealAll}
+			{compact}
 		/>
 	{/if}
+{/snippet}
+
+{#snippet gradeTrendDesktop()}
+	{@render gradeTrend(false)}
 {/snippet}
 
 {#snippet devBar()}
@@ -1220,6 +1228,9 @@
 
 	{#if !redesigned}<ClassInfoPanel info={classInfo} />{/if}
 
+	<!-- On every tab, so the tab list never jumps when switching. -->
+	{#if redesigned && hasTrend && !wideGrades.current}{@render gradeTrend(true)}{/if}
+
 	{@render devBar()}
 	{@render tabList(accent)}
 
@@ -1248,7 +1259,7 @@
 			}}
 		/>
 
-		{#if !redesigned}{@render gradeTrend()}{/if}
+		{#if !redesigned}{@render gradeTrend(false)}{/if}
 
 		<GradesTable
 			{data}
@@ -1274,7 +1285,7 @@
 			onAdd={addWhatIf}
 			onCommit={() => announceResult()}
 			{redesigned}
-			trend={redesigned && hasTrend ? gradeTrend : undefined}
+			trend={redesigned && hasTrend && wideGrades.current ? gradeTrendDesktop : undefined}
 		>
 			{#snippet between()}
 				{#if data}
@@ -1545,6 +1556,13 @@
 	.head-spacer {
 		height: 0;
 		pointer-events: none;
+	}
+
+	/* The header ends in its own hairline here, so the trend strip starts right at it. */
+	@media (max-width: 1023px) {
+		.head-spacer + :global(.trend-strip) {
+			margin-top: calc(var(--space-sm) * -1);
+		}
 	}
 
 	@media (min-width: 640px) {
