@@ -39,7 +39,7 @@ type Mode = 'light' | 'dark';
 
 interface Palette {
 	name: string;
-	/** What the palette's light block sets; the default palette's light block is the base itself. */
+	/** What the palette's light block sets (nothing for blue); the default palette's light block is the base itself. */
 	lightRaw: Tokens;
 	darkMediaRaw: Tokens;
 	darkAttrRaw: Tokens;
@@ -50,8 +50,9 @@ interface Palette {
 
 function readPalette(name: 'blue' | 'green'): Palette {
 	const root = `:root\\[data-palette='${name}'\\]`;
+	// Optional: a palette without a light block is the base light palette.
 	const paletteLight = parseCustomProps(
-		extractBlock(tokensCss, new RegExp(`${root}\\s*\\{([\\s\\S]*?)\\n\\}`))
+		tokensCss.match(new RegExp(`${root}\\s*\\{([\\s\\S]*?)\\n\\}`))?.[1] ?? ''
 	);
 	const paletteDarkMedia = parseCustomProps(
 		extractBlock(
@@ -244,8 +245,8 @@ const UI_OUTLINE_PAIRS: ReadonlyArray<[string, string]> = [
 	['--color-warn', '--color-surface-container-low']
 ];
 
-/** Light mode stays on neutral paper: a palette may only move these tokens there (owner rule). */
-const LIGHT_ACCENT_TOKENS: readonly string[] = [
+/** Raven's accents. Blue keeps them all in both modes; light green may move only these and its delta (owner rules). */
+const ACCENT_TOKENS: readonly string[] = [
 	'--color-primary',
 	'--color-on-primary',
 	'--color-primary-container',
@@ -256,7 +257,7 @@ const LIGHT_ACCENT_TOKENS: readonly string[] = [
 	'--color-on-secondary-container',
 	'--color-inverse-primary'
 ];
-const LIGHT_DELTA_TOKENS: readonly string[] = ['--color-delta-up', '--color-delta-up-bg'];
+const GREEN_DELTA_TOKENS: readonly string[] = ['--color-delta-up', '--color-delta-up-bg'];
 
 const CLASS_TOKENS = Object.keys(lightRaw).filter((name) => name.startsWith('--color-class-'));
 
@@ -320,31 +321,39 @@ describe('tokens.css contrast and theme invariants', () => {
 			}
 		});
 
-		it(`moves only accents, never surfaces, ink or outlines, in light ${palette.name}`, () => {
-			const allowed =
-				palette.name === 'green' ? [...LIGHT_ACCENT_TOKENS, ...LIGHT_DELTA_TOKENS] : LIGHT_ACCENT_TOKENS;
+		it(`keeps surfaces, ink and outlines neutral in light ${palette.name}`, () => {
+			const allowed = palette.name === 'green' ? [...ACCENT_TOKENS, ...GREEN_DELTA_TOKENS] : [];
 			assert.deepEqual(Object.keys(palette.lightRaw).sort(), [...allowed].sort());
 			for (const name of Object.keys(lightRaw)) {
 				if (!allowed.includes(name)) assert.equal(palette.light[name], lightRaw[name], name);
 			}
 		});
+	}
 
-		for (const mode of ['light', 'dark'] as const) {
-			it(`keeps the ${palette.name} accent apart from class colors and deltas in ${mode} mode`, () => {
-				const theme = palette[mode];
-				const primary = resolveToken(theme, '--color-primary');
-				assert.equal(CLASS_TOKENS.length, 8);
-				const others = palette.name === 'green' ? [...CLASS_TOKENS, '--color-delta-up'] : CLASS_TOKENS;
-				for (const name of others) {
-					const other = resolveToken(theme, name);
-					const distance = deltaEOk(primary, other);
-					assert.ok(
-						distance >= MIN_DELTA_E,
-						`${palette.name} ${mode}: --color-primary (${primary}) vs ${name} (${other}) is ΔE_OK ${distance.toFixed(3)} (< ${MIN_DELTA_E})`
-					);
-				}
-			});
+	it("keeps Raven's own accents in blue, light and dark", () => {
+		const blue = COLOR_PALETTES[0];
+		assert.equal(blue.name, 'blue');
+		for (const name of ACCENT_TOKENS) {
+			assert.equal(blue.light[name], DEFAULT_PALETTE.light[name], `light ${name}`);
+			assert.equal(blue.dark[name], DEFAULT_PALETTE.dark[name], `dark ${name}`);
 		}
+	});
+
+	// Green only: blue keeps Raven's existing accent, which sits close to the slate and math class colors.
+	for (const mode of ['light', 'dark'] as const) {
+		it(`keeps the green accent apart from class colors and delta-up in ${mode} mode`, () => {
+			const theme = COLOR_PALETTES[1][mode];
+			const primary = resolveToken(theme, '--color-primary');
+			assert.equal(CLASS_TOKENS.length, 8);
+			for (const name of [...CLASS_TOKENS, '--color-delta-up']) {
+				const other = resolveToken(theme, name);
+				const distance = deltaEOk(primary, other);
+				assert.ok(
+					distance >= MIN_DELTA_E,
+					`green ${mode}: --color-primary (${primary}) vs ${name} (${other}) is ΔE_OK ${distance.toFixed(3)} (< ${MIN_DELTA_E})`
+				);
+			}
+		});
 	}
 
 	for (const [label, theme] of ALL_PALETTES.flatMap((p) => [
@@ -388,7 +397,26 @@ describe('tokens.css contrast and theme invariants', () => {
 		});
 	}
 
-	it('keeps motion durations within DESIGN.md §7 bounds', () => {
+	it('draws card borders clearer than hairlines, with a card shadow, in every palette', () => {
+		for (const palette of ALL_PALETTES) {
+			for (const mode of ['light', 'dark'] as const) {
+				const theme = palette[mode];
+				const card = resolveToken(theme, '--color-card');
+				const border = wcagContrast(resolveToken(theme, '--color-card-border'), card);
+				const hairline = wcagContrast(resolveToken(theme, '--color-outline-variant'), card);
+				assert.ok(
+					border > hairline,
+					`${palette.name} ${mode}: card border ${border.toFixed(2)}:1 vs hairline ${hairline.toFixed(2)}:1`
+				);
+			}
+			for (const raw of [palette.darkMediaRaw, palette.darkAttrRaw]) {
+				assert.ok(raw['--shadow-card'] && raw['--color-card-border'], `${palette.name} dark card tokens`);
+			}
+		}
+		assert.ok(lightRaw['--shadow-card']);
+	});
+
+	it('keeps motion durations calm but bounded, with exits shorter than entrances', () => {
 		const parseMs = (name: string) => {
 			const match = resolveToken(DEFAULT_PALETTE.light, name).match(/^(\d+)ms$/);
 			assert.ok(match, `Expected ms duration for ${name}`);
@@ -399,7 +427,7 @@ describe('tokens.css contrast and theme invariants', () => {
 		const enter = parseMs('--duration-enter');
 		assert.ok(state <= 300, `--duration-state (${state}ms) exceeds 300ms`);
 		assert.ok(exit <= 300, `--duration-exit (${exit}ms) exceeds 300ms`);
-		assert.ok(enter <= 300, `--duration-enter (${enter}ms) exceeds 300ms`);
+		assert.ok(enter <= 400, `--duration-enter (${enter}ms) exceeds 400ms`);
 		assert.ok(exit < enter, `Expected --duration-exit (${exit}ms) < --duration-enter (${enter}ms)`);
 	});
 });

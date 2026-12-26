@@ -108,6 +108,10 @@ class AuthStore {
 		if (!this.user) return;
 		this.user = { ...this.user, ...fields };
 		if ('onboarding_completed' in fields) this.remember(this.user);
+		// The palette is a flag variant, so new flags recolor the app at once.
+		if ('flags' in fields || 'flag_variants' in fields) {
+			themeStore.setPalette(userFlagVariant(this.user, 'color_palette'));
+		}
 	}
 
 	/** Saves the small hint that lets the next visit open the app at once. */

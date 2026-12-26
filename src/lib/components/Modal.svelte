@@ -48,7 +48,7 @@
 	function requestClose() {
 		if (closing) return;
 		closing = true;
-		closeTimer = setTimeout(finishClose, 180);
+		closeTimer = setTimeout(finishClose, 250);
 	}
 
 	/** Lets a caller's own Cancel button play the exit animation. */

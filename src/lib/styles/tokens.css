@@ -1,7 +1,7 @@
 /* Raven Accented Design System Tokens
  * Source: work/stitch/DESIGN-accented.md and DESIGN.md
- * 1px hairline borders, flat resting surfaces (zero shadow), faint layered shadows on
- * floating layers only, high-contrast paper & charcoal surfaces.
+ * 1px hairline borders, flat resting surfaces, a soft shadow and clearer border on
+ * separated cards, layered shadows on floating layers, high-contrast paper & charcoal surfaces.
  */
 
 :root {
@@ -40,21 +40,23 @@
 	--radius-xl: 16px;
 	--radius-full: 9999px;
 
-	/* Depth (DESIGN.md §6 — resting surfaces stay flat with no shadow;
-	 * floating layers only get a faint layered shadow paired with a 1px hairline).
+	/* Depth (DESIGN.md §6 — resting surfaces stay flat; separated cards (Classes rows,
+	 * assignment tiles) pair --shadow-card with --color-card-border; floating layers get
+	 * a stronger layered shadow paired with a 1px hairline).
 	 */
 	--shadow-none: none;
+	--shadow-card: 0 1px 2px rgb(13 13 15 / 0.08), 0 4px 14px rgb(13 13 15 / 0.07);
 	--shadow-floating: 0 1px 2px rgb(13 13 15 / 0.06), 0 8px 20px rgb(13 13 15 / 0.08);
 	--shadow-dialog: 0 2px 6px rgb(13 13 15 / 0.08), 0 18px 40px rgb(13 13 15 / 0.14);
 
 	/* Motion (DESIGN.md §7 — transform/opacity only, never transition: all;
 	 * frequent actions like keyboard nav, tab switches, list hover and sort/filter don't animate).
 	 */
-	--duration-state: 120ms;
-	--duration-exit: 150ms;
-	--duration-enter: 200ms;
+	--duration-state: 160ms;
+	--duration-exit: 200ms;
+	--duration-enter: 340ms;
 	--ease-state: ease-out;
-	--ease-enter: cubic-bezier(0.23, 1, 0.32, 1);
+	--ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
 	--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 	--press-scale: 0.97;
 
@@ -95,6 +97,7 @@
 	--color-on-surface-variant: #2C2E36;
 	--color-outline: #4D4F5E;
 	--color-outline-variant: #B4B5C4;
+	--color-card-border: #989AA8;
 
 	--color-inverse-surface: #191A1D;
 	--color-inverse-on-surface: #F4F0EF;
@@ -173,6 +176,7 @@
 		--color-on-surface-variant: #C5C5D7;
 		--color-outline: #8E90A0;
 		--color-outline-variant: #444654;
+		--color-card-border: #595B6B;
 
 		--color-inverse-surface: #E6E1E1;
 		--color-inverse-on-surface: #323030;
@@ -181,6 +185,7 @@
 		--color-card: var(--color-surface-container-low);
 		--color-popover: var(--color-surface-container-high);
 
+		--shadow-card: 0 2px 5px rgb(0 0 0 / 0.38), 0 8px 20px rgb(0 0 0 / 0.30);
 		--shadow-floating: 0 1px 2px rgb(0 0 0 / 0.28), 0 8px 24px rgb(0 0 0 / 0.4);
 		--shadow-dialog: 0 4px 10px rgb(0 0 0 / 0.36), 0 20px 48px rgb(0 0 0 / 0.56);
 
@@ -242,6 +247,7 @@
 	--color-on-surface-variant: #C5C5D7;
 	--color-outline: #8E90A0;
 	--color-outline-variant: #444654;
+	--color-card-border: #595B6B;
 
 	--color-inverse-surface: #E6E1E1;
 	--color-inverse-on-surface: #323030;
@@ -250,6 +256,7 @@
 	--color-card: var(--color-surface-container-low);
 	--color-popover: var(--color-surface-container-high);
 
+	--shadow-card: 0 2px 5px rgb(0 0 0 / 0.38), 0 8px 20px rgb(0 0 0 / 0.30);
 	--shadow-floating: 0 1px 2px rgb(0 0 0 / 0.28), 0 8px 24px rgb(0 0 0 / 0.4);
 	--shadow-dialog: 0 4px 10px rgb(0 0 0 / 0.36), 0 20px 48px rgb(0 0 0 / 0.56);
 
@@ -281,35 +288,24 @@
  * missing one would show its light value in dark mode (contrast.test.ts checks this).
  */
 
-/* Blue, light: accents only. Surfaces, ink and outlines keep the neutral base. */
-:root[data-palette='blue'] {
-	--color-primary: #164781;
-	--color-on-primary: #FFFFFF;
-	--color-primary-container: #2E5E9A;
-	--color-on-primary-container: #FFFFFF;
-
-	--color-secondary: #25364C;
-	--color-on-secondary: #FFFFFF;
-	--color-secondary-container: #D4E4F8;
-	--color-on-secondary-container: #0D1B2D;
-
-	--color-inverse-primary: #A6C7F1;
-}
+/* Blue has no light block: it keeps Raven's own accents in both modes, so light blue is the
+ * base light palette and only the dark surfaces, ink and outlines change.
+ */
 
 /* Blue, dark via system preference */
 @media (prefers-color-scheme: dark) {
 	:root[data-palette='blue']:not([data-theme='light']) {
 		color-scheme: dark;
 
-		--color-primary: #8FBBFF;
-		--color-on-primary: #0B223E;
-		--color-primary-container: #3E6596;
+		--color-primary: #B8C0DC;
+		--color-on-primary: #222840;
+		--color-primary-container: #5B6B9E;
 		--color-on-primary-container: #FFFFFF;
 
-		--color-secondary: #ADC0D8;
-		--color-on-secondary: #162537;
-		--color-secondary-container: #23344A;
-		--color-on-secondary-container: #C2D3E8;
+		--color-secondary: #B4BBD4;
+		--color-on-secondary: #262C42;
+		--color-secondary-container: #353C57;
+		--color-on-secondary-container: #CBD1E8;
 
 		--color-background: #0E151F;
 		--color-on-background: #DEE5EE;
@@ -327,13 +323,16 @@
 		--color-on-surface-variant: #B7C6D8;
 		--color-outline: #8191A5;
 		--color-outline-variant: #384658;
+		--color-card-border: #4B5D73;
 
 		--color-inverse-surface: #DEE5EE;
 		--color-inverse-on-surface: #222933;
-		--color-inverse-primary: #305686;
+		--color-inverse-primary: #4A5780;
 
 		--color-card: var(--color-surface-container-low);
 		--color-popover: var(--color-surface-container-high);
+
+		--shadow-card: 0 2px 5px rgb(2 8 18 / 0.44), 0 8px 20px rgb(2 8 18 / 0.34);
 	}
 }
 
@@ -341,15 +340,15 @@
 :root[data-palette='blue'][data-theme='dark'] {
 	color-scheme: dark;
 
-	--color-primary: #8FBBFF;
-	--color-on-primary: #0B223E;
-	--color-primary-container: #3E6596;
+	--color-primary: #B8C0DC;
+	--color-on-primary: #222840;
+	--color-primary-container: #5B6B9E;
 	--color-on-primary-container: #FFFFFF;
 
-	--color-secondary: #ADC0D8;
-	--color-on-secondary: #162537;
-	--color-secondary-container: #23344A;
-	--color-on-secondary-container: #C2D3E8;
+	--color-secondary: #B4BBD4;
+	--color-on-secondary: #262C42;
+	--color-secondary-container: #353C57;
+	--color-on-secondary-container: #CBD1E8;
 
 	--color-background: #0E151F;
 	--color-on-background: #DEE5EE;
@@ -367,13 +366,16 @@
 	--color-on-surface-variant: #B7C6D8;
 	--color-outline: #8191A5;
 	--color-outline-variant: #384658;
+	--color-card-border: #4B5D73;
 
 	--color-inverse-surface: #DEE5EE;
 	--color-inverse-on-surface: #222933;
-	--color-inverse-primary: #305686;
+	--color-inverse-primary: #4A5780;
 
 	--color-card: var(--color-surface-container-low);
 	--color-popover: var(--color-surface-container-high);
+
+	--shadow-card: 0 2px 5px rgb(2 8 18 / 0.44), 0 8px 20px rgb(2 8 18 / 0.34);
 }
 
 /* Green, light: accents only. Surfaces, ink and outlines keep the neutral base. */
@@ -409,29 +411,32 @@
 		--color-secondary-container: #1D3A2A;
 		--color-on-secondary-container: #BFD8C8;
 
-		--color-background: #0C1811;
-		--color-on-background: #DDE8E1;
-		--color-surface: #0C1811;
-		--color-surface-dim: #0C1811;
-		--color-surface-bright: #32453A;
-		--color-surface-container-lowest: #07100A;
-		--color-surface-container-low: #111F17;
-		--color-surface-container: #15241B;
-		--color-surface-container-high: #1E2F25;
-		--color-surface-container-highest: #27392E;
-		--color-on-surface: #DDE8E1;
+		--color-background: #111613;
+		--color-on-background: #E1E6E3;
+		--color-surface: #111613;
+		--color-surface-dim: #111613;
+		--color-surface-bright: #3A423D;
+		--color-surface-container-lowest: #0B0F0C;
+		--color-surface-container-low: #171D19;
+		--color-surface-container: #1C221E;
+		--color-surface-container-high: #262C28;
+		--color-surface-container-highest: #2F3632;
+		--color-on-surface: #E1E6E3;
 
-		--color-surface-variant: #2B4034;
-		--color-on-surface-variant: #B5CABD;
-		--color-outline: #7E9687;
-		--color-outline-variant: #354B3E;
+		--color-surface-variant: #343D38;
+		--color-on-surface-variant: #BDC7C1;
+		--color-outline: #87928B;
+		--color-outline-variant: #3E4842;
+		--color-card-border: #546059;
 
-		--color-inverse-surface: #DDE8E1;
-		--color-inverse-on-surface: #212C25;
+		--color-inverse-surface: #E1E6E3;
+		--color-inverse-on-surface: #252A27;
 		--color-inverse-primary: #1D6442;
 
 		--color-card: var(--color-surface-container-low);
 		--color-popover: var(--color-surface-container-high);
+
+		--shadow-card: 0 2px 5px rgb(2 10 6 / 0.42), 0 8px 20px rgb(2 10 6 / 0.32);
 
 		--color-delta-up: #94E8CD;
 		--color-delta-up-bg: rgba(148, 232, 205, 0.14);
@@ -452,29 +457,32 @@
 	--color-secondary-container: #1D3A2A;
 	--color-on-secondary-container: #BFD8C8;
 
-	--color-background: #0C1811;
-	--color-on-background: #DDE8E1;
-	--color-surface: #0C1811;
-	--color-surface-dim: #0C1811;
-	--color-surface-bright: #32453A;
-	--color-surface-container-lowest: #07100A;
-	--color-surface-container-low: #111F17;
-	--color-surface-container: #15241B;
-	--color-surface-container-high: #1E2F25;
-	--color-surface-container-highest: #27392E;
-	--color-on-surface: #DDE8E1;
+	--color-background: #111613;
+	--color-on-background: #E1E6E3;
+	--color-surface: #111613;
+	--color-surface-dim: #111613;
+	--color-surface-bright: #3A423D;
+	--color-surface-container-lowest: #0B0F0C;
+	--color-surface-container-low: #171D19;
+	--color-surface-container: #1C221E;
+	--color-surface-container-high: #262C28;
+	--color-surface-container-highest: #2F3632;
+	--color-on-surface: #E1E6E3;
 
-	--color-surface-variant: #2B4034;
-	--color-on-surface-variant: #B5CABD;
-	--color-outline: #7E9687;
-	--color-outline-variant: #354B3E;
+	--color-surface-variant: #343D38;
+	--color-on-surface-variant: #BDC7C1;
+	--color-outline: #87928B;
+	--color-outline-variant: #3E4842;
+	--color-card-border: #546059;
 
-	--color-inverse-surface: #DDE8E1;
-	--color-inverse-on-surface: #212C25;
+	--color-inverse-surface: #E1E6E3;
+	--color-inverse-on-surface: #252A27;
 	--color-inverse-primary: #1D6442;
 
 	--color-card: var(--color-surface-container-low);
 	--color-popover: var(--color-surface-container-high);
+
+	--shadow-card: 0 2px 5px rgb(2 10 6 / 0.42), 0 8px 20px rgb(2 10 6 / 0.32);
 
 	--color-delta-up: #94E8CD;
 	--color-delta-up-bg: rgba(148, 232, 205, 0.14);

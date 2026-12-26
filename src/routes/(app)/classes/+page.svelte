@@ -31,6 +31,7 @@
 		upcomingDueForCourse,
 		type ClassIcon
 	} from '$lib/classes/subjectIcon';
+	import { gradeRingForCourse, type GradeRingSpec } from '$lib/classes/gradeRing';
 	import { hasFlag } from '$lib/flags';
 	import { recordFunnelEvent } from '$lib/api/funnel';
 	import { takeSignupToGradesMs } from '$lib/onboarding/session';
@@ -46,6 +47,11 @@
 	/** One centered column of row cards instead of the card grid. */
 	const redesigned = $derived(hasFlag('classes_redesign'));
 
+	/** Progress rings belong to the classic cards only. */
+	const showGradeRings = $derived(!redesigned && hasFlag('classes_grade_rings'));
+	const RING_RADIUS = 22;
+	const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
+
 	type Source = 'all' | 'gc' | 'sv';
 
 	let query = $state('');
@@ -54,6 +60,7 @@
 	let devBusy = $state(false);
 	let devStatus = $state('');
 	let revealAll = $state(false);
+	const isGradeBlurred = $derived(privacyStore.blurGrades && !revealAll);
 	let hiddenOpen = $state(false);
 	let colorPickerCourse = $state<CourseListItem | null>(null);
 
@@ -305,6 +312,44 @@
 	</div>
 {/snippet}
 
+{#snippet classicMetrics(course: CourseListItem, grade: string, secondary: ReturnType<typeof cardSecondaryLine>)}
+	{#if grade}
+		<div class="card-grade tabular-nums">
+			<GradeValue
+				value={grade}
+				ariaLabel={`${course.name} grade`}
+				revealedOverride={revealAll}
+			/>
+		</div>
+	{/if}
+
+	{#if secondary}
+		<p class={['type-body-sm muted card-secondary tabular-nums', secondary.error && 'status-err']}>
+			{secondary.text}
+		</p>
+	{/if}
+{/snippet}
+
+<!-- Decorative: the grade next to it is the text. While grades are blurred only the track is drawn. -->
+{#snippet gradeRing(ring: GradeRingSpec)}
+	<svg class="grade-ring" viewBox="0 0 56 56" width="56" height="56" fill="none" stroke-width="5.5" aria-hidden="true">
+		<circle class="ring-track" cx="28" cy="28" r={RING_RADIUS} />
+		<!-- At 0 the round cap would still leave a dot. -->
+		{#if !isGradeBlurred && ring.fraction > 0}
+			<circle
+				class={['ring-arc', `ring-${ring.tone}`]}
+				cx="28"
+				cy="28"
+				r={RING_RADIUS}
+				stroke-linecap="round"
+				stroke-dasharray={RING_LENGTH}
+				stroke-dashoffset={RING_LENGTH * (1 - ring.fraction)}
+				transform="rotate(-90 28 28)"
+			/>
+		{/if}
+	</svg>
+{/snippet}
+
 <div class="classes-page" class:classes-v2={redesigned}>
 	{#if authStore.notice}
 		<div class="alert-info notice">
@@ -404,11 +449,12 @@
 				{@const secondary = redesigned
 					? compactCardSecondaryLine(course, upcoming)
 					: cardSecondaryLine(course, upcoming.length > 0)}
+				{@const ring = showGradeRings ? gradeRingForCourse(officialDisplay(course)) : null}
 				<li
 					class="grid-item class-card"
 					style:--accent={accent}
-					animate:flip={{ duration: flipDuration(220) }}
-					in:fade={{ duration: fadeDuration(160) }}
+					animate:flip={{ duration: flipDuration(340) }}
+					in:fade={{ duration: fadeDuration(280) }}
 				>
 					{#if redesigned}
 						<span class="card-badge" aria-hidden="true">
@@ -464,20 +510,15 @@
 							{/if}
 						</div>
 
-						{#if grade}
-							<div class="card-grade tabular-nums">
-								<GradeValue
-									value={grade}
-									ariaLabel={`${course.name} grade`}
-									revealedOverride={revealAll}
-								/>
+						{#if ring}
+							<div class="card-metrics-row">
+								<div class="card-metrics">
+									{@render classicMetrics(course, grade, secondary)}
+								</div>
+								{@render gradeRing(ring)}
 							</div>
-						{/if}
-
-						{#if secondary}
-							<p class={['type-body-sm muted card-secondary tabular-nums', secondary.error && 'status-err']}>
-								{secondary.text}
-							</p>
+						{:else}
+							{@render classicMetrics(course, grade, secondary)}
 						{/if}
 						{#if upcoming.length > 0}
 							<div class="card-upcoming">
@@ -817,9 +858,10 @@
 		gap: var(--space-sm);
 		padding: var(--space-md);
 		border-radius: var(--radius-lg);
-		border: 1px solid var(--color-outline-variant);
-		border-top: 2px solid var(--accent);
+		border: 1.5px solid var(--color-card-border, var(--color-outline-variant));
+		border-top: 2.5px solid var(--accent);
 		background-color: var(--color-card);
+		box-shadow: var(--shadow-card, none);
 		color: var(--color-on-surface);
 		transition:
 			border-color var(--duration-state) var(--ease-state),
@@ -1007,6 +1049,66 @@
 		overflow-wrap: anywhere;
 	}
 
+	/* classes_grade_rings: the grade and its line on the left, the ring on the right. */
+	.card-metrics-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-md);
+	}
+
+	.card-metrics {
+		flex: 1 1 0;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-sm);
+	}
+
+	.grade-ring {
+		--ring-track: color-mix(in srgb, var(--color-outline-variant) 48%, transparent);
+		--ring-a: #1E824C;
+		--ring-b: #D97706;
+		--ring-c: #C53030;
+		flex-shrink: 0;
+	}
+
+	@media (prefers-color-scheme: dark) {
+		:global(:root:not([data-theme='light'])) .grade-ring {
+			--ring-track: color-mix(in srgb, var(--color-outline-variant) 60%, transparent);
+			--ring-a: #57C485;
+			--ring-b: #F0A44B;
+			--ring-c: #EB7373;
+		}
+	}
+
+	:global(:root[data-theme='dark']) .grade-ring {
+		--ring-track: color-mix(in srgb, var(--color-outline-variant) 60%, transparent);
+		--ring-a: #57C485;
+		--ring-b: #F0A44B;
+		--ring-c: #EB7373;
+	}
+
+	.ring-track {
+		stroke: var(--ring-track);
+	}
+
+	.ring-arc {
+		stroke: var(--ring-color);
+	}
+
+	.ring-green {
+		--ring-color: var(--ring-a);
+	}
+
+	.ring-orange {
+		--ring-color: var(--ring-b);
+	}
+
+	.ring-red {
+		--ring-color: var(--ring-c);
+	}
+
 	.status-err {
 		color: var(--color-error);
 		font-weight: 600;
@@ -1041,6 +1143,10 @@
 
 		.class-card {
 			padding: var(--space-md) var(--space-lg) var(--space-md) var(--space-lg);
+			gap: var(--space-compact);
+		}
+
+		.card-metrics {
 			gap: var(--space-compact);
 		}
 
@@ -1141,7 +1247,7 @@
 		gap: var(--space-xs) var(--space-md);
 		min-height: 72px;
 		padding: var(--space-md);
-		border: 1px solid var(--color-outline-variant);
+		border: 1.5px solid var(--color-card-border, var(--color-outline-variant));
 		border-radius: var(--radius-xl);
 	}
 

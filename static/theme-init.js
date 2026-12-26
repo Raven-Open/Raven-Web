@@ -6,7 +6,7 @@
 	var THEME_COLORS = {
 		default: { light: '#FDF8F8', dark: '#141313' },
 		blue: { light: '#FDF8F8', dark: '#0E151F' },
-		green: { light: '#FDF8F8', dark: '#0C1811' }
+		green: { light: '#FDF8F8', dark: '#111613' }
 	};
 	try {
 		var root = document.documentElement;
